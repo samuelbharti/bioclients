@@ -99,3 +99,22 @@ test_that("no usable symbol never reaches the network", {
   expect_identical(reactome_pathways("")$status, "no_data")
   expect_identical(reactome_pathways(NULL)$status, "no_data")
 })
+
+# --- Each row's link points at its own pathway -------------------------------
+
+test_that("source_url names the pathway on its own row", {
+  # tibble() sees an earlier column, not the local variable of the same name,
+  # so pathway_id[keep] inside it subset the kept ids a second time. After a
+  # record with no stable id, the links were shifted or NA.
+  body <- list(
+    list(stId = "R-HSA-1", displayName = "a"),
+    list(stId = "", displayName = "no id"),
+    list(stId = "R-HSA-2", displayName = "b"),
+    list(displayName = "no id either"),
+    list(stId = "R-HSA-3", displayName = "c")
+  )
+  out <- reactome_parse_pathways(body)
+
+  expect_identical(out$pathway_id, c("R-HSA-1", "R-HSA-2", "R-HSA-3"))
+  expect_identical(basename(out$source_url), out$pathway_id)
+})

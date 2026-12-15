@@ -55,8 +55,12 @@ reactome_parse_pathways <- function(body) {
     return(NULL)
   }
   records <- body[keep]
+  # Subset once, outside tibble(). Inside it, `pathway_id` names the column
+  # just built, so pathway_id[keep] there would subset the kept ids a second
+  # time.
+  kept <- pathway_id[keep]
   tibble::tibble(
-    pathway_id = pathway_id[keep],
+    pathway_id = kept,
     name = trimws(col_chr(records, "displayName")),
     # Reactome's own flag for a pathway that represents disease biology. It is
     # a property of the pathway, not a judgement about this gene.
@@ -67,7 +71,7 @@ reactome_parse_pathways <- function(body) {
       },
       logical(1)
     ),
-    source_url = paste0(REACTOME_WEB, "/", pathway_id[keep])
+    source_url = paste0(REACTOME_WEB, "/", kept)
   )
 }
 

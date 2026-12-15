@@ -91,6 +91,24 @@ test_that("an index page parses, and a bare list of panels does too", {
   expect_identical(panelapp_parse_index(page$results)$id, "255")
 })
 
+test_that("each panel's source_url carries its own id", {
+  # tibble() evaluates columns in order, so a URL built from `id[keep]` after
+  # the `id` column exists subsets the ids twice. That only shows once a
+  # record without an id has been dropped.
+  page <- list(
+    results = list(
+      list(id = 1, name = "A"),
+      list(name = "no id"),
+      list(id = 2, name = "B"),
+      list(id = 3, name = "C")
+    )
+  )
+  out <- panelapp_parse_index(page)
+
+  expect_identical(out$id, c("1", "2", "3"))
+  expect_identical(basename(out$source_url), out$id)
+})
+
 test_that("a panel with no relevant disorders gets an empty vector", {
   out <- panelapp_parse_index(list(results = list(list(id = 1, name = "X"))))
 

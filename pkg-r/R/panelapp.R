@@ -66,8 +66,11 @@ panelapp_parse_index <- function(body) {
     return(NULL)
   }
   records <- records[keep]
+  # A variable of its own, because tibble() evaluates its columns in order:
+  # `id[keep]` written after an `id` column would subset the column again.
+  ids <- id[keep]
   tibble::tibble(
-    id = id[keep],
+    id = ids,
     name = col_chr(records, "name"),
     version = col_chr(records, "version"),
     disorders = lapply(records, function(rec) {
@@ -76,7 +79,7 @@ panelapp_parse_index <- function(body) {
         use.names = FALSE
       ))
     }),
-    source_url = paste0(PANELAPP_WEB, "/", id[keep], "/")
+    source_url = paste0(PANELAPP_WEB, "/", ids, "/")
   )
 }
 
