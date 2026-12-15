@@ -13,14 +13,24 @@ clinvar_parse_record(record, uid = NA_character_)
 }
 \value{
 A one-row tibble with \code{uid}, \code{accession}, \code{title}, \code{significance},
-\code{review_status}, \code{last_evaluated}, and \code{conditions}. \code{NULL} when \code{record}
-is absent.
+\code{review_status}, \code{last_evaluated}, \code{conditions}, \code{clinical_impact}, and
+\code{oncogenicity}. \code{NULL} when \code{record} is absent.
 }
 \description{
 Pure. Takes one record from the \code{result} block of an esummary response, not
 the whole response, because the record is keyed by UID and the caller already
 knows which UID it asked for.
 }
+\section{Somatic classifications}{
+
+A record can carry up to three classifications. \code{significance} is the
+germline one. \code{clinical_impact} is the somatic clinical impact, such as
+\code{"Tier I - Strong"}, and \code{oncogenicity} is the somatic oncogenicity, such
+as \code{"Oncogenic"}. ClinVar sends an empty description for a classification a
+record does not have, and each column is \code{NA} then, not \code{""}. So a
+somatic-only record has \code{significance} \code{NA}.
+}
+
 \examples{
 record <- list(
   accession = "VCV000040389",

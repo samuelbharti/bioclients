@@ -7,15 +7,20 @@
 clinvar_classification(term, throttle = clinvar_throttle(), allele = NULL, ...)
 }
 \arguments{
-\item{term}{A search term. An SPDI or a VCV accession matches one record; an
-rsID or an HGVS name can match several.}
+\item{term}{One search term. An SPDI or a VCV accession matches one record;
+an rsID or an HGVS name can match several. More than one value is an
+error.}
 
 \item{throttle}{A throttle spec, see \code{\link[biohttp:req_defaults]{biohttp::req_defaults()}}. Defaults to
 the documented E-utilities rate for the key in use.}
 
 \item{allele}{Optional. The protein change you mean, such as \code{"V600E"} or
-\code{"p.Val600Glu"}, for a \code{term} that can match several records. \code{NULL}, \code{NA}
-and \code{""} mean no filter.}
+\code{"p.Val600Glu"}, for a \code{term} that can match several records. A
+frameshift can be given in the full HGVS form, such as
+\code{"p.Gln1756ProfsTer74"}, and is matched as ClinVar's \code{"Q1756fs"}. An
+in-frame deletion or duplication, such as \code{"p.Phe508del"}, is matched
+against the protein change in the record's title, because ClinVar leaves
+its \code{protein_change} field empty. \code{NULL}, \code{NA} and \code{""} mean no filter.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}.}
 }

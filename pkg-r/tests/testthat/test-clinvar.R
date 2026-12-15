@@ -29,6 +29,63 @@ test_that("an absent record parses to NULL", {
   expect_null(clinvar_parse_record(NULL, "40389"))
 })
 
+# --- Somatic classifications -------------------------------------------------
+
+test_that("a somatic-only record has NA significance, not an empty string", {
+  # ClinVar sends an empty germline block for a record with only somatic
+  # classifications. Its description is "", which read as a value.
+  record <- list(
+    accession = "VCV000000001",
+    germline_classification = list(
+      description = "",
+      review_status = "",
+      trait_set = list()
+    ),
+    oncogenicity_classification = list(description = "Oncogenic")
+  )
+  out <- clinvar_parse_record(record, "1")
+
+  expect_true(is.na(out$significance))
+  expect_identical(out$oncogenicity, "Oncogenic")
+})
+
+test_that("clinical impact and oncogenicity are read from esummary", {
+  # Recorded live on 2026-10-07, see clinvar_two_record_mock() below. BRAF
+  # V600E (13961) carries both somatic classifications. V600G (40389) sends
+  # both blocks with an empty description.
+  body <- read_fixture("clinvar_esummary_rs113488022.json")
+
+  v600e <- clinvar_parse_record(body$result[["13961"]], "13961")
+  expect_identical(v600e$clinical_impact, "Tier I - Strong")
+  expect_identical(v600e$oncogenicity, "Oncogenic")
+
+  v600g <- clinvar_parse_record(body$result[["40389"]], "40389")
+  expect_true(is.na(v600g$clinical_impact))
+  expect_true(is.na(v600g$oncogenicity))
+})
+
+test_that("the new columns come after the existing ones", {
+  out <- clinvar_parse_record(read_fixture("clinvar_40389.json"), "40389")
+
+  expect_identical(
+    names(out),
+    c(
+      "uid",
+      "accession",
+      "title",
+      "significance",
+      "review_status",
+      "last_evaluated",
+      "conditions",
+      "clinical_impact",
+      "oncogenicity"
+    )
+  )
+  # The single-record fixture has no somatic blocks at all.
+  expect_true(is.na(out$clinical_impact))
+  expect_true(is.na(out$oncogenicity))
+})
+
 # --- Conditions --------------------------------------------------------------
 
 test_that("several traits collapse into one string", {
@@ -77,6 +134,26 @@ test_that("the remaining categories bucket as expected", {
   expect_identical(clinvar_category("Uncertain significance"), "Uncertain")
   expect_identical(clinvar_category("drug response"), "Other")
   expect_identical(clinvar_category(NULL), "Other")
+})
+
+test_that("a missing significance has no category", {
+  # A somatic-only record has NA significance. Calling it "Other" would group
+  # it with drug response and risk factor.
+  expect_identical(clinvar_category(NA), NA_character_)
+  expect_identical(clinvar_category(""), NA_character_)
+})
+
+test_that("a vector of significances gets one category each", {
+  expect_identical(
+    clinvar_category(c(
+      "Conflicting interpretations of pathogenicity",
+      "Likely benign",
+      NA,
+      "drug response",
+      "Uncertain significance"
+    )),
+    c("Conflicting", "Benign / likely", NA, "Other", "Uncertain")
+  )
 })
 
 # --- The client half ---------------------------------------------------------
@@ -248,6 +325,23 @@ test_that("more than one allele is refused before any request", {
   expect_identical(calls, 0L)
 })
 
+test_that("more than one term is refused before any request", {
+  # It used to stop inside httr2 with an error about vector lengths that does
+  # not name the argument.
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"esearchresult":{"idlist":[]}}')
+  })
+
+  expect_error(
+    clinvar_classification(c("rs113488022", "rs80357906")),
+    "`term` expects one value"
+  )
+  expect_identical(calls, 0L)
+})
+
 test_that("a record esummary cannot summarise is skipped", {
   # ClinVar can list a UID it no longer has a summary for. esummary then sends
   # a record holding only `error`, and parsing that would give a row of NA.
@@ -317,6 +411,67 @@ test_that("protein changes are brought into the form ClinVar writes", {
   expect_identical(clinvar_protein_change("p.Arg213Ter"), "R213*")
   expect_identical(clinvar_protein_change("p.Gln1756fsTer74"), "Q1756fs")
   expect_identical(clinvar_protein_change("Q1756fs*74"), "Q1756fs")
+})
+
+test_that("a frameshift with its new residue is brought into that form", {
+  # VEP and VariantValidator write the full HGVS frameshift, with the new
+  # residue before fs: p.Gln1756ProfsTer74. ClinVar writes Q1756fs.
+  expect_identical(clinvar_protein_change("p.Gln1756ProfsTer74"), "Q1756fs")
+  expect_identical(clinvar_protein_change("p.(Gln1756ProfsTer74)"), "Q1756fs")
+  expect_identical(clinvar_protein_change("p.Gln1756Profs*74"), "Q1756fs")
+  expect_identical(clinvar_protein_change("p.Gln1756Profs"), "Q1756fs")
+  expect_identical(clinvar_protein_change("Q1756Pfs*74"), "Q1756fs")
+  expect_identical(clinvar_protein_change("q1756pfster74"), "Q1756fs")
+})
+
+test_that("a deletion or duplication is brought into ClinVar's form", {
+  # "del" was read as a three-letter residue, so p.Phe508del came back as
+  # Phe508del and matched nothing.
+  expect_identical(clinvar_protein_change("p.Phe508del"), "F508del")
+  expect_identical(clinvar_protein_change("F508del"), "F508del")
+  expect_identical(
+    clinvar_protein_change("p.Ile507_Phe508del"),
+    "I507_F508del"
+  )
+  expect_identical(clinvar_protein_change("p.(Lys10dup)"), "K10dup")
+  # Not a residue: left as it is, so it matches nothing.
+  expect_identical(clinvar_protein_change("p.Xyz508del"), "Xyz508del")
+})
+
+test_that("an in-frame deletion is found from the title", {
+  # ClinVar leaves protein_change empty for CFTR F508del (VCV000007105), and
+  # the change is only in the title.
+  f508del <- list(
+    title = "NM_000492.3(CFTR):c.1521_1523del (p.Phe508del)",
+    protein_change = ""
+  )
+  compound <- list(
+    title = "NM_000492.3(CFTR):c.[1521_1523delCTT;3080T>C]",
+    protein_change = ""
+  )
+  expect_true(clinvar_has_protein_change(f508del, "F508del"))
+  expect_false(clinvar_has_protein_change(f508del, "F508C"))
+  expect_false(clinvar_has_protein_change(compound, "F508del"))
+  expect_false(clinvar_has_protein_change(list(protein_change = ""), "F508del"))
+})
+
+test_that("allele finds a frameshift record from the full HGVS form", {
+  # The esummary record is cut down to the two fields the match reads.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    if (grepl("esearch", req$url, fixed = TRUE)) {
+      return(mock_json('{"esearchresult":{"idlist":["17677"]}}'))
+    }
+    mock_json(paste0(
+      '{"result":{"17677":{"accession":"VCV000017677",',
+      '"protein_change":"Q1756fs"}}}'
+    ))
+  })
+
+  res <- clinvar_classification("rs80357906", allele = "p.Gln1756ProfsTer74")
+
+  expect_identical(res$status, "ok")
+  expect_identical(biohttp::body_or_null(res)$accession, "VCV000017677")
 })
 
 test_that("a form that is not a protein change is passed through", {
