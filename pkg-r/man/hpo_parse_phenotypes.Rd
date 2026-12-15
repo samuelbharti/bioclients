@@ -14,7 +14,7 @@ A tibble of \code{id} and \code{name}, one row per phenotype term. \code{NULL} w
 there are none.
 }
 \description{
-Pure.
+Needs no network.
 }
 \details{
 These are the HPO terms observed in the diseases the gene is associated with,

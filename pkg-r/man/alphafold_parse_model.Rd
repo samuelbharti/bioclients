@@ -16,11 +16,11 @@ A one-row tibble of \code{accession}, \code{pdb_url}, \code{cif_url}, \code{vers
 \code{mean_plddt}, and \code{source_url}. \code{NULL} when there is no model.
 }
 \description{
-Pure.
+Needs no network.
 }
 \section{The one-element array}{
 
-The API returns a JSON \strong{array} of model records, not an object, even for a
+The API returns a JSON array of model records, not an object, even for a
 single accession. Reading it as an object yields \code{NULL} for every field while
 looking like a successful parse. This handles either shape.
 }

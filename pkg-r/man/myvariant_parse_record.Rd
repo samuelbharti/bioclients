@@ -14,9 +14,9 @@ A one-row tibble of \code{gene}, \code{revel}, \code{cadd}, \code{clinpred},
 \code{alphamissense}, and \code{clinvar_sig}.
 }
 \description{
-Pure.
+Needs no network.
 }
-\section{CADD's key is not what you would guess}{
+\section{The CADD field name}{
 
 Every other dbNSFP predictor exposes \verb{<name>.rankscore}. CADD does not: it is
 \code{cadd.raw_rankscore}, and there is no plain \code{cadd.rankscore}. Following the

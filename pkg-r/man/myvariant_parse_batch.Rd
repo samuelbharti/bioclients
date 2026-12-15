@@ -16,9 +16,9 @@ blank id gets a row of \code{NA}.}
 A tibble with one row per entry in \code{ids}, plus an \code{id} column.
 }
 \description{
-Pure. One row per requested id, in the order asked.
+Needs no network. One row per requested id, in the order asked.
 }
-\section{notfound is an answer, not an error}{
+\section{The notfound flag}{
 
 MyVariant reports an unknown variant as HTTP 200 with \code{notfound: true}. That
 is the source saying it has nothing, which is different from the call

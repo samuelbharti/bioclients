@@ -2,7 +2,7 @@
 title: "Services by category"
 ---
 
-bioclients has one client for each of 29 services. This page groups them by the
+bioclients has one client for each of 36 services. This page groups them by the
 kind of question they answer, from the gene and the variant out to the
 literature, and names the identifier each one takes and the functions that call
 it. The [reference](../reference/index.html) has the same grouping.
@@ -32,6 +32,7 @@ HGNC ids the others need, so a lookup usually starts there.
 | Service | Answers | Takes | Functions |
 | --- | --- | --- | --- |
 | gnomAD | Allele frequency by genetic ancestry group, and gene constraint (pLI, LOEUF) | `chrom-pos-ref-alt` id or rsID; gene symbol | `gnomad_frequencies()`, `gnomad_frequency()`, `gnomad_constraints()` |
+| GWAS Catalog | Published trait associations: trait and ontology id, p-value, odds ratio or beta, risk allele, study accession and PubMed id | rsID; gene symbol | `gwas_associations()` |
 
 ## Clinical genetics
 
@@ -60,11 +61,24 @@ HGNC ids the others need, so a lookup usually starts there.
 | DGIdb | Counts of curated drug-gene interactions | Gene symbol | `dgidb_gene()`, `dgidb_genes()` |
 | Pharos | Target Development Level | Gene symbol | `pharos_target()`, `pharos_targets()` |
 
+## Small molecules and metabolites
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| PubChem | Identity and properties of a compound: CID, formula, weight, SMILES, InChIKey, IUPAC name | Compound name or PubChem CID | `pubchem_compounds()` |
+
+## Clinical trials
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| ClinicalTrials.gov | Registered studies for a condition or a drug: status, phase, conditions, interventions, start date, whether results are posted | Condition, intervention or other terms as free text | `clinicaltrials_studies()` |
+
 ## Proteins and structure
 
 | Service | Answers | Takes | Functions |
 | --- | --- | --- | --- |
 | UniProt | Diseases curated for a protein, and its sequence features | UniProt accession | `uniprot_diseases()`, `uniprot_features()`, `uniprot_features_at()` |
+| InterPro | Protein families, domains and sites on a protein, and where they sit | UniProt accession | `interpro_entries()` |
 | ProtVar | Function and known variants at one residue | UniProt accession and residue | `protvar_function()`, `protvar_population()` |
 | AlphaFold | The predicted structure and its confidence | UniProt accession | `alphafold_model()` |
 | PDBe | Experimental structures that cover a protein | UniProt accession | `pdbe_structures()` |
@@ -81,8 +95,11 @@ HGNC ids the others need, so a lookup usually starts there.
 | Service | Answers | Takes | Functions |
 | --- | --- | --- | --- |
 | QuickGO | Gene Ontology annotations | UniProt accession | `quickgo_annotations()` |
+| g:Profiler | GO terms, pathways and other term sets over-represented in a gene list | Gene symbols, Ensembl gene ids or Entrez ids, mixed | `gprofiler_enrich()` |
 | Reactome | Pathways a gene takes part in | Gene symbol | `reactome_pathways()` |
+| KEGG | Pathways a human gene is in, and the compounds in a pathway (academic use only) | Entrez id; KEGG pathway id | `kegg_gene_pathways()`, `kegg_pathway_compounds()` |
 | STRING | Interaction partners and the network within a gene set | Gene symbols | `string_partners()`, `string_network()`, `string_map_ids()` |
+| OmniPath | Directed, signed interactions (who acts on whom, stimulation or inhibition) with their resources and PubMed ids | Gene symbols or UniProt accessions | `omnipath_interactions()` |
 
 ## Literature
 

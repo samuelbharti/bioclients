@@ -1,21 +1,17 @@
 # ClinGen Allele Registry: canonical allele identity.
 #
-# Ported from a sibling app's api_clingen_registry.R.
-#
 # One batch POST of newline-delimited HGVS returns a JSON array in input order,
 # each element carrying the Canonical Allele id (CAid) plus the cross-references
 # that would otherwise need one lookup each: dbSNP, ClinVar allele and variation
 # ids, the MyVariant hg38 id, and GRCh38 coordinates.
 #
-# NO KEY IS NEEDED. The batch POST is open, which is unusual: most identity
-# services of this kind need registration.
+# The batch POST is open and needs no key.
 #
 # Endpoint: https://reg.clinicalgenome.org/alleles
 
 CLINGEN_REGISTRY_URL <- "https://reg.clinicalgenome.org/alleles"
 
-# The documented rate. Supplied as the default so a caller gets it right without
-# having to read the docs.
+# The documented rate, used as the default.
 CLINGEN_THROTTLE <- list(capacity = 3, fill_time_s = 1)
 
 # Pull the GRCh38 chromosomal locus out of the genomic alleles.
@@ -71,14 +67,13 @@ clingen_first_record <- function(records, group, field) {
 
 #' Turn one Allele Registry element into a table row
 #'
-#' Pure.
+#' Needs no network.
 #'
-#' @section An unresolved input is a row, not a gap:
+#' @section Unresolved inputs:
 #' ClinGen answers an input it could not resolve with an object carrying no
 #' `@id`, and an `errorType`/`message` instead. That becomes a row with
-#' `resolved = FALSE` and the reason, instead of being dropped. Dropping it
-#' would shift every later row onto the wrong variant, and would lose the reason
-#' the input was rejected.
+#' `resolved = FALSE` and the reason. Dropping it would shift every later row
+#' onto the wrong variant and lose the reason the input was rejected.
 #'
 #' @section A valid allele can be unregistered:
 #' ClinGen answers a valid HGVS string for an allele nobody has registered
@@ -163,7 +158,8 @@ clingen_parse_allele <- function(element) {
 
 #' Turn an Allele Registry batch response into a table
 #'
-#' Pure. One row per element, in the order returned, which is the order asked.
+#' Needs no network. One row per element, in the order returned, which is the
+#' order asked.
 #'
 #' @param body A parsed Allele Registry response, an array.
 #'
@@ -186,8 +182,7 @@ clingen_parse_batch <- function(body) {
 #' Only the usable inputs are sent. An `NA` or a blank input still gets its
 #' row, with `resolved = FALSE`, so row `i` always answers `hgvs[i]`. If
 #' ClinGen sends back a different number of records than it was sent, the rows
-#' cannot be matched to the inputs, and the result is an `error` envelope
-#' instead of a shifted table.
+#' cannot be matched to the inputs, so the result is an `error` envelope.
 #'
 #' @param hgvs HGVS strings.
 #' @param throttle A throttle spec. Defaults to the documented 3 per second.
@@ -220,16 +215,13 @@ clingen_alleles <- function(hgvs, throttle = CLINGEN_THROTTLE, ...) {
       detail = "no HGVS strings were supplied"
     ))
   }
-  # A raw newline-delimited text body, not JSON, which is what file=hgvs means.
+  # file=hgvs means the body is newline-delimited text, not JSON.
   #
-  # This is the one client that builds its own request. biohttp has get_json(),
-  # post_json() and get_text(), none of which send a text/plain body, so the
-  # request is assembled with httr2 and then handed to biohttp::req_defaults()
-  # and biohttp::perform(). Every transport rule still applies: retries, the
-  # circuit breaker, the envelope, redacted headers. What is NOT happening is a
-  # call to httr2::req_perform(), which would bypass all of it.
-  #
-  # A post_raw() in biohttp would remove even this.
+  # biohttp has get_json(), post_json() and get_text(), and none of them sends a
+  # text/plain body. So the request is built with httr2 and then handed to
+  # biohttp::req_defaults() and biohttp::perform(), and every transport rule
+  # still applies: retries, the circuit breaker, the envelope, redacted headers.
+  # A direct call to httr2::req_perform() would skip all of them.
   req <- httr2::request(CLINGEN_REGISTRY_URL)
   req <- httr2::req_url_query(req, file = "hgvs")
   req <- httr2::req_body_raw(

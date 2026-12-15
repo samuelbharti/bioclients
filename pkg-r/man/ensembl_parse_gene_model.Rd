@@ -15,7 +15,7 @@ A list of \code{transcript}, \code{strand}, \code{region}, \code{gene_start},
 \code{start}. \code{NULL} when the record carries no transcript with exons.
 }
 \description{
-Pure.
+Needs no network.
 }
 \section{Exon numbering follows the strand}{
 

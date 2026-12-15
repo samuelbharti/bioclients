@@ -14,7 +14,7 @@ A tibble of \code{id}, \code{name}, \code{acronym}, \code{mim}, \code{causal}, a
 \code{source_url}. \code{NULL} when the entry curates no disease involvement.
 }
 \description{
-Pure. Reads the \code{DISEASE} comments of an entry.
+Needs no network. Reads the \code{DISEASE} comments of an entry.
 }
 \section{The causal distinction}{
 

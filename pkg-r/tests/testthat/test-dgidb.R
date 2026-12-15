@@ -1,6 +1,6 @@
-# --- The ported fixtures, which have to pass unchanged -----------------------
+# --- The recorded fixtures --------------------------------------------------
 
-test_that("the ported DGIdb fixture parses to the interaction count", {
+test_that("the recorded DGIdb fixture parses to the interaction count", {
   body <- read_fixture("dgidb_nf1.json")
   out <- dgidb_parse_genes(body, "NF1")
 
@@ -13,9 +13,8 @@ test_that("the ported DGIdb fixture parses to the interaction count", {
 })
 
 # --- A real zero is not a miss -----------------------------------------------
-# The distinction the whole parser exists to preserve. Collapsing them would
-# report an unknown gene as known-not-druggable, which is a much stronger claim
-# than the data supports.
+# Collapsing the two would report an unknown gene as known-not-druggable, a much
+# stronger claim than the data supports.
 
 test_that("a gene DGIdb knows with no interactions is a real zero", {
   body <- read_fixture("dgidb_zero.json")
@@ -77,8 +76,7 @@ test_that("symbols are matched case-insensitively", {
 # --- The client half ---------------------------------------------------------
 
 test_that("dgidb_genes sends the whole list in one request", {
-  # The query is batch-shaped and both source apps passed one symbol at a time.
-  # Sending N requests for N genes is the thing this client exists to stop.
+  # The query takes a list, so N genes cost one request, not N.
   reset_transport()
   calls <- 0L
   sent <- NULL

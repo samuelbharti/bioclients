@@ -17,8 +17,8 @@ gnomad_variant_id(chrom, pos, ref, alt)
 A character vector of ids such as \code{"1-55516888-G-GA"}.
 }
 \description{
-Pure. gnomAD's variant query takes \code{chrom-pos-ref-alt}, with no \code{chr}
-prefix and the alleles in upper case. Vectorised over its arguments.
+Needs no network. gnomAD's variant query takes \code{chrom-pos-ref-alt}, with no
+\code{chr} prefix and the alleles in upper case. Vectorised over its arguments.
 }
 \examples{
 gnomad_variant_id("chr1", 55516888, "g", "ga")

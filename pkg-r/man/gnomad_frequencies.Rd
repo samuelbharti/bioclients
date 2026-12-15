@@ -39,18 +39,17 @@ When every chunk failed, the first failing envelope comes back instead
 of a table. \code{no_data} when no id has the right shape.
 }
 \description{
-Batched through GraphQL aliases and chunked at \code{chunk_size} to stay under
-gnomAD's query cost cap of 25, which was verified for this query. See
-\code{GNOMAD_CHUNK}. Dispatched through \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}, so only
-the chunks the cache is missing go over the wire.
+The variants go out in batches through GraphQL aliases, at most
+\code{chunk_size} per request, to stay under gnomAD's query cost cap of 25. The
+batches are sent through \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}, so only the chunks
+missing from the cache go over the wire.
 }
-\section{A failed chunk is rows of NA, not a failed call}{
+\section{Failed chunks}{
 
-Following \code{\link[=vep_variants_all]{vep_variants_all()}}. Each chunk's envelope is inspected on its
-own; a chunk that failed yields a row of \code{NA} per variant carrying the
-envelope status in \code{status}, while the chunks that succeeded are parsed as
-usual. Only when every chunk failed is the first failing envelope
-returned, so an outage still reads as one.
+Each chunk's envelope is checked on its own. A chunk that failed gives a row
+of \code{NA} per variant, with the envelope status in \code{status}, and the chunks
+that succeeded are parsed as usual. The first failing envelope comes back
+only when every chunk failed, so an outage still reads as one.
 
 A chunk counts as failed only when gnomAD sent no \code{data} at all. A variant
 gnomAD has no record of comes back \code{null} under its alias, with

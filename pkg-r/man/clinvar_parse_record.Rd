@@ -17,9 +17,9 @@ A one-row tibble with \code{uid}, \code{accession}, \code{title}, \code{signific
 \code{oncogenicity}. \code{NULL} when \code{record} is absent.
 }
 \description{
-Pure. Takes one record from the \code{result} block of an esummary response, not
-the whole response, because the record is keyed by UID and the caller already
-knows which UID it asked for.
+Needs no network. Takes one record from the \code{result} block of an esummary
+response, not the whole response, because the record is keyed by UID and the
+caller already knows which UID it asked for.
 }
 \section{Somatic classifications}{
 

@@ -15,13 +15,11 @@ A tibble of \code{gene}, \code{gene_id}, \code{transcript}, \code{biotype},
 none.
 }
 \description{
-Pure.
+Needs no network.
 }
 \details{
-Every consequence is returned, with its \code{biotype}, instead of only the
-protein-coding ones. Which biotypes to show is the caller's call,
-and a filter here would hide the non-coding rows from a caller that wanted
-them.
+Every consequence is returned with its \code{biotype}, non-coding ones included,
+so the caller can filter on \code{biotype}.
 }
 \examples{
 ensembl_parse_consequences(list(list(

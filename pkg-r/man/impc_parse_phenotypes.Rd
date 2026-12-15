@@ -17,9 +17,9 @@ A tibble of \code{mp_id}, \code{mp_name}, \code{allele}, \code{allele_symbol},
 when there are none.
 }
 \description{
-Pure.
+Needs no network.
 }
-\section{One row per term, not per observation}{
+\section{One row per term}{
 
 IMPC reports a document per phenotype, sex, zygosity, and parameter
 combination, so the same term recurs many times over. Rows are collapsed to

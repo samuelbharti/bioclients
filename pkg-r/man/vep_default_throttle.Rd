@@ -12,10 +12,9 @@ argument.
 }
 \description{
 Ensembl publishes no formal limit for the REST service, but an unpaced
-burst of the 100 or so requests one case's coding lane needs reliably
-trips a 429 partway through. One request per second is conservative
-enough to avoid that while still finishing a typical chunk count in a
-few minutes; \code{\link[=vep_variants_all]{vep_variants_all()}} applies it by default.
+burst of 100 or so requests trips a 429 partway through. One request per
+second avoids that and still finishes a typical chunk count in a few
+minutes. \code{\link[=vep_variants_all]{vep_variants_all()}} applies it by default.
 }
 \examples{
 vep_default_throttle()

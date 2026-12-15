@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- Recorded fixture --------------------------------------------------------
 
-test_that("the ported VEP fixture parses as expected", {
+test_that("the recorded VEP fixture parses as expected", {
   body <- read_fixture("vep_region.json")
   keys <- vapply(body, vep_element_key, character(1))
   out <- vep_parse_batch(body, keys)
@@ -14,8 +14,8 @@ test_that("the ported VEP fixture parses as expected", {
 
 test_that("AlphaMissense is read from inside the transcript", {
   # It lives at transcript_consequences[].alphamissense, never at the top level.
-  # Reading it from the top finds nothing, which reads as "VEP does not serve
-  # AlphaMissense" instead of as a bug.
+  # A read from the top level finds nothing, which looks as if VEP does not
+  # serve AlphaMissense.
   element <- list(
     most_severe_consequence = "missense_variant",
     transcript_consequences = list(list(
@@ -31,7 +31,7 @@ test_that("AlphaMissense is read from inside the transcript", {
 })
 
 test_that("a top-level AlphaMissense is not where it is looked for", {
-  # Proving the nesting matters: the same numbers at the top level yield NA.
+  # The same numbers at the top level give NA, so the nesting matters.
   element <- list(
     most_severe_consequence = "missense_variant",
     alphamissense = list(am_pathogenicity = 0.99),
@@ -61,7 +61,7 @@ test_that("variants serialises as an array, not an object", {
   expect_length(sent$variants, 2)
 })
 
-# --- Trap: the verified batch cap --------------------------------------------
+# --- Trap: the batch cap of 200 ----------------------------------------------
 
 test_that("more than 200 variants is refused, not truncated", {
   reset_transport()
@@ -72,18 +72,18 @@ test_that("more than 200 variants is refused, not truncated", {
   )
 })
 
-test_that("the cap matches the verified limit", {
+test_that("the cap matches the service limit", {
   expect_identical(VEP_BATCH, 200L)
 })
 
 # --- Trap: indels are renumbered ---------------------------------------------
 
 test_that("every input row of the recorded indel batch comes back populated", {
-  # Recorded live from rest.ensembl.org with AlphaMissense=1&mane=1&numbers=1&
-  # vcf_string=1 for one SNV, one insertion, one deletion and one delins on
-  # public sites: TP53 p.Pro72Arg, a PCSK9 intronic insertion, CFTR p.Phe508del
-  # and a TP53 exonic delins. VEP renumbers three of the four, so a key rebuilt
-  # from the reported coordinates matched only the SNV.
+  # A VEP reply for AlphaMissense=1&mane=1&numbers=1&vcf_string=1 on one SNV,
+  # one insertion, one deletion and one delins at public sites: TP53
+  # p.Pro72Arg, a PCSK9 intronic insertion, CFTR p.Phe508del and a TP53 exonic
+  # delins. VEP renumbers three of the four, so a key rebuilt from the
+  # reported coordinates matches only the SNV.
   body <- read_fixture("vep_region_indels.json")
   keys <- c(
     vep_key("17", 7676154, "G", "C"),
@@ -109,7 +109,7 @@ test_that("every input row of the recorded indel batch comes back populated", {
 })
 
 test_that("the key VEP rebuilds for an indel is not the key that was asked", {
-  # This is the bug. The insertion sent as 1 55516888 T>TA is reported with
+  # This is the trap. The insertion sent as 1 55516888 T>TA is reported with
   # start 55516889 and allele_string -/A.
   body <- read_fixture("vep_region_indels.json")
   insertion <- body[[2]]
@@ -202,9 +202,9 @@ test_that("a valued option is carried through and encoded", {
 })
 
 test_that("dbNSFP is refused", {
-  # Trap 4 in the file header. dbNSFP values come back in dbNSFP's own
-  # transcript order, not aligned to the transcript VEP reports, so they
-  # silently describe a different transcript than the rest of the row.
+  # See the file header. dbNSFP values come back in dbNSFP's own transcript
+  # order, not aligned to the transcript VEP reports, so they would describe a
+  # different transcript than the rest of the row.
   expect_error(vep_query_string(list(dbNSFP = "REVEL_score")), "dbNSFP")
   reset_transport()
   expect_error(
@@ -257,7 +257,7 @@ test_that("the default request asks for exactly the default flags", {
 # --- The transcript columns the optional flags add ---------------------------
 
 test_that("the recorded frequency batch fills the predictor columns", {
-  # Recorded live with the defaults plus af_gnomadg=1&af_gnomade=1&CADD=1&
+  # A VEP reply with the defaults plus af_gnomadg=1&af_gnomade=1&CADD=1&
   # SpliceAI=1&REVEL=1&hgvs=1 for the same four sites as vep_region_indels.
   body <- read_fixture("vep_region_indels_freq.json")
   keys <- c(
@@ -699,7 +699,7 @@ test_that("when every chunk fails the failing envelope comes back", {
   reset_transport()
 })
 
-test_that("the chunk size may not exceed the verified limit", {
+test_that("the chunk size may not exceed the service limit", {
   reset_transport()
   expect_error(
     vep_variants_all("1", 1, "A", "T", chunk_size = VEP_BATCH + 1),
@@ -748,7 +748,7 @@ test_that("vep_variants_all sorts into genome order before chunking", {
   seen$calls <- list()
   httr2::local_mocked_responses(vep_chunk_mock(seen))
 
-  # Deliberately out of genome order: chrX before chr1, descending position
+  # These are out of genome order: chrX before chr1, and descending position
   # within chr1.
   res <- vep_variants_all(
     c("X", "1", "1"),
@@ -768,7 +768,7 @@ test_that("vep_variants_all sorts into genome order before chunking", {
   expect_identical(seen$calls[[2]], "X 500 . A T . . .")
 
   out <- biohttp::body_or_null(res)
-  # The output stays in the ORIGINAL input order, regardless of dispatch
+  # The output stays in the original input order, whatever the dispatch
   # order.
   expect_identical(
     out$key,
@@ -799,7 +799,7 @@ test_that("a repeated variant is sent once and every occurrence gets the same an
   )
 
   expect_true(res$ok)
-  # Two distinct variants dispatched, not three.
+  # Two distinct variants are dispatched, not three.
   expect_length(unlist(seen$calls), 2)
   out <- biohttp::body_or_null(res)
   expect_identical(nrow(out), 3L)

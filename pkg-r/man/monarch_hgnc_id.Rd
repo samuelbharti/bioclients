@@ -15,7 +15,8 @@ A single string, or \code{NULL} when there is nothing usable.
 }
 \description{
 Monarch's entity route takes \code{HGNC:11998}. MyGene returns the bare digits.
-Exported because a caller assembling its own entity id needs the same rule.
+It is exported because a caller assembling its own entity id needs the same
+rule.
 }
 \examples{
 monarch_hgnc_id("11998")

@@ -69,8 +69,8 @@ reference:
 
   - subtitle: MyGene
     desc: >
-      Where nearly every other lookup starts, because the rest are keyed on an
-      Entrez, Ensembl, UniProt, or HGNC id instead of a symbol.
+      Most lookups start here: the other services are keyed on an Entrez,
+      Ensembl, UniProt or HGNC id, and MyGene turns a symbol into those ids.
     contents:
       - mygene_gene
       - mygene_genes
@@ -85,9 +85,9 @@ reference:
 
   - subtitle: Ensembl VEP
     desc: >
-      Predicted consequence for genomic coordinates, exactly 200 per POST, or
-      any number chunked through vep_variants_all(). Results are matched back
-      by identity, because VEP does not promise order.
+      Predicted consequence for genomic coordinates, up to 200 per POST, or any
+      number chunked through vep_variants_all(). Results are matched back by
+      identity, because VEP does not promise order.
     contents:
       - vep_variants
       - vep_variants_all
@@ -138,12 +138,12 @@ reference:
 
   - title: Population genetics
     desc: >
-      How common a variant is, and how much a gene tolerates variation.
+      How common a variant is, how much a gene tolerates variation, and which
+      traits genome-wide studies have tied to a variant or a gene.
 
   - subtitle: gnomAD
     desc: >
-      Population frequency and gene constraint, as separate entry points. One
-      function cannot serve both.
+      Population frequency and gene constraint, as separate entry points.
     contents:
       - gnomad_constraint
       - gnomad_constraints
@@ -157,6 +157,14 @@ reference:
       - gnomad_parse_variant
       - gnomad_parse_variants
       - gnomad_parse_populations
+
+  - subtitle: GWAS Catalog
+    desc: >
+      Published genome-wide associations for a variant or a gene, with the
+      trait's ontology id, the p-value, the effect and the study.
+    contents:
+      - gwas_associations
+      - gwas_parse_associations
 
   - title: Clinical genetics
     desc: >
@@ -183,7 +191,7 @@ reference:
   - subtitle: PanelApp
     desc: >
       Diagnostic gene panels. The traffic-light level is returned as published,
-      red included, instead of as a weight.
+      red included.
     contents:
       - panelapp_panels
       - panelapp_all_panels
@@ -204,8 +212,8 @@ reference:
 
   - subtitle: Open Targets
     desc: >
-      Gene and disease association in both directions, and the disease resolver
-      that existed twice in the family.
+      Gene and disease association in both directions, and a resolver that turns
+      disease text into an ontology id.
     contents:
       - opentargets_gene_diseases
       - opentargets_disease_targets
@@ -218,7 +226,8 @@ reference:
   - subtitle: JensenLab DISEASES
     desc: >
       Disease-to-gene associations scored 0 to 5, in a curated and a text-mined
-      channel. Combining them is a convention, not the source's own answer.
+      channel. DISEASES publishes no combined score; the combined score here is
+      the higher of the two.
     contents:
       - diseases_channel
       - diseases_gene_associations
@@ -284,17 +293,42 @@ reference:
 
   - subtitle: Pharos
     desc: >
-      Target Development Level. The classification only; turning it into a
-      weight is the caller's job.
+      Target Development Level, returned as published.
     contents:
       - pharos_target
       - pharos_targets
       - pharos_parse_targets
 
+  - title: Small molecules and metabolites
+    desc: >
+      Metabolomics and chemistry: the identity and properties of a compound.
+
+  - subtitle: PubChem
+    desc: >
+      Identity and properties of small molecules, drugs and metabolites, by
+      name or PubChem CID. A name with several matches keeps PubChem's first,
+      and `n_matches` says how many there were.
+    contents:
+      - pubchem_compounds
+      - pubchem_parse_properties
+
+  - title: Clinical trials
+    desc: >
+      Registered studies of a condition, a drug or both.
+
+  - subtitle: ClinicalTrials.gov
+    desc: >
+      Registered studies for a condition, an intervention or both, one row per
+      study. Pages are read up to `max_pages`, and the envelope says when the
+      cap stopped the read.
+    contents:
+      - clinicaltrials_studies
+      - clinicaltrials_parse_studies
+
   - title: Proteins and structure
     desc: >
-      Proteomics: protein function, residue-level annotation, and predicted and
-      experimental structure.
+      Proteomics: protein function, families and domains, residue-level
+      annotation, and predicted and experimental structure.
 
   - subtitle: UniProt
     desc: >
@@ -306,6 +340,14 @@ reference:
       - uniprot_parse_diseases
       - uniprot_parse_features
       - uniprot_features_at
+
+  - subtitle: InterPro
+    desc: >
+      Protein families, domains and sites matched on a protein, with the
+      member-database signatures behind each and where it sits.
+    contents:
+      - interpro_entries
+      - interpro_parse_entries
 
   - subtitle: ProtVar
     desc: Residue-level function and population observations for a protein position.
@@ -325,8 +367,7 @@ reference:
 
   - subtitle: PDBe
     desc: >
-      Experimental structures covering a protein, collapsed to one row per
-      structure instead of one per chain.
+      Experimental structures covering a protein, one row per structure.
     contents:
       - pdbe_structures
       - pdbe_parse_structures
@@ -353,23 +394,41 @@ reference:
 
   - title: Function, pathways and networks
     desc: >
-      What a gene product does and what it works with.
+      What a gene product does, the pathways and networks it works in, and the
+      terms a gene list is enriched for.
 
   - subtitle: QuickGO
     desc: >
-      Gene Ontology annotations, collapsed to one row per term instead of one
-      per evidence line.
+      Gene Ontology annotations, one row per term.
     contents:
       - quickgo_annotations
       - quickgo_parse_annotations
 
+  - subtitle: g:Profiler
+    desc: >
+      Functional enrichment of a gene list: the GO terms, pathways and other
+      term sets that are over-represented, with the data version that
+      answered.
+    contents:
+      - gprofiler_enrich
+      - gprofiler_parse_enrich
+
   - subtitle: Reactome
     desc: >
-      Pathway membership, keyed by gene symbol. The response is a bare JSON
-      array instead of an object.
+      Pathway membership, keyed by gene symbol.
     contents:
       - reactome_pathways
       - reactome_parse_pathways
+
+  - subtitle: KEGG
+    desc: >
+      Pathways for a human gene, keyed by Entrez id, and the compounds in a
+      pathway map. KEGG's API is for academic use by academic users only.
+    contents:
+      - kegg_gene_pathways
+      - kegg_pathway_compounds
+      - kegg_parse_pathways
+      - kegg_parse_compounds
 
   - subtitle: STRING
     desc: >
@@ -384,14 +443,23 @@ reference:
       - string_parse_ids
       - string_reconcile_edges
 
+  - subtitle: OmniPath
+    desc: >
+      Directed, signed interactions with the resources and PubMed ids behind
+      each edge. The licence filter runs in the client, commercial use by
+      default, because the server ignores it.
+    contents:
+      - omnipath_interactions
+      - omnipath_parse_interactions
+      - omnipath_parse_resources
+
   - title: Literature
     desc: >
       Publications about a gene or a query.
 
   - subtitle: Europe PMC
     desc: >
-      Literature search and hit counts. A count of 0 is an answer and comes back
-      `ok`, because a gene with no literature is not an outage.
+      Literature search and hit counts. A count of 0 comes back `ok`.
     contents:
       - europepmc_search
       - europepmc_count
@@ -401,8 +469,8 @@ reference:
 
   - subtitle: PubTator3
     desc: >
-      Articles where a gene is tagged as an entity, not matched as text,
-      so an ambiguous symbol stops inflating its own count.
+      Articles where a gene is tagged as an entity. Text matching would also
+      count articles that use an ambiguous symbol for something else.
     contents:
       - pubtator_gene_literature
       - pubtator_entity

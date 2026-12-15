@@ -1,37 +1,22 @@
 # gnomAD: population frequency and gene constraint.
 #
-# Reconciled from the family's three divergent copies, which disagreed because
-# they answer different questions:
-#
-#   variant-reviewer/R/api_gnomad.R   variant frequency, by rsID
-#   a second app                      gene constraint (LOEUF), batched
-#   a third app                       frequency in batch
-#
-# BOTH query types are exposed, as separate entry points. One function cannot
-# serve both, and constraint stays even though two of the three callers
-# happen not to use it: the second app's whole ranking model is built on
-# LOEUF.
+# Gene constraint and variant frequency are separate entry points, since one
+# query cannot answer both. Each has a single lookup and a batched one.
 #
 # Endpoint: https://gnomad.broadinstitute.org/api (GraphQL)
 
 GNOMAD_URL <- "https://gnomad.broadinstitute.org/api"
 GNOMAD_DATASET <- "gnomad_r4"
 
-# gnomAD's real limit is a query COST cap, not a request count, and the verified
-# ceiling is exactly 25 aliases: a 26th returns "Query is too expensive". That
-# was established against the live API and is recorded in the source registry of
-# the app that verified it, as a hard limit instead of tuning.
+# gnomAD limits each request by query cost, and the cap is 25. A query with 26
+# aliases comes back HTTP 400 with "Query is too expensive (26). Maximum
+# allowed cost is 25." Each alias costs one, however many fields it selects,
+# so the constraint and the variant batches share this chunk size.
 #
-# 20 instead of 25 on purpose. Sitting on the exact ceiling is how a batch
-# starts failing for a reason that reads like rate limiting and is not, and
-# the headroom costs one request in twenty-five. Raising this needs a live
-# re-check, not a guess.
-#
-# Re-verified for the aliased variant query on 2026-08-30: 25 aliases of
-# `variant()` with the whole GNOMAD_VARIANT_FIELDS selection set answered, and
-# 26 came back HTTP 400 with "Query is too expensive (26). Maximum allowed
-# cost is 25." So the cost is one per alias regardless of how many fields the
-# alias selects, and the same chunk size serves both batched queries.
+# The chunk size is 20 to leave headroom under the cap. A batch that sits on
+# the cap and starts failing gives an error that reads like rate limiting, and
+# the headroom adds only one request per 100 entries. Check the cap against
+# the live API before raising this.
 GNOMAD_CHUNK <- 20
 
 # The cost cap itself. A chunk_size above it is refused before any request,
@@ -74,19 +59,18 @@ GNOMAD_POP_LABELS <- c(
 
 #' Turn a gnomAD constraint response into a table
 #'
-#' Pure. Takes an already-parsed response body and never touches the network.
+#' Needs no network. Takes an already-parsed response body.
 #'
-#' `loeuf` is gnomAD's `oe_lof_upper`. The two names are the same number, and
-#' the field is called `oe_lof_upper` in the API but LOEUF everywhere else,
-#' including in the ranking models that consume it. Both names appear here so a
-#' reader of either can find it.
+#' `loeuf` is gnomAD's `oe_lof_upper`. The API calls the field `oe_lof_upper`,
+#' and most other places call the same number LOEUF. Both names appear here so
+#' a reader who knows either can find it.
 #'
 #' @param body A parsed gnomAD GraphQL response body.
 #' @param symbol The gene symbol that was queried.
 #'
 #' @return A one-row tibble with `symbol`, `pli`, `loeuf`, `oe_lof`, `oe_mis`,
 #'   `mis_z`, `syn_z`, and `lof_z`. `NULL` when the gene has no constraint
-#'   block, which is common and is an answer, not a fault.
+#'   block, which is common.
 #'
 #' @inherit gnomad_constraint references
 #'
@@ -226,10 +210,10 @@ gnomad_alias_query <- function(symbols, reference_genome) {
 
 #' Turn an aliased gnomAD constraint response into a table
 #'
-#' Pure. The batched query uses GraphQL aliases `g1`, `g2`, and so on, so the
-#' response is keyed by alias instead of by symbol. Rows are mapped back by
-#' alias index instead of by the echoed symbol, so the result stays aligned
-#' even for a gene gnomAD does not return a symbol for.
+#' Needs no network. The batched query uses GraphQL aliases `g1`, `g2`, and so
+#' on, so the response is keyed by alias instead of by symbol. Rows are mapped
+#' back by alias index instead of by the echoed symbol, so the result stays
+#' aligned even for a gene gnomAD does not return a symbol for.
 #'
 #' @param body A parsed gnomAD GraphQL response body.
 #' @param symbols The gene symbols that were queried, in the order asked.
@@ -275,16 +259,16 @@ gnomad_empty_constraint_row <- function(symbol) {
 
 #' Gene constraint for many genes
 #'
-#' Batched through GraphQL aliases, so a gene list costs a handful of requests
-#' instead of one per gene. Chunked at `chunk_size` to stay under gnomAD's
-#' query cost cap of 25. See `GNOMAD_CHUNK`.
+#' The genes go out in batches through GraphQL aliases, so a gene list costs a
+#' handful of requests and not one per gene. Each request carries at most
+#' `chunk_size` genes, which keeps it under gnomAD's query cost cap of 25. The
+#' default of 20 leaves some headroom under the cap.
 #'
-#' @section A failed chunk is rows of NA, not a failed call:
-#' Following [vep_variants_all()]. Each chunk's envelope is inspected on its
-#' own; a chunk that failed yields a row of `NA` per gene carrying the
-#' envelope status in `status`, while the chunks that succeeded are parsed as
-#' usual. Only when every chunk failed is the first failing envelope
-#' returned, so an outage still reads as one.
+#' @section Failed chunks:
+#' Each chunk's envelope is checked on its own. A chunk that failed gives a row
+#' of `NA` per gene, with the envelope status in `status`, and the chunks that
+#' succeeded are parsed as usual. The first failing envelope comes back only
+#' when every chunk failed, so an outage still reads as one.
 #'
 #' A chunk counts as failed only when gnomAD sent no `data` at all. gnomAD
 #' answers an unknown symbol in a batch with a 200, that alias `null` in
@@ -339,8 +323,8 @@ gnomad_constraints <- function(
       list(query = gnomad_alias_query(chunk, reference_genome))
     }
   )
-  # One batched call for the chunks. Only the chunks the cache is missing go
-  # over the wire.
+  # post_json_many() sends the chunks in one batched call, and only the chunks
+  # missing from the cache go over the wire.
   results <- biohttp::post_json_many(
     GNOMAD_URL,
     bodies = bodies,
@@ -382,7 +366,8 @@ gnomad_constraints <- function(
   biohttp::status_ok(data = out, source = "gnomAD")
 }
 
-# chunk_size has to stay inside gnomAD's cost cap. Checked before any request.
+# chunk_size has to stay inside gnomAD's cost cap. It is checked before any
+# request is sent.
 gnomad_check_chunk_size <- function(chunk_size) {
   usable <- is.numeric(chunk_size) &&
     length(chunk_size) == 1 &&
@@ -428,7 +413,7 @@ gnomad_chunk_error <- function(res) {
 
 #' Combine gnomAD per-ancestry counts into one frequency table
 #'
-#' Pure. Sums the exome and genome sample sets per ancestry group.
+#' Needs no network. Sums the exome and genome sample sets per ancestry group.
 #'
 #' Sex-split ids such as `nfe_XX` and the bare `XX`/`XY` breakdowns are dropped,
 #' by keeping only the known ancestry codes, so the result is one row per
@@ -450,10 +435,9 @@ gnomad_chunk_error <- function(res) {
 #' @export
 gnomad_parse_populations <- function(exome_pops, genome_pops) {
   # Exome and genome counts for the same ancestry group add together, so both
-  # lists fold into one accumulator. The accumulator is passed in and returned
-  # instead of being set with `<<-`, because a closure silently reassigning a
-  # variable in its parent is the kind of thing that reads fine and then
-  # surprises whoever moves the function.
+  # lists fold into one accumulator. The accumulator is passed in and
+  # returned. A closure that assigns into its parent with `<<-` breaks when
+  # the function is moved.
   add <- function(acc, pops) {
     for (pop in pops) {
       id <- biohttp::pluck_at(pop, "id")
@@ -474,9 +458,9 @@ gnomad_parse_populations <- function(exome_pops, genome_pops) {
     return(NULL)
   }
   ids <- names(acc)
-  # Unnamed up front. acc is a named list, so vapply carries the ancestry code
-  # through as a names attribute, and a named column reads back as a named
-  # vector for every downstream caller.
+  # The counts are unnamed here. acc is a named list, so vapply carries the
+  # ancestry code through as a names attribute, and a named column reads back
+  # as a named vector for every downstream caller.
   counts <- unname(vapply(acc, function(v) v[[1]], numeric(1)))
   totals <- unname(vapply(acc, function(v) v[[2]], numeric(1)))
   out <- tibble::tibble(
@@ -505,7 +489,7 @@ gnomad_freq_part <- function(x) {
 
 #' Turn a gnomAD variant response into a frequency record
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @param body A parsed gnomAD GraphQL response body.
 #' @param dataset The dataset that was queried, carried through to the result.
@@ -546,13 +530,12 @@ gnomad_parse_frequency <- function(body, dataset = GNOMAD_DATASET) {
 #'
 #' @section An rsID does not identify an allele:
 #' `7:g.140753336A>T` and `7:g.140753336A>C` both map to `rs113488022`. Any
-#' lookup routed through an rsID is therefore lossy, and it fails **silently**
-#' while looking entirely plausible. The canonical key is
+#' lookup routed through an rsID is therefore lossy, and it fails silently:
+#' the answer looks plausible. The canonical key is
 #' `(assembly, chromosome, position, ref, alt)`.
 #'
-#' This function is faithful to what gnomAD's variant query accepts, so the
-#' limitation is gnomAD's, not this package's. Know about it before you
-#' rely on the answer for a multi-allelic site.
+#' For a multi-allelic site, use [gnomad_frequency_by_id()], which names one
+#' allele.
 #'
 #' @param rsid A dbSNP rsID.
 #' @param dataset The gnomAD dataset.
@@ -629,8 +612,8 @@ GNOMAD_VARIANT_FIELDS <- paste(
 
 #' Build a gnomAD variant id from variant components
 #'
-#' Pure. gnomAD's variant query takes `chrom-pos-ref-alt`, with no `chr`
-#' prefix and the alleles in upper case. Vectorised over its arguments.
+#' Needs no network. gnomAD's variant query takes `chrom-pos-ref-alt`, with no
+#' `chr` prefix and the alleles in upper case. Vectorised over its arguments.
 #'
 #' @inheritParams vep_region
 #'
@@ -653,8 +636,8 @@ gnomad_variant_id <- function(chrom, pos, ref, alt) {
 }
 
 # The assembly a dataset's ids are on. The variant query is keyed by dataset
-# alone, so this is what lets a caller's reference_genome be checked against
-# it, not silently ignored.
+# alone, so this lets a caller's reference_genome be checked against the
+# dataset.
 gnomad_dataset_genome <- function(dataset) {
   if (grepl("^(gnomad_r2|exac)", dataset)) "GRCh37" else "GRCh38"
 }
@@ -751,9 +734,9 @@ gnomad_empty_variant_row <- function(variant_id) {
 
 #' Turn a gnomAD variant response into a frequency row
 #'
-#' Pure. The flat, one-row form of a variant record, for a variant table that
-#' wants a frequency per row. [gnomad_parse_frequency()] is the nested form
-#' with the per-ancestry table.
+#' Needs no network. The flat, one-row form of a variant record, for a variant
+#' table that wants a frequency per row. [gnomad_parse_frequency()] is the
+#' nested form with the per-ancestry table.
 #'
 #' @section grpmax is derived:
 #' The API does not serve a group maximum. It is computed here from the
@@ -791,7 +774,8 @@ gnomad_parse_variant <- function(body, variant_id = NA_character_) {
 # field null in data, and that message in errors. Treating it as
 # biohttp::graphql_error() does would turn every rare variant and every
 # unknown symbol into an error envelope. Anything else in the array is a real
-# failure. Used by the single lookups; the batches use gnomad_chunk_error().
+# failure. The single lookups use this, and the batches use
+# gnomad_chunk_error().
 gnomad_variant_error <- function(res) {
   if (!isTRUE(res$ok)) {
     return(res)
@@ -809,7 +793,7 @@ gnomad_variant_error <- function(res) {
 
 #' Population allele frequency for a variant, by id
 #'
-#' Looked up by `chrom-pos-ref-alt`, which names one allele exactly. This is
+#' Looked up by `chrom-pos-ref-alt`, which names one allele. This is
 #' the lookup [gnomad_frequency()] cannot do, because an rsID is shared by
 #' every allele at a site.
 #'
@@ -905,10 +889,10 @@ gnomad_variant_alias_query <- function(variant_ids, dataset) {
 
 #' Turn an aliased gnomAD variant response into a table
 #'
-#' Pure. The batched query uses aliases `v1`, `v2`, and so on, so rows are
-#' mapped back by alias index instead of by the echoed id. A variant gnomAD
-#' has not seen comes back as `null` under its alias, with a
-#' "Variant not found" entry in `errors`, and becomes a row of `NA`.
+#' Needs no network. The batched query uses aliases `v1`, `v2`, and so on, so
+#' rows are mapped back by alias index instead of by the echoed id. A variant
+#' gnomAD has not seen comes back as `null` under its alias, with a "Variant not
+#' found" entry in `errors`, and becomes a row of `NA`.
 #'
 #' @param body A parsed gnomAD GraphQL response body.
 #' @param variant_ids The ids that were queried, in the order asked.
@@ -940,17 +924,16 @@ gnomad_parse_variants <- function(body, variant_ids) {
 
 #' Population allele frequency for many variants
 #'
-#' Batched through GraphQL aliases and chunked at `chunk_size` to stay under
-#' gnomAD's query cost cap of 25, which was verified for this query. See
-#' `GNOMAD_CHUNK`. Dispatched through [biohttp::post_json_many()], so only
-#' the chunks the cache is missing go over the wire.
+#' The variants go out in batches through GraphQL aliases, at most
+#' `chunk_size` per request, to stay under gnomAD's query cost cap of 25. The
+#' batches are sent through [biohttp::post_json_many()], so only the chunks
+#' missing from the cache go over the wire.
 #'
-#' @section A failed chunk is rows of NA, not a failed call:
-#' Following [vep_variants_all()]. Each chunk's envelope is inspected on its
-#' own; a chunk that failed yields a row of `NA` per variant carrying the
-#' envelope status in `status`, while the chunks that succeeded are parsed as
-#' usual. Only when every chunk failed is the first failing envelope
-#' returned, so an outage still reads as one.
+#' @section Failed chunks:
+#' Each chunk's envelope is checked on its own. A chunk that failed gives a row
+#' of `NA` per variant, with the envelope status in `status`, and the chunks
+#' that succeeded are parsed as usual. The first failing envelope comes back
+#' only when every chunk failed, so an outage still reads as one.
 #'
 #' A chunk counts as failed only when gnomAD sent no `data` at all. A variant
 #' gnomAD has no record of comes back `null` under its alias, with
@@ -999,7 +982,7 @@ gnomad_frequencies <- function(
   ...
 ) {
   gnomad_check_chunk_size(chunk_size)
-  # Trimmed before anything else: gnomAD answers " 1-1-A-T" with
+  # The ids are trimmed first, because gnomAD answers " 1-1-A-T" with
   # "Invalid variant ID". The shape check keeps a quote or a brace out of the
   # query text, since each id is pasted into it. grepl() is FALSE for NA.
   ids <- trimws(as.character(variant_ids %||% character()))

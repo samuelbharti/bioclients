@@ -25,8 +25,7 @@ One batched POST. The response comes back in input order.
 Only the usable inputs are sent. An \code{NA} or a blank input still gets its
 row, with \code{resolved = FALSE}, so row \code{i} always answers \code{hgvs[i]}. If
 ClinGen sends back a different number of records than it was sent, the rows
-cannot be matched to the inputs, and the result is an \code{error} envelope
-instead of a shifted table.
+cannot be matched to the inputs, so the result is an \code{error} envelope.
 }
 \examples{
 \donttest{

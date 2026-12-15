@@ -13,7 +13,8 @@ clingen_parse_batch(body)
 A tibble with one row per element.
 }
 \description{
-Pure. One row per element, in the order returned, which is the order asked.
+Needs no network. One row per element, in the order returned, which is the
+order asked.
 }
 \references{
 Pawliczek et al. (2018). ClinGen Allele Registry links information about

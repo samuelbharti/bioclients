@@ -1,50 +1,33 @@
 # Ensembl VEP: consequence prediction.
 #
-# Ported from a sibling app's api_vep.R.
-#
-# FOUR TRAPS, ALL ENCODED AS CODE, NOT LEFT AS COMMENTS TO REDISCOVER.
-#
-# 1. The POST cap is exactly 200. A 201st returns an error body. Verified
-#    against the live API, not a tuning guess.
-#
-# 2. AlphaMissense lives at transcript_consequences[].alphamissense, never at the
-#    top level. Reading it from the top level finds nothing, which reads as "VEP
-#    does not serve AlphaMissense" instead of as a bug.
-#
-# 3. The `variants` body has to serialise as a JSON ARRAY. A named R list
-#    becomes a JSON object and VEP answers 500. unname() is load-bearing.
-#
-# 4. dbNSFP=<cols> is deliberately never requested. It returns comma-joined
-#    multi-transcript strings in dbNSFP's own order, which is NOT aligned to the
-#    VEP transcript being reported, so the values silently belong to a different
-#    transcript than the rest of the row.
-#
-# 5. VEP left-trims and renumbers indels. An insertion sent as
-#    `1 55516888 . T TA . . .` comes back with start 55516889 and allele_string
-#    "-/A", so a key rebuilt from those fields never matches the key the caller
-#    built from its own input, and every indel reads as "VEP returned nothing".
-#    VEP echoes the exact input line in `input`, and with vcf_string=1 also
-#    reports a normalised `vcf_string`, so results are matched on those first
-#    and on the rebuilt key only as a fallback for a response that carries
-#    neither.
-#
-# AND: VEP does not promise response order, so results are matched back by
-# variant identity instead of by array position.
-#
 # Endpoint: https://rest.ensembl.org/vep/homo_sapiens/region
+#
+# VEP takes at most 200 variants per POST, and a 201st returns an error body.
+#
+# The `variants` body has to serialise as a JSON array. A named R list becomes
+# a JSON object and VEP answers 500, so the unname() calls are load-bearing.
+#
+# dbNSFP=<cols> is never requested. It returns comma-joined multi-transcript
+# strings in dbNSFP's own order, which does not line up with the transcript
+# VEP reports, so its values would belong to a different transcript than the
+# rest of the row.
+#
+# The help pages of vep_parse_element() and vep_parse_batch() describe three
+# more quirks: AlphaMissense is nested per transcript, VEP left-trims and
+# renumbers indels, and VEP does not promise response order. Because of the
+# last two, results are matched back by variant identity.
 
 VEP_URL <- "https://rest.ensembl.org/vep/homo_sapiens/region"
 
-# The verified hard limit. Recorded in a sibling app's source registry as
-# "verified hard limits, not tuning".
+# VEP's hard limit on variants per POST request.
 VEP_BATCH <- 200L
 
 # Genome order for the chunking in vep_variants_all(): 1-22, X, Y, MT, then
 # anything else by name. A stable order makes chunk boundaries reproducible
-# across variant sets that share a common background (two runs over
-# overlapping coding regions, say), which is what lets biohttp's per-chunk
-# cache (parallel.R, keyed on the exact request body) ever actually hit
-# between two calls. Position and allele are tie-breakers, not the point.
+# across variant sets that share a background, such as two runs over
+# overlapping coding regions. biohttp caches each chunk under its exact
+# request body, so stable boundaries let that cache hit between two calls.
+# Position and allele only break ties.
 vep_sort_order <- function(chrom, pos, ref, alt) {
   known <- c(as.character(1:22), "X", "Y", "MT")
   bare <- toupper(sub("^chr", "", as.character(chrom), ignore.case = TRUE))
@@ -56,10 +39,9 @@ vep_sort_order <- function(chrom, pos, ref, alt) {
 #' The default rate limit for VEP requests
 #'
 #' Ensembl publishes no formal limit for the REST service, but an unpaced
-#' burst of the 100 or so requests one case's coding lane needs reliably
-#' trips a 429 partway through. One request per second is conservative
-#' enough to avoid that while still finishing a typical chunk count in a
-#' few minutes; [vep_variants_all()] applies it by default.
+#' burst of 100 or so requests trips a 429 partway through. One request per
+#' second avoids that and still finishes a typical chunk count in a few
+#' minutes. [vep_variants_all()] applies it by default.
 #'
 #' @return A throttle spec, see `biohttp::req_defaults()`'s `throttle`
 #'   argument.
@@ -76,16 +58,16 @@ vep_default_throttle <- function() {
 
 #' The request flags VEP is asked for by default
 #'
-#' Pure. The default for the `options` argument of [vep_variants()] and
-#' [vep_variants_all()]. Start from this and add to it instead of replacing
-#' it, because `vcf_string` is one of the identities results are matched on
-#' and `mane` is what [vep_pick_transcript()] chooses by.
+#' Needs no network. The default for the `options` argument of [vep_variants()]
+#' and [vep_variants_all()]. Start from this and add to it instead of replacing
+#' it, because `vcf_string` is one of the identities results are matched on and
+#' `mane` is what [vep_pick_transcript()] chooses by.
 #'
 #' @section Supported flags:
 #' Every entry is a VEP request parameter, sent as `name=value` on the query
 #' string. `TRUE` and `1` send `name=1`; `FALSE`, `0` and `NULL` omit the flag.
-#' Names are case sensitive, exactly as VEP spells them. The flags this package
-#' parses are:
+#' Names are case sensitive and spelled the way VEP spells them. The flags
+#' this package parses are:
 #'
 #' * `AlphaMissense`, `mane`, `numbers`, `vcf_string`: the defaults.
 #' * `af`, `af_gnomade`, `af_gnomadg`: colocated variant frequencies, read by
@@ -102,7 +84,7 @@ vep_default_throttle <- function() {
 #'
 #' `dbNSFP` is refused. It returns comma-joined multi-transcript strings in
 #' dbNSFP's own order, not aligned to the transcript being reported, so the
-#' values silently belong to a different transcript than the rest of the row.
+#' values would belong to a different transcript than the rest of the row.
 #'
 #' @return A named list of flags.
 #'
@@ -117,7 +99,8 @@ vep_default_options <- function() {
   list(AlphaMissense = 1, mane = 1, numbers = 1, vcf_string = 1)
 }
 
-# Turn the options list into the query string VEP takes. Pure.
+# Turn the options list into the query string VEP takes. It has no side
+# effects.
 vep_query_string <- function(options) {
   if (is.null(options) || length(options) == 0) {
     return("")
@@ -173,7 +156,7 @@ vep_check_lengths <- function(chrom, pos, ref, alt) {
 
 #' Build a VEP region string from variant components
 #'
-#' Pure. VEP's region endpoint takes a VCF-like string.
+#' Needs no network. VEP's region endpoint takes a VCF-like string.
 #'
 #' @param chrom A chromosome, with or without a `chr` prefix.
 #' @param pos A 1-based position.
@@ -194,8 +177,9 @@ vep_region <- function(chrom, pos, ref, alt) {
 
 #' Build the variant key VEP results are matched on
 #'
-#' Pure. `vep_variants()` returns a `key` column built this way, so this is what
-#' a caller uses to join the result back onto its own variant table.
+#' Needs no network. `vep_variants()` returns a `key` column built this way, so
+#' this is what a caller uses to join the result back onto its own variant
+#' table.
 #'
 #' @inheritParams vep_region
 #'
@@ -218,9 +202,9 @@ vep_key <- function(chrom, pos, ref, alt) {
   )
 }
 
-# The key carried by the echoed input line. VEP hands back exactly the
-# `chrom pos . ref alt . . .` string it was sent, so this is the one identity
-# that survives left-trimming and renumbering of an indel.
+# The key carried by the echoed input line. VEP hands back the
+# `chrom pos . ref alt . . .` string it was sent, unchanged, so this is the
+# one identity that survives left-trimming and renumbering of an indel.
 vep_input_key <- function(input) {
   if (biohttp::is_blank(input)) {
     return(NA_character_)
@@ -234,8 +218,9 @@ vep_input_key <- function(input) {
 
 # Every key a VEP element can be matched on, most reliable first: the echoed
 # input, then the normalised vcf_string, then the key rebuilt from the
-# reported coordinates. The last is wrong for an indel (trap 5 in the file
-# header) and is kept only for a response that carries neither of the others.
+# reported coordinates. The last is wrong for an indel, which VEP renumbers
+# (see vep_parse_batch()), and is kept only for a response that carries
+# neither of the others.
 vep_element_keys <- function(element) {
   vcf <- biohttp::pluck_at(element, "vcf_string", default = NA_character_)
   if (!is.na(vcf)) {
@@ -272,7 +257,8 @@ vep_element_key <- function(element) {
 
 #' Choose which transcript to report for a variant
 #'
-#' Pure. A variant hits many transcripts and only one row can be reported.
+#' Needs no network. A variant hits many transcripts and only one row can be
+#' reported.
 #'
 #' The order is MANE Select first, because that is the community's designated
 #' representative transcript; then whichever transcript carries the variant's
@@ -326,13 +312,13 @@ vep_pick_transcript <- function(element) {
 
 #' Turn one VEP element into a table row
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @section AlphaMissense is nested:
 #' It is at `transcript_consequences[].alphamissense$am_pathogenicity`, per
-#' transcript. There is nothing at the top level. Hoisting the read out of the
-#' transcript is the single easiest way to get `NA` everywhere and conclude the
-#' API does not serve it.
+#' transcript. There is nothing at the top level. A read hoisted out of the
+#' transcript gets `NA` everywhere, which looks as if the API does not serve
+#' the score.
 #'
 #' @section Optional columns:
 #' `hgvsc`, `hgvsp`, `canonical`, `cadd_phred`, `cadd_raw`, `revel`, the
@@ -551,11 +537,11 @@ vep_clin_sig <- function(record, element) {
 
 #' Turn the colocated variants of a VEP element into a table row
 #'
-#' Pure. A VEP element lists the known variants at the same site under
-#' `colocated_variants`: the dbSNP record, and COSMIC and HGMD entries beside
-#' it. The dbSNP record is the one carrying population frequencies and
-#' clinical significance, so that is the record read. When several dbSNP
-#' records are listed, the one with frequencies wins.
+#' Needs no network. A VEP element lists the known variants at the same site
+#' under `colocated_variants`: the dbSNP record, and COSMIC and HGMD entries
+#' beside it. The dbSNP record is the one carrying population frequencies and
+#' clinical significance, so that is the record read. When several dbSNP records
+#' are listed, the one with frequencies wins.
 #'
 #' Frequencies are only present when `af`, `af_gnomade` or `af_gnomadg` was
 #' requested, see [vep_default_options()]. `gnomadg_af_max` and
@@ -630,9 +616,9 @@ vep_empty_colocated <- function() {
 
 #' Turn a VEP batch response into a table
 #'
-#' Pure. One row per requested variant, in the order asked.
+#' Needs no network. One row per requested variant, in the order asked.
 #'
-#' @section Matched by identity, not by position:
+#' @section Matching results to inputs:
 #' VEP does not promise that results come back in the order they were sent.
 #' Zipping the response onto the input by index therefore assigns consequences
 #' to the wrong variants, silently. Elements are matched on the key built from
@@ -755,29 +741,25 @@ vep_variants <- function(
 #'
 #' [vep_variants()] refuses more than the 200 VEP accepts per POST. This
 #' chunks the input at `chunk_size` and dispatches the chunks through
-#' [biohttp::post_json_many()], so a variant table of any length is a handful
-#' of requests instead of a loop written at every call site.
+#' [biohttp::post_json_many()], so a variant table of any length takes a
+#' handful of requests and needs no loop at the call site.
 #'
-#' @section A failed chunk is rows of NA, not a failed call:
-#' Following [gnomad_constraints()]. Each chunk's envelope is inspected on its
-#' own; a chunk that failed yields a row of `NA` per variant carrying the
-#' envelope status in `status`, while the chunks that succeeded are parsed as
-#' usual. Partial failure is the normal case across many requests, and taking
-#' the whole call down would throw away the answers that did arrive. Only
-#' when every chunk failed is the first failing envelope returned, so an
-#' outage still reads as one.
+#' @section Failed chunks:
+#' Each chunk's envelope is checked on its own. A chunk that failed gives a row
+#' of `NA` per variant, with the envelope status in `status`, and the chunks
+#' that succeeded are parsed as usual. Partial failure is common across many
+#' requests, and failing the whole call would throw away the answers that did
+#' arrive. The first failing envelope comes back only when every chunk failed,
+#' so an outage still reads as one.
 #'
 #' @section Sorted and deduplicated before chunking:
-#' The input is put in genome order and a repeated variant is sent once, not
-#' once per occurrence, before it is split into chunks. Neither changes the
-#' promise: the return is still one row per input, in input order, and a
-#' repeated variant's positions all carry the same answer (which they did
-#' not necessarily do before, when duplicates could land in different
-#' chunks and see different transient failures). What it does change is how
-#' many requests go out: a coding lane's ~1500 multiallelic-split duplicates
-#' stop costing a request each, and a stable chunk order gives
-#' `biohttp`'s per-chunk cache a real chance to hit between two calls that
-#' share a background.
+#' The input is put in genome order, and a repeated variant is sent once,
+#' before it is split into chunks. The return is still one row per input, in
+#' input order, and every copy of a repeated variant carries the same answer.
+#' Fewer requests go out: duplicates, such as those from splitting
+#' multi-allelic sites, cost no extra request, and a stable chunk order lets
+#' the per-chunk cache in `biohttp` hit between two calls that share a
+#' background.
 #'
 #' @inheritParams vep_variants
 #' @param chunk_size Variants per request, at most `VEP_BATCH` (200).
@@ -826,7 +808,7 @@ vep_variants_all <- function(
     stop(
       "chunk_size has to be between 1 and ",
       VEP_BATCH,
-      ", the verified VEP limit per request",
+      ", the VEP limit per request",
       call. = FALSE
     )
   }
@@ -876,9 +858,8 @@ vep_variants_all <- function(
   })
   by_key <- tibble::as_tibble(do.call(rbind, parsed))
 
-  # Replay the (once-computed) answer for each distinct key onto every
-  # original position that asked for it, in the order those positions were
-  # asked in.
+  # Replay the answer for each distinct key onto every original position
+  # that asked for it, in the order those positions were asked in.
   biohttp::status_ok(
     data = by_key[match(keys, by_key$key), , drop = FALSE],
     source = "VEP"

@@ -1,6 +1,6 @@
-# --- The ported fixtures, which have to pass unchanged -----------------------
+# --- The recorded fixtures --------------------------------------------------
 
-test_that("the ported GTEx reference fixture parses to the versioned id", {
+test_that("the recorded GTEx reference fixture parses to the versioned id", {
   body <- read_fixture("gtex_reference_tp53.json")
   out <- gtex_parse_reference(body)
 
@@ -10,7 +10,7 @@ test_that("the ported GTEx reference fixture parses to the versioned id", {
   expect_identical(out$entrez[1], "7157")
 })
 
-test_that("the ported GTEx expression fixture parses to tissue medians", {
+test_that("the recorded GTEx expression fixture parses to tissue medians", {
   body <- read_fixture("gtex_tp53.json")
   out <- gtex_parse_expression(body)
 
@@ -48,7 +48,7 @@ test_that("an empty response parses to NULL", {
 })
 
 # --- The versioned-id requirement --------------------------------------------
-# GTEx needs a versioned GENCODE id AND a datasetId. An unversioned Ensembl id,
+# GTEx needs a versioned GENCODE id and a datasetId. An unversioned Ensembl id,
 # which is what MyGene and most other sources hand you, returns nothing. There
 # is no way to derive the version, so it has to be looked up.
 
@@ -114,7 +114,8 @@ test_that("a gene GTEx does not know stops before the expression call", {
   res <- gtex_median_expression("NOSUCHGENE")
 
   expect_identical(res$status, "no_data")
-  # One request. Asking for expression with no id could not have succeeded.
+  # Only the lookup is sent, because asking for expression with no id cannot
+  # succeed.
   expect_identical(calls, 1L)
 })
 

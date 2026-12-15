@@ -15,8 +15,8 @@ of \code{"Conflicting"}, \code{"Pathogenic / likely"}, \code{"Benign / likely"},
 \code{"Uncertain"}, \code{"Other"}, or \code{NA}. \code{NULL} gives \code{"Other"}.
 }
 \description{
-Pure. For colouring and grouping, where the full free-text significance is
-too granular to plot.
+Needs no network. For colouring and grouping, where the full free-text
+significance is too granular to plot.
 }
 \details{
 The order of the checks matters. A conflicting record usually contains the

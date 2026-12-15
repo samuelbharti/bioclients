@@ -4,9 +4,9 @@ name: pkgdown
 # page shows up on the branch that broke it. Publishing is separate: only the
 # push to main deploys, which is what the `deploy` job below checks for.
 #
-# The `paths:` filters that used to narrow this to pkg-r/** are gone on purpose.
-# They would skip the job on a docs-only pull request, and a required check that
-# never reports blocks the pull request instead of passing it.
+# There is no `paths:` filter. A filter would skip the job on a pull request
+# that changes only docs, and a required check that never reports blocks the
+# pull request.
 on:
   push:
     branches: [main]
@@ -46,10 +46,10 @@ jobs:
           working-directory: pkg-r
 
       # dest_dir is passed explicitly because build_site_github_pages() defaults
-      # it to "docs" and that default WINS over the `destination: _site` in
+      # it to "docs", and that default overrides the `destination: _site` in
       # _pkgdown.yml. Without it the site is written to pkg-r/docs, the upload
       # below finds nothing at pkg-r/_site, and the job fails on an empty
-      # artifact, not on anything to do with the site.
+      # artifact.
       - name: Build pkgdown site
         run: >
           pkgdown::build_site_github_pages(
@@ -68,10 +68,8 @@ jobs:
   # proven to build without anything being published.
   #
   # This needs Pages enabled on the repository with "GitHub Actions" as the
-  # source. Until that is done the job fails on a push to main while everything
-  # else still passes, so a pull request is never blocked by it. The repository
-  # is private today; nothing here runs until it is public and a release
-  # actually reaches main.
+  # source. Without it the job fails on a push to main while everything else
+  # still passes, so a pull request is never blocked by it.
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build

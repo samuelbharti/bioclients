@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported Allele Registry fixture parses as expected", {
+test_that("the recorded Allele Registry fixture parses as expected", {
   body <- read_fixture("clingen_alleles_batch.json")
   out <- clingen_parse_batch(body)
 
@@ -90,8 +90,8 @@ test_that("pos on the recorded fixture is the 1-based position", {
   expect_identical(out$alt, c("C", "T"))
 })
 
-# The coordinate shapes below are what a live call to the Allele Registry gave
-# for NC_000013.11:g.32340301del and NC_000017.11:g.7676154_7676155insT.
+# The coordinate shapes below are the ones the Allele Registry returns for
+# NC_000013.11:g.32340301del and NC_000017.11:g.7676154_7676155insT.
 clingen_indel <- function(start, end, ref, alt) {
   list(
     `@id` = "http://x/allele/CA1",
@@ -139,8 +139,6 @@ test_that("a non-chromosomal GRCh38 allele is not used", {
 # --- The client half ---------------------------------------------------------
 
 test_that("the batch POST needs no key and sends newline-delimited text", {
-  # Most identity services of this kind require registration. This one does not,
-  # which is easy to forget.
   reset_transport()
   sent <- NULL
   url <- NULL
@@ -163,9 +161,10 @@ test_that("the batch POST needs no key and sends newline-delimited text", {
 })
 
 test_that("the request still goes through biohttp's transport", {
-  # This client assembles its own request because biohttp has no text/plain POST
+  # This client builds its own request because biohttp has no text/plain POST
   # wrapper. It still has to perform through biohttp, or it loses the retries,
-  # the breaker, and the envelope. An open breaker proves it does.
+  # the breaker, and the envelope. With the breaker open, a request that goes
+  # through biohttp is skipped.
   reset_transport()
   for (i in seq_len(5)) {
     biohttp::breaker_record("reg.clinicalgenome.org", reachable = FALSE)
@@ -186,8 +185,8 @@ test_that("no HGVS is no_data and never reaches the network", {
 # --- One row per input -------------------------------------------------------
 
 test_that("a blank input keeps its row, so later rows stay aligned", {
-  # Dropping the NA and the "" used to give 2 rows for 4 inputs, which put the
-  # last answer on the second input.
+  # Dropping the NA and the "" would give 2 rows for 4 inputs and put the last
+  # answer on the second input.
   reset_transport()
   sent <- NULL
   httr2::local_mocked_responses(function(req) {
@@ -212,7 +211,7 @@ test_that("a blank input keeps its row, so later rows stay aligned", {
 
 test_that("a record count that does not match the inputs is an error", {
   # ClinGen answers in input order. If the counts differ, no row can be matched
-  # to its input, so nothing is returned instead of a shifted table.
+  # to its input, so no table is returned.
   reset_transport()
   httr2::local_mocked_responses(function(req) {
     mock_json('[{"@id":"http://x/allele/CA1"}]')
@@ -226,7 +225,7 @@ test_that("a record count that does not match the inputs is an error", {
 
 test_that("an unregistered allele has its locus but no CA id", {
   # ClinGen answers an allele nobody registered with the blank node "_:CA".
-  # Reported as is, the caid column held "_:CA", which is no id at all.
+  # Reported as is, the caid column would hold "_:CA", which is not an id.
   element <- list(
     `@id` = "_:CA",
     communityStandardTitle = list("NM_015378.4(VPS13D):c.9021+169C>G"),

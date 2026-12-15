@@ -17,13 +17,13 @@ columns of \code{\link[=mygene_parse_hits]{mygene_parse_hits()}}. The note there
 \code{genomic_pos} applies here too.
 }
 \description{
-Pure. The batch \verb{/query} POST returns a flat array where each element echoes
-its input \code{query}. An ambiguous query yields several elements, best \verb{_score}
-first, and an unmatched one yields an element with \code{notfound = true}.
+Needs no network. The batch \verb{/query} POST returns a flat array where each
+element echoes its input \code{query}. An ambiguous query yields several elements,
+best \verb{_score} first, and an unmatched one yields an element with \code{notfound = true}.
 }
 \details{
 Hits are grouped by the echoed query and resolved through \code{\link[=mygene_pick_hit]{mygene_pick_hit()}},
-then mapped back onto \code{symbols} \strong{in input order}, so a caller zips the
+then mapped back onto \code{symbols} in input order, so a caller zips the
 result onto its input by position. An unmatched or invalid token yields a row
 of \code{NA} instead of being dropped, because a shorter table would silently
 shift every row after it.

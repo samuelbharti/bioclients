@@ -15,7 +15,7 @@ zero-row tibble when the entry has no features of the requested types,
 because "this protein has no annotated domains" is a real answer.
 }
 \description{
-Pure. Sorted by start position.
+Needs no network. Sorted by start position.
 }
 \examples{
 body <- list(features = list(

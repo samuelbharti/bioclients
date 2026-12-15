@@ -17,7 +17,7 @@ associated gene. \code{NULL} when the channel has no associations. Rows with no
 symbol or a non-finite score are dropped, because neither is usable.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 body <- list(

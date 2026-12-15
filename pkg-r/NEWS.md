@@ -21,8 +21,51 @@
   services by `vignettes/articles/precompute.R`.
 * The reference index groups the services by category: genes and identifiers,
   variants, population genetics, clinical genetics, disease and phenotype,
-  drugs and targets, proteins and structure, expression, function and
-  pathways, and literature.
+  drugs and targets, small molecules and metabolites, clinical trials,
+  proteins and structure, expression, function and pathways, and literature.
+
+## New services
+
+* GWAS Catalog: `gwas_associations()` returns the published trait
+  associations the NHGRI-EBI GWAS Catalog holds for an rsID or a gene symbol,
+  one row per association with the trait and its ontology id, the p-value,
+  the odds ratio or beta, the risk allele, and the study accession and PubMed
+  id. It uses the v2 API, since v1 now answers HTTP 410. Pages are read
+  strongest first up to `max_pages`, and `detail` says when the cap stopped
+  the read. Calls keep to the Catalog's limits of 15 requests a second and
+  100 a minute.
+* PubChem: `pubchem_compounds()` takes compound names or PubChem CIDs and
+  returns one row per input with the CID, title, formula, molecular weight,
+  SMILES, InChIKey and IUPAC name. Names go one per request and CIDs up to 200
+  per request, paced at PubChem's limit of 5 requests a second. A name that
+  matches several compounds keeps the first CID PubChem lists, and
+  `n_matches` says how many there were.
+* ClinicalTrials.gov: `clinicaltrials_studies()` searches the API v2 for the
+  studies of a condition, an intervention such as a drug, or other terms, and
+  returns one row per study with its NCT id, title, status, type, phases,
+  conditions, interventions, start date and whether results are posted. Pages
+  are read up to `max_pages`, and `detail` says when the cap stopped the read.
+* InterPro: `interpro_entries()` returns the families, domains, homologous
+  superfamilies, repeats and sites InterPro matches on a UniProt accession,
+  one row per entry, with the member-database signatures behind it and where
+  it sits on the sequence. The request goes over HTTP/1.1, because InterPro
+  answers an unknown accession with a reply that HTTP/2 rejects.
+* g:Profiler: `gprofiler_enrich()` sends a gene list to g:GOSt and returns the
+  over-represented GO terms, pathways and other term sets, with the corrected
+  p-value, the overlap, a link to each term and the g:Profiler data version.
+  An input g:Profiler cannot map, or that matches several genes, is left out
+  of its test without an error, so `detail` names it and the `inputs`
+  attribute lists what happened to every input.
+* KEGG: `kegg_gene_pathways()` returns the pathways a human gene is in, from
+  its Entrez id, and `kegg_pathway_compounds()` returns the compounds in a
+  pathway map. KEGG makes its API available only for academic use by academic
+  users, and both help pages say so. Calls keep to KEGG's limit of 3 a second.
+* OmniPath: `omnipath_interactions()` returns the directed, signed
+  interactions that touch a set of genes, with the resources and PubMed ids
+  behind each edge, and `within = TRUE` keeps only the edges inside the set.
+  The server ignores its `license` parameter, so the client drops the
+  resources whose licence does not allow the use asked for, commercial by
+  default.
 
 ## ClinVar
 
@@ -81,9 +124,9 @@
   `NA` or blank input gets an unresolved row. When ClinGen returns a different
   number of records than it was sent, the result is an `error` envelope, not a
   shifted table.
-* An allele nobody has registered has `caid` `NA` and a reason that says so.
-  ClinGen sends it with the blank-node id `"_:CA"`, which was reported as the
-  id.
+* An allele nobody has registered has `caid` `NA`, and `reason` says it is not
+  registered. ClinGen sends it with the blank-node id `"_:CA"`, which was
+  reported as the id.
 
 ## VariantValidator
 

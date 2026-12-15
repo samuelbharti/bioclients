@@ -13,7 +13,7 @@ clinvar_conditions(germline)
 A single semicolon-separated string, or \code{NA_character_}.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 clinvar_conditions(list(trait_set = list(list(trait_name = "RASopathy"))))

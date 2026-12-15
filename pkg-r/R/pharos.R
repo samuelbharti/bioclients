@@ -1,29 +1,19 @@
 # Pharos / IDG: Target Development Level.
 #
-# Ported from genescout/R/tools/pharos.R and a sibling app's source_pharos.R.
-#
 # TDL is IDG's tractability classification, ordered Tclin > Tchem > Tbio > Tdark.
-# It is a druggability SIGNAL for prioritization, never a clinical call.
-#
-# WHAT IS DELIBERATELY NOT HERE.
-#
-# Both source clients also carry a TDL -> 0-1 numeric map (Tclin = 1.0,
-# Tchem = 0.75, Tbio = 0.5, Tdark = 0.25). That map is not ported, because
-# turning a category into a weight is scoring, and scoring is the consuming app's
-# job: a ranking model is the intellectual core of the app that holds it, and
-# section 3.2 of the build plan keeps it there. This client reports the TDL that
-# Pharos assigned. An app that wants a number applies its own.
+# It is a druggability signal for prioritization, never a clinical call. The
+# client reports the TDL Pharos assigned, as a category.
 #
 # Endpoint: https://pharos-api.ncats.io/graphql
 
 PHAROS_URL <- "https://pharos-api.ncats.io/graphql"
 PHAROS_WEB <- "https://pharos.nih.gov/targets"
 
-# The known TDL values, best-characterized first. Used to validate what came
-# back, not to score it.
+# The known TDL values, best-characterized first. The parser checks each
+# returned TDL against this list.
 PHAROS_TDL_LEVELS <- c("Tclin", "Tchem", "Tbio", "Tdark")
 
-# Batch-shaped already, like DGIdb's. Both source clients pass one symbol.
+# The query takes an array of symbols, like DGIdb's.
 #
 # The inner `targets` list holds Pharos's first 10 targets unless `top` asks
 # for more, and drops the rest with no sign. `count` is how many there are in
@@ -50,11 +40,10 @@ pharos_post <- function(symbols, top, ...) {
 
 #' Turn a Pharos targets response into a table
 #'
-#' Pure. Rows come back in `symbols` order, one per input.
+#' Needs no network. Rows come back in `symbols` order, one per input.
 #'
-#' A TDL Pharos does not recognise is reported as `NA`, not passed
-#' through, so a caller never has to guess whether an unexpected string is a new
-#' level or a typo.
+#' A TDL outside the four known levels is reported as `NA`, so a caller never
+#' has to guess whether an unexpected string is a new level or a typo.
 #'
 #' @param body A parsed Pharos GraphQL response body.
 #' @param symbols The gene symbols that were queried, in the order asked.
@@ -168,7 +157,7 @@ pharos_targets <- function(symbols, ...) {
 
 #' Target Development Level for one gene
 #'
-#' A thin wrapper over [pharos_targets()].
+#' Calls [pharos_targets()] with one symbol.
 #'
 #' @param symbol A gene symbol.
 #' @inheritParams pharos_targets

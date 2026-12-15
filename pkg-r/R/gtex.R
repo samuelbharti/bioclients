@@ -1,7 +1,5 @@
 # GTEx Portal: median gene expression across tissues.
 #
-# Ported from variant-reviewer/R/api_gtex.R and genescout/R/tools/gtex.R.
-#
 # Endpoint: https://gtexportal.org/api/v2
 
 GTEX_URL <- "https://gtexportal.org/api/v2"
@@ -13,7 +11,7 @@ GTEX_DATASET <- "gtex_v8"
 
 #' Turn a GTEx gene-reference response into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @param body A parsed GTEx `reference/gene` response.
 #'
@@ -45,8 +43,8 @@ gtex_parse_reference <- function(body) {
 
 #' Turn a GTEx median-expression response into a table
 #'
-#' Pure. Tissue ids arrive underscore-separated (`Adipose_Subcutaneous`) and are
-#' returned both raw and as a readable label.
+#' Needs no network. Tissue ids arrive underscore-separated
+#' (`Adipose_Subcutaneous`) and are returned both raw and as a readable label.
 #'
 #' @param body A parsed GTEx `expression/medianGeneExpression` response.
 #'
@@ -85,7 +83,7 @@ gtex_parse_expression <- function(body) {
 #' Resolve a gene to GTEx's versioned GENCODE id
 #'
 #' @section Versioned ids:
-#' GTEx expression queries need a **versioned** GENCODE id such as
+#' GTEx expression queries need a versioned GENCODE id such as
 #' `ENSG00000141510.16`. MyGene and most other sources return the unversioned
 #' `ENSG00000141510`, and GTEx returns nothing for it. There is no way to derive
 #' the version, so it has to be looked up here first.
@@ -142,7 +140,8 @@ gtex_gene_reference <- function(gene, ...) {
 
 #' Median expression across tissues
 #'
-#' Two requests: one to resolve the versioned GENCODE id, one for the expression.
+#' Makes two requests: one to resolve the versioned GENCODE id, one for the
+#' expression.
 #' See [gtex_gene_reference()] for why the first is unavoidable.
 #'
 #' Pass `gencode_id` directly to skip the lookup when you already have a

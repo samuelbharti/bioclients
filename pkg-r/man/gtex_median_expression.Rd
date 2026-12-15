@@ -26,7 +26,8 @@ A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=gtex_parse_expression]{gtex_parse_expression()}}.
 }
 \description{
-Two requests: one to resolve the versioned GENCODE id, one for the expression.
+Makes two requests: one to resolve the versioned GENCODE id, one for the
+expression.
 See \code{\link[=gtex_gene_reference]{gtex_gene_reference()}} for why the first is unavoidable.
 }
 \details{

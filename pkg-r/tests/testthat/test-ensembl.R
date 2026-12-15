@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported Ensembl VEP fixture parses as expected", {
+test_that("the recorded Ensembl VEP fixture parses as expected", {
   body <- read_fixture("ensembl_vep_rs113488022.json")
   out <- ensembl_parse_vep(body)
 
@@ -23,9 +23,7 @@ test_that("the SIFT and PolyPhen calls come through", {
 # --- Every biotype is returned -----------------------------------------------
 
 test_that("non-coding transcripts are kept, with their biotype", {
-  # variant-reviewer filters to protein_coding, the rows it shows.
-  # Which biotypes to show is the caller's call, and filtering here
-  # would hide them from a caller that wanted them.
+  # Non-coding rows are kept, so the caller decides which biotypes to show.
   consequences <- list(
     list(transcript_id = "ENST1", biotype = "protein_coding"),
     list(transcript_id = "ENST2", biotype = "retained_intron")
@@ -37,7 +35,7 @@ test_that("non-coding transcripts are kept, with their biotype", {
 })
 
 test_that("several consequence terms on one transcript are all kept", {
-  # Taking the first drops the rest with no sign it happened.
+  # Taking only the first term would drop the rest with no warning.
   consequences <- list(list(
     transcript_id = "ENST1",
     consequence_terms = list("splice_region_variant", "intron_variant")
@@ -151,7 +149,7 @@ test_that("an exon with no coordinates is dropped", {
 
 test_that("an array body and a single-record body both work", {
   # The endpoint answers with an array, but the stored response is a bare
-  # record. Taking [[1]] blindly on a record returns its first FIELD, which
+  # record. Taking [[1]] blindly on a record returns its first field, which
   # parses to a row of NA, not to an error.
   record <- read_fixture("ensembl_vep_rs113488022.json")
 
@@ -216,7 +214,7 @@ test_that("a malformed id never reaches the network", {
 # --- One value per call ------------------------------------------------------
 
 test_that("more than one id is refused before any request", {
-  # These used to fail with "the condition has length > 1".
+  # Without the check, a vector fails with "the condition has length > 1".
   reset_transport()
   calls <- 0L
   httr2::local_mocked_responses(function(req) {

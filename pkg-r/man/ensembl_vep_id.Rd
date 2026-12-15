@@ -21,7 +21,8 @@ Run VEP for a variant id
 }
 \section{An rsID does not identify an allele}{
 
-The same caveat as \code{\link[=gnomad_frequency]{gnomad_frequency()}} and \code{\link[=clinvar_classification]{clinvar_classification()}}.
+The same caveat applies to \code{\link[=gnomad_frequency]{gnomad_frequency()}} and
+\code{\link[=clinvar_classification]{clinvar_classification()}}.
 \code{7:g.140753336A>T} and \code{7:g.140753336A>C} share \code{rs113488022}, so Ensembl may
 answer for more than one allele. The first record is used. Post coordinates
 with \code{\link[=vep_variants]{vep_variants()}} when the allele matters.

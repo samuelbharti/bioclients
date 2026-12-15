@@ -15,7 +15,7 @@ clingen_validity_for(table, symbols)
 The matching rows, or \code{NULL} when none match.
 }
 \description{
-Pure. Matching is case-insensitive on the symbol.
+Needs no network. Matching is case-insensitive on the symbol.
 }
 \examples{
 table <- tibble::tibble(

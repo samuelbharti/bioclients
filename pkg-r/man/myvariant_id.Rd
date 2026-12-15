@@ -19,15 +19,15 @@ A character vector with one id per variant. A variant with a
 missing or empty part gets \code{NA}.
 }
 \description{
-Pure. MyVariant indexes variants by an HGVS \code{g.} string, so a caller holding
-chromosome, position, ref and alt needs this to ask about one.
+Needs no network. MyVariant indexes variants by an HGVS \code{g.} string, so a
+caller holding chromosome, position, ref and alt needs this to ask about one.
 }
-\section{This is not variant identity}{
+\section{Variant identity}{
 
 This formats a variant the way one service wants it written. It is not a
 canonical variant key and it does not normalize anything. The canonical key
-is \verb{(assembly, chromosome, position, ref, alt)}, and turning arbitrary input
-into one is \code{vcfcanon}'s job, not this package's.
+is \verb{(assembly, chromosome, position, ref, alt)}, and this package does not
+build one from arbitrary input.
 
 Vectorised: give one value per variant in each argument, or a single value
 to use for every variant, and get one id per variant back. This is the way

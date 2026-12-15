@@ -1,24 +1,8 @@
 # Europe PMC: literature search and hit counts.
 #
-# Ported from genescout/R/tools/literature.R (search and count) and
-# variant-reviewer/R/api_europepmc.R (the quoted query builder and the citation
-# fields), which had diverged into two clients against one endpoint.
-#
-# A COUNT OF ZERO IS AN ANSWER, NOT A MISS.
-#
-# [europepmc_count()] returns `ok` with a count of 0 when a query
-# matches nothing. That is the source saying "no papers", which is a real
-# measurement and different from the source being unreachable. Folding it into
-# `no_data` would make a gene with no literature indistinguishable from an
-# outage, and a caller that treats absence as evidence would then be reading an
-# outage as evidence.
-#
-# [europepmc_search()] does report `no_data` for an empty result list, because
-# there are no rows to hand back. The two are not inconsistent: one is being
-# asked how many, the other is being asked for which.
-#
-# Compare the opposite case in impc.R, where a count of 0 is refused precisely
-# because it cannot be told from "never tested".
+# [europepmc_count()] returns `ok` with a count of 0 when a query matches
+# nothing; its help page gives the reason. impc.R does the opposite, because an
+# IMPC zero cannot be told from "never tested".
 #
 # Endpoint: https://www.ebi.ac.uk/europepmc/webservices/rest
 
@@ -56,7 +40,7 @@ europepmc_query <- function(...) {
 
 #' Turn Europe PMC search results into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' `source_id` is the citable identifier: `PMID:<n>` where there is a PMID, and
 #' `<source>:<id>` otherwise, because a preprint or a patent record has no PMID
@@ -111,8 +95,8 @@ europepmc_parse_results <- function(body) {
 
 #' Read the hit count off a Europe PMC response
 #'
-#' Pure. `0` is a real count and comes back as `0L`; only an absent `hitCount`
-#' is `NA`.
+#' Needs no network. `0` is a real count and comes back as `0L`; only an absent
+#' `hitCount` is `NA`.
 #'
 #' @param body A parsed Europe PMC `search` response.
 #'
@@ -201,8 +185,13 @@ europepmc_search <- function(query, limit = 15, ...) {
 #' How many publications Europe PMC has for a query
 #'
 #' Asks for one row with `resultType = "idlist"`, because only the count is
-#' wanted. Read the note in the file header: a count of 0 comes back as `ok`,
-#' not as `no_data`.
+#' wanted.
+#'
+#' A count of 0 comes back as `ok`, not as `no_data`. It means Europe PMC has
+#' no papers for the query, which is a real measurement, and `no_data` would
+#' make a gene with no literature look the same as an outage.
+#' [europepmc_search()] does return `no_data` for an empty result list, because
+#' there are no rows to hand back.
 #'
 #' @inheritParams europepmc_search
 #'

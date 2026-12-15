@@ -17,8 +17,7 @@ value; more than one is an error.}
 \value{
 A biohttp envelope whose \code{data} is a list of \code{matches} (the tibble
 from \code{\link[=monarch_parse_search]{monarch_parse_search()}}) and \code{total}. \code{total} is Monarch's own count,
-not the page size, so a caller can say how much was left behind instead of
-presenting the first few as everything.
+not the page size, so a caller can tell how many matches were left out.
 }
 \description{
 Turns typed text into the entity id the other calls need.

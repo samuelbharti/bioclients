@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- The NF1 fixture ---------------------------------------------------------
 
-test_that("the ported QuickGO fixture parses as expected", {
+test_that("the recorded QuickGO fixture parses as expected", {
   body <- read_fixture("quickgo_nf1.json")
   out <- quickgo_parse_annotations(body)
 
@@ -99,8 +99,8 @@ test_that("the accession is checked before it goes into the query", {
     mock_json('{"results":[]}')
   })
 
-  # A value with stray characters is refused, not stripped and joined into an
-  # accession nobody asked for. A lower-case accession is upper-cased.
+  # A value with stray characters is refused, because stripping them could
+  # leave a different accession. A lower-case accession is upper-cased.
   expect_identical(quickgo_annotations("p21359!bad")$status, "no_data")
   expect_null(url)
 
@@ -118,9 +118,9 @@ test_that("no usable accession never reaches the network", {
 # --- Each row's link points at its own term ----------------------------------
 
 test_that("source_url names the term on its own row", {
-  # tibble() sees an earlier column, not the local variable of the same name,
-  # so go_id[keep] inside it subset the kept ids a second time. Every link after
-  # the first repeated term then pointed at the wrong term.
+  # Inside tibble(), `go_id` names the column just built, so go_id[keep] there
+  # would subset the kept ids a second time and point every link after the
+  # first repeated term at the wrong term.
   body <- list(
     results = list(
       list(goId = "GO:1", goName = "a"),
@@ -156,8 +156,8 @@ quickgo_page_mock <- function(pages, seen) {
 }
 
 test_that("every page is read, not only the first", {
-  # TP53 has 155 biological process lines. One page of 100 gave 44 terms with
-  # no sign that more existed.
+  # A gene with more lines than one page holds would otherwise come back
+  # short, with no sign that more exist.
   skip_if_not_installed("jsonlite")
   reset_transport()
   seen <- new.env()

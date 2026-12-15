@@ -16,8 +16,8 @@ curation. A gene appears once per disease it has been curated against.
 \code{NULL} when the file is empty or carries no header.
 }
 \description{
-Pure. Takes the file as a single string, the way \code{\link[biohttp:get_text]{biohttp::get_text()}}
-returns it.
+Needs no network. Takes the file as a single string, the way
+\code{\link[biohttp:get_text]{biohttp::get_text()}} returns it.
 }
 \examples{
 text <- paste(

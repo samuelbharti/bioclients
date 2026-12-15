@@ -19,11 +19,11 @@ when there are no associations, including a response whose \code{items} is
 \code{null} or absent.
 }
 \description{
-Pure.
+Needs no network.
 }
 \details{
-One row per association, exactly as Monarch sent it. Nothing is dropped and
-nothing is merged. \code{publications} is a list column because an association
+One row per association, as Monarch sent it, with nothing dropped or
+merged. \code{publications} is a list column because an association
 carries any number of them, and \code{null} and an array both occur.
 }
 \examples{

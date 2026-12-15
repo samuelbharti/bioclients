@@ -14,21 +14,19 @@ A tibble of \code{drug}, \code{drug_id}, \code{drug_type}, \code{max_phase}, \co
 \code{disease_ids}, and \code{source_url}. \code{NULL} when the target has no known drugs.
 }
 \description{
-Pure.
+Needs no network.
 }
-\section{Every disease, not just the first}{
+\section{All the diseases of a drug}{
 
 A drug row carries the whole list of diseases it has been tried against, and
-the first entry is often the least useful one. In the stored BRAF response,
-BELVARAFENIB lists five, and the first has no mapped \code{disease} at all. So the
-diseases arrive as list columns instead of as one picked value.
+the first entry may have no mapped \code{disease} at all. So the diseases arrive
+as list columns, with every entry kept.
 
 \code{diseases} prefers the mapped disease name and falls back to
 \code{diseaseFromSource}, which is the label the trial registry used. \code{disease_ids}
 is \code{NA} in the positions Open Targets could not map.
 
-\code{max_phase} is the raw \code{maxClinicalStage}, for example \code{"PHASE_2"}. Turning
-that into "Phase 2" is presentation and belongs to whatever is presenting it.
+\code{max_phase} is the raw \code{maxClinicalStage}, for example \code{"PHASE_2"}.
 }
 
 \examples{

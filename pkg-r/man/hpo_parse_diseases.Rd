@@ -14,7 +14,7 @@ A tibble of \code{id}, \code{name}, \code{mondo}, and \code{description}, one ro
 associated disease. \code{NULL} when there are none.
 }
 \description{
-Pure.
+Needs no network.
 }
 \details{
 Every row is grounded by an OMIM, ORPHA, or DECIPHER id in \code{id}, and by a

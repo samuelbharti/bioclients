@@ -15,8 +15,8 @@ uniprot_features_at(features, position)
 The rows of \code{features} whose \code{begin}/\code{end} span \code{position}.
 }
 \description{
-Pure. Which annotated domains, sites, or regions contain a given residue,
-which is the question a variant reviewer actually asks.
+Needs no network. Returns the annotated domains, sites, or regions that
+contain a given residue.
 }
 \examples{
 features <- uniprot_parse_features(list(features = list(

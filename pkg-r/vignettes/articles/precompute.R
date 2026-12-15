@@ -1,7 +1,7 @@
 # Knit the articles against the live services and keep the output.
 #
 # Every article calls real web services. Running them during a site build
-# would make the build depend on 29 services being up, and on CRAN they would
+# would make the build depend on 36 services being up, and on CRAN they would
 # not run at all. So each article is written as `<name>.Rmd.orig`, knitted
 # here once, and the knitted `<name>.Rmd` is committed. pkgdown renders that
 # file as it is, with the output already in it, and makes no requests.

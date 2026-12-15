@@ -17,7 +17,7 @@ vep_region(chrom, pos, ref, alt)
 A single string.
 }
 \description{
-Pure. VEP's region endpoint takes a VCF-like string.
+Needs no network. VEP's region endpoint takes a VCF-like string.
 }
 \examples{
 vep_region("7", 140753336, "A", "T")

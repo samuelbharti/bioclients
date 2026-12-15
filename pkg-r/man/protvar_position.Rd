@@ -13,8 +13,8 @@ protvar_position(variant)
 An integer position, or \code{NULL} when there is no number in it.
 }
 \description{
-Pure. Accepts the several forms these arrive in: \code{"R175H"}, \code{"p.Arg175His"},
-\code{"Arg175His"}, or a bare \code{"175"}.
+Needs no network. Accepts the several forms these arrive in: \code{"R175H"},
+\code{"p.Arg175His"}, \code{"Arg175His"}, or a bare \code{"175"}.
 }
 \examples{
 protvar_position("p.Arg175His")

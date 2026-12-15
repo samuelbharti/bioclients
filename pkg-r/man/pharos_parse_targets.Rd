@@ -16,12 +16,11 @@ A tibble of \code{symbol}, \code{tdl}, and \code{source_url}, one row per entry 
 \code{symbols}. \code{tdl} is one of \code{Tclin}, \code{Tchem}, \code{Tbio}, \code{Tdark}, or \code{NA}.
 }
 \description{
-Pure. Rows come back in \code{symbols} order, one per input.
+Needs no network. Rows come back in \code{symbols} order, one per input.
 }
 \details{
-A TDL Pharos does not recognise is reported as \code{NA}, not passed
-through, so a caller never has to guess whether an unexpected string is a new
-level or a typo.
+A TDL outside the four known levels is reported as \code{NA}, so a caller never
+has to guess whether an unexpected string is a new level or a typo.
 }
 \examples{
 body <- list(data = list(targets = list(targets = list(

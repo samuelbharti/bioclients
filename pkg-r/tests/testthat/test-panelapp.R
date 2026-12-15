@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported PanelApp fixture parses as expected", {
+test_that("the recorded PanelApp fixture parses as expected", {
   body <- read_fixture("panelapp_panel.json")
   out <- panelapp_parse_panel(body)
 
@@ -13,8 +13,7 @@ test_that("the ported PanelApp fixture parses as expected", {
 # --- The confidence level is returned, not converted -------------------------
 
 test_that("every gene comes back, red included", {
-  # genescout keeps green and amber and drops red. Deciding to hide red is
-  # the caller's call, so all four genes are returned here.
+  # Red genes are kept. Whether to hide them is the caller's choice.
   body <- read_fixture("panelapp_panel.json")
   out <- panelapp_parse_panel(body)
 
@@ -23,8 +22,6 @@ test_that("every gene comes back, red included", {
 })
 
 test_that("the traffic-light level is named, not weighted", {
-  # genescout maps green to 1.0 and amber to 0.5. That is a weight, and a
-  # weight is scoring.
   body <- read_fixture("panelapp_panel.json")
   out <- panelapp_parse_panel(body)
 

@@ -1,6 +1,6 @@
-# --- The ported fixtures, which have to pass unchanged -----------------------
+# --- The recorded fixtures --------------------------------------------------
 
-test_that("the ported interaction-partners fixture parses as expected", {
+test_that("the recorded interaction-partners fixture parses as expected", {
   body <- read_fixture("string_tp53.json")
   out <- string_parse_partners(body)
 
@@ -19,7 +19,7 @@ test_that("partners come back strongest first", {
   expect_true(all(diff(out$score) <= 0))
 })
 
-test_that("the ported network fixture parses into edges", {
+test_that("the recorded network fixture parses into edges", {
   body <- read_fixture("string_network.json")
   out <- string_parse_network(body)
 
@@ -40,7 +40,7 @@ test_that("the ported network fixture parses into edges", {
   )
 })
 
-test_that("the ported identifier-map fixture parses", {
+test_that("the recorded identifier-map fixture parses", {
   body <- read_fixture("string_ids.json")
   out <- string_parse_ids(body)
 
@@ -54,8 +54,8 @@ test_that("the ported identifier-map fixture parses", {
 test_that("edges are translated back into the queried symbol space", {
   # STRING's preferredName lags HGNC. Query SEPTIN9 and the edges name SEPT9,
   # and the network endpoint does not echo the query term. A caller matching
-  # edges against what it asked for finds nothing and records a real isolate.
-  # The fixture pair exists precisely because SEPTIN9 is that case.
+  # edges against what it asked for finds nothing and records the gene as an
+  # isolate. The fixture pair uses SEPTIN9 because it is that case.
   edges <- string_parse_network(list(list(
     preferredName_A = "SEPT9",
     preferredName_B = "TP53",
@@ -107,8 +107,8 @@ test_that("no partners parses to NULL", {
 
 test_that("STRING's text/json content type is accepted", {
   # STRING serves JSON as text/json, not application/json. A client that trusts
-  # the header rejects a perfectly good body. biohttp parses with
-  # check_type = FALSE, and this is what pins that.
+  # the header rejects a valid body. biohttp parses with check_type = FALSE,
+  # and this test pins that.
   reset_transport()
   fixture <- paste(
     readLines(

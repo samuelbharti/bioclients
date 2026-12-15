@@ -13,14 +13,14 @@ vep_parse_element(element)
 A one-row tibble.
 }
 \description{
-Pure.
+Needs no network.
 }
 \section{AlphaMissense is nested}{
 
 It is at \verb{transcript_consequences[].alphamissense$am_pathogenicity}, per
-transcript. There is nothing at the top level. Hoisting the read out of the
-transcript is the single easiest way to get \code{NA} everywhere and conclude the
-API does not serve it.
+transcript. There is nothing at the top level. A read hoisted out of the
+transcript gets \code{NA} everywhere, which looks as if the API does not serve
+the score.
 }
 
 \section{Optional columns}{

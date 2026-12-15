@@ -1,18 +1,18 @@
 # Internal helpers.
 #
-# Deliberately thin. `pluck_at()` and `is_blank()` are NOT redefined here:
-# biohttp exports both and this package uses those. Every helper duplicated here
-# is one more thing that can drift away from the transport layer.
+# `pluck_at()` and `is_blank()` come from biohttp and are not redefined here,
+# so they cannot drift away from the transport layer.
 
 `%||%` <- function(x, y) if (is.null(x)) y else x # nolint: object_name_linter.
 
 # Stop when a single-value argument holds several values.
 #
-# A vector of two genes passed to a single-value client used to fail inside an
-# `if ()` with "the condition has length > 1", which does not say what went
-# wrong. This stops first, before any request, and names the mistake. It is an
-# argument error, not a service failure, so it raises instead of returning an
-# envelope. NULL and a zero-length value pass: callers treat them as blank.
+# Without this check, a vector of two genes passed to a single-value client
+# fails inside an `if ()` with "the condition has length > 1", which does not
+# say what went wrong. This stops first, before any request, and names the
+# mistake. It is an argument error, not a service failure, so it raises
+# instead of returning an envelope. NULL and a zero-length value pass: callers
+# treat them as blank.
 #
 # `arg` is the expression the caller passed, from substitute(). It is the
 # caller's own argument name in every client, and `default` covers the rest.
@@ -34,9 +34,7 @@ check_one_value <- function(x, arg, default, hint) {
 
 # Strip anything that is not a plausible gene-identifier character.
 #
-# Ported from genescout/R/tools/mygene.R. It is here, not in mygene.R,
-# because gnomAD and ClinVar take the same symbols and had their own ad hoc
-# versions of this check.
+# It lives here, not in mygene.R, because many clients take gene symbols.
 clean_symbol <- function(symbol) {
   check_one_value(
     symbol,
@@ -57,13 +55,11 @@ clean_symbol <- function(symbol) {
 # so the looser gene-symbol rule would let through characters that end up in a
 # URL path.
 #
-# AN ISOFORM SUFFIX IS KEPT AND A VERSION IS DROPPED.
-#
-# An isoform is written P04637-2, and it is a different sequence, so the
-# suffix is kept. VEP writes an accession with its entry version, P15056.255,
-# and no endpoint here takes the version, so it is dropped. Deleting every
-# hyphen and dot used to glue the parts together into P046372 and P15056255,
-# which UniProt answers with a 400.
+# An isoform suffix is kept and a version is dropped. An isoform is written
+# P04637-2, and it is a different sequence, so the suffix is kept. VEP writes
+# an accession with its entry version, P15056.255, and no endpoint here takes
+# the version, so it is dropped. Deleting every hyphen and dot would glue the
+# parts together into P046372 and P15056255, which UniProt answers with a 400.
 #
 # Anything else outside A-Z and 0-9 makes the value unusable, and NULL comes
 # back. Deleting the character and joining what was on either side would build

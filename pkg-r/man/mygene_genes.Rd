@@ -25,9 +25,8 @@ failing envelope's status for a row whose chunk failed, and \code{"no_data"}
 for a blank identifier, which is never sent.
 }
 \description{
-The batch POST, and the main reason to use this client over a loop. An
-N-symbol list is one round trip instead of N, and the round trip is where
-essentially all the time goes.
+This uses MyGene's batch POST, so a list of N identifiers takes one round
+trip and not N. The round trip is where nearly all the time goes.
 }
 \details{
 MyGene takes at most 1000 identifiers per POST, see \code{MYGENE_BATCH}. A
@@ -35,15 +34,15 @@ longer list is chunked, the chunks are dispatched through
 \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}, and the hits are merged back onto \code{symbols}
 in input order.
 }
-\section{A failed chunk is rows of NA with a status}{
+\section{Failed chunks}{
 
-Following \code{\link[=vep_variants_all]{vep_variants_all()}}. A chunk that failed yields a row of \code{NA} per
-identifier instead of taking the whole call down, and \code{status} on those rows
-carries the failing envelope's status, such as \code{"rate_limited"}. A gene
-MyGene does not know is also a row of \code{NA}, with \code{status} \code{"ok"}, so the
-column is what tells an outage from a miss. A blank identifier is never
-sent, and its row has \code{status} \code{"no_data"}. Only when every chunk failed is
-the first failing envelope returned, so an outage still reads as one.
+A chunk that failed gives a row of \code{NA} per identifier, and the rest of the
+call goes on. \code{status} on those rows carries the failing envelope's status,
+such as \code{"rate_limited"}. A gene MyGene does not know is also a row of \code{NA},
+with \code{status} \code{"ok"}, so the column is what tells an outage from a miss. A
+blank identifier is never sent, and its row has \code{status} \code{"no_data"}. The
+first failing envelope comes back only when every chunk failed, so an
+outage still reads as one.
 }
 
 \examples{

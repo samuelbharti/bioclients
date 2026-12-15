@@ -15,15 +15,14 @@ A one-row tibble of \code{resolved}, \code{caid}, \code{reason}, \code{rsid},
 \code{pos}, \code{ref}, \code{alt}, and \code{title}.
 }
 \description{
-Pure.
+Needs no network.
 }
-\section{An unresolved input is a row, not a gap}{
+\section{Unresolved inputs}{
 
 ClinGen answers an input it could not resolve with an object carrying no
 \verb{@id}, and an \code{errorType}/\code{message} instead. That becomes a row with
-\code{resolved = FALSE} and the reason, instead of being dropped. Dropping it
-would shift every later row onto the wrong variant, and would lose the reason
-the input was rejected.
+\code{resolved = FALSE} and the reason. Dropping it would shift every later row
+onto the wrong variant and lose the reason the input was rejected.
 }
 
 \section{A valid allele can be unregistered}{

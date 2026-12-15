@@ -1,6 +1,6 @@
-# --- The ported fixtures, which have to pass unchanged ------------------------
+# --- The recorded fixtures --------------------------------------------------
 
-test_that("the ported genescout fixture parses as expected", {
+test_that("the recorded NF1 search fixture parses as expected", {
   body <- read_fixture("europepmc_nf1.json")
   out <- europepmc_parse_results(body)
 
@@ -10,9 +10,7 @@ test_that("the ported genescout fixture parses as expected", {
   expect_identical(europepmc_parse_count(body), 2530L)
 })
 
-test_that("the ported variant-reviewer fixture parses as expected", {
-  # The two apps had diverged into two clients against one endpoint, so both
-  # stored responses have to pass the one parser that replaces them.
+test_that("the recorded BRAF V600E search fixture parses as expected", {
   body <- read_fixture("europepmc_braf_v600e.json")
   out <- europepmc_parse_results(body)
 
@@ -20,10 +18,7 @@ test_that("the ported variant-reviewer fixture parses as expected", {
   expect_true(nrow(out) > 0)
 })
 
-test_that("the citation fields from both clients are present", {
-  # genescout carried pmid and the grounded source_id; variant-reviewer carried
-  # doi and cited_by. The replacement has to keep all of them or one app loses
-  # a column it was using.
+test_that("the citation fields are present", {
   body <- read_fixture("europepmc_braf_v600e.json")
   out <- europepmc_parse_results(body)
 
@@ -108,9 +103,7 @@ test_that("the zero fixture is a real count, not a missing one", {
 })
 
 test_that("a count of zero comes back ok, not no_data", {
-  # A gene with no literature has to look different from an outage. A
-  # caller treating absence as evidence would otherwise read an outage as
-  # evidence.
+  # A gene with no literature has to look different from an outage.
   reset_transport()
   httr2::local_mocked_responses(function(req) {
     mock_json('{"hitCount":0,"resultList":{"result":[]}}')
@@ -180,8 +173,8 @@ test_that("a blank query never reaches the network", {
 # --- One query per call ------------------------------------------------------
 
 test_that("more than one query is refused before any request", {
-  # These used to fail inside httr2 with an error that did not say what was
-  # wrong.
+  # Without the check, a vector fails inside httr2 with an error that does not
+  # say what is wrong.
   reset_transport()
   calls <- 0L
   httr2::local_mocked_responses(function(req) {

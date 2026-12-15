@@ -5,8 +5,8 @@
 # separate messages first. R puts several findings into one warning: the
 # incoming feasibility check, for one, can report the package version, a link
 # and a ROR id all at once. Judging the warning as a whole would let one known
-# message hide the others, which is what happened in October 2026 when a
-# "possibly invalid ROR IDs" message passed under the known version message.
+# message hide the others: a "possibly invalid ROR IDs" message could pass under
+# the known version message.
 #
 # Notes are read too, because a dead link or DOI is a note, not a warning.
 #
