@@ -2,18 +2,18 @@ cff-version: 1.2.0
 message: If you use bioclients in your work, please cite it as below.
 title: "bioclients: Clients for Biological Database Web Services"
 abstract: >-
-  Look up genes, variants and proteins from R, without writing a client for
-  every biological web service. Each service gets one client that makes the
-  request and returns a table. Parsing is a separate function that needs no
-  network, so it can run on a saved response and be tested offline. Transport,
-  retries, caching and error handling are left to the biohttp package.
-  Dependencies for single services are optional, so you do not install what you
-  will not use.
+  Look up genes, variants, proteins and compounds from R, without writing a
+  client for every biological web service. Each service gets one client that
+  makes the request and returns a table. Parsing is a separate function that
+  needs no network, so it can run on a saved response and be tested offline.
+  Transport, retries, caching and error handling are left to the biohttp
+  package. Dependencies for single services are optional, so you do not install
+  what you will not use.
 type: software
 # This describes the newest release, which is what somebody citing the package
 # should get.
-version: 0.1.1
-date-released: "2026-09-15"
+version: 0.2.0
+date-released: "2026-12-15"
 # The concept DOI, which always resolves to the newest release. Cite this one
 # unless you specifically need to pin the version you used.
 doi: 10.5281/zenodo.21770870
