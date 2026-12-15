@@ -67,7 +67,8 @@
   evidence from resources whose licence allows the use asked for, commercial
   by default. An edge that loses evidence gets its direction and sign worked
   out again from what is left, and is dropped when no allowed resource gives
-  it a direction.
+  it a direction. Its consensus columns are `NA`, which at the commercial
+  level is the case on many rows.
 
 ## ClinVar
 

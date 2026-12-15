@@ -466,12 +466,12 @@ omnipath_error_message <- function(body) {
 
 # Clean a list of gene symbols and UniProt accessions into what OmniPath
 # matches: upper case, "orf" kept lower case, no isoform or version suffix on
-# an accession, no blanks, no repeats. A string is split on commas and white
-# space first, because clean_symbol() deletes them and would turn
-# "TP53, MDM2" into TP53MDM2.
+# an accession, no blanks, no repeats. A string is split first on every
+# character clean_symbol() deletes, such as a comma, a space, ";" or "/",
+# because it would turn "TP53, MDM2" into TP53MDM2.
 omnipath_ids <- function(genes) {
   genes <- as.character(unlist(genes %||% character(), use.names = FALSE))
-  genes <- unlist(strsplit(genes, "[,[:space:]]+"), use.names = FALSE)
+  genes <- unlist(strsplit(genes, "[^A-Za-z0-9._-]+"), use.names = FALSE)
   ids <- vapply(
     genes,
     function(x) clean_symbol(x) %||% NA_character_,
@@ -552,7 +552,9 @@ omnipath_query <- function(ids, license) {
 #' lists only as undirected is not returned as directed. A resource that
 #' passes on other resources' data, such as the composite CollecTRI2 or
 #' ProtMapper, stays on an edge only when one of the resources it passes on
-#' there is allowed.
+#' there is allowed. At the default commercial level, many edges carry
+#' evidence from a resource that level leaves out, so the consensus columns
+#' are `NA` on many rows.
 #'
 #' OmniPath also has `license=ignore`, which needs a password from the
 #' OmniPath team. Without the password the server falls back to its default,
@@ -576,8 +578,9 @@ omnipath_query <- function(ids, license) {
 #' document a rate limit, so no `throttle` is applied by default.
 #'
 #' @param genes Gene symbols or UniProt accessions, or a mix, for example
-#'   `c("NF1", "P04637")`. A string is split on commas and white space, so
-#'   `"TP53, MDM2"` is two genes.
+#'   `c("NF1", "P04637")`. A string is split on any character other than a
+#'   letter, a digit, `.`, `_` or `-`, so `"TP53, MDM2"` and `"TP53;MDM2"`
+#'   are two genes each.
 #' @param within `FALSE`, the default, returns every edge with at least one
 #'   end among `genes`. `TRUE` keeps only the edges whose source and target
 #'   are both among `genes`, matched by accession or by symbol. A complex end

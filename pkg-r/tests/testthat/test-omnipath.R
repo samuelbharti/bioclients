@@ -537,12 +537,16 @@ test_that("blanks and repeats are dropped", {
   expect_identical(omnipath_ids(NULL), character())
 })
 
-test_that("a string with several genes is split on commas and spaces", {
+test_that("a string with several genes is split on any separator", {
   # Cleaning first would delete the separators and glue the genes together
   # into TP53MDM2.
   expect_identical(
     omnipath_ids(c("TP53, MDM2", "nf1 kras", "HRAS,\tP21359")),
     c("TP53", "MDM2", "NF1", "KRAS", "HRAS", "P21359")
+  )
+  expect_identical(
+    omnipath_ids(c("CDK1;MYC", "BRAF/RAF1", "EGFR|ERBB2", "HLA-A")),
+    c("CDK1", "MYC", "BRAF", "RAF1", "EGFR", "ERBB2", "HLA-A")
   )
   expect_identical(omnipath_ids(" , "), character())
 })

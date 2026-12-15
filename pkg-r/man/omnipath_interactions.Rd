@@ -13,8 +13,9 @@ omnipath_interactions(
 }
 \arguments{
 \item{genes}{Gene symbols or UniProt accessions, or a mix, for example
-\code{c("NF1", "P04637")}. A string is split on commas and white space, so
-\code{"TP53, MDM2"} is two genes.}
+\code{c("NF1", "P04637")}. A string is split on any character other than a
+letter, a digit, \code{.}, \verb{_} or \code{-}, so \code{"TP53, MDM2"} and \code{"TP53;MDM2"}
+are two genes each.}
 
 \item{within}{\code{FALSE}, the default, returns every edge with at least one
 end among \code{genes}. \code{TRUE} keeps only the edges whose source and target
@@ -78,7 +79,9 @@ no allowed resource gives it a direction: a pair that a commercial resource
 lists only as undirected is not returned as directed. A resource that
 passes on other resources' data, such as the composite CollecTRI2 or
 ProtMapper, stays on an edge only when one of the resources it passes on
-there is allowed.
+there is allowed. At the default commercial level, many edges carry
+evidence from a resource that level leaves out, so the consensus columns
+are \code{NA} on many rows.
 
 OmniPath also has \code{license=ignore}, which needs a password from the
 OmniPath team. Without the password the server falls back to its default,
