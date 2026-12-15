@@ -410,6 +410,11 @@ test_that("numeric ids without type = \"cid\" are refused before any request", {
     "type = \"cid\"",
     fixed = TRUE
   )
+  expect_error(
+    pubchem_compounds(list("glucose", 1e5)),
+    "type = \"cid\"",
+    fixed = TRUE
+  )
 })
 
 # --- Quirk: a long CID list is refused with HTTP 414 ------------------------

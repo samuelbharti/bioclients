@@ -348,8 +348,11 @@ pubchem_compounds <- function(
 ) {
   type <- match.arg(type)
   # A number sent as a name is looked up as the text "2244", and 1e5 as
-  # "1e+05", so numeric ids need type = "cid".
-  if (type == "name" && is.numeric(ids)) {
+  # "1e+05", so numeric ids need type = "cid". A list is checked item by item.
+  if (
+    type == "name" &&
+      (is.numeric(ids) || any(vapply(as.list(ids), is.numeric, logical(1))))
+  ) {
     stop(
       "`ids` holds numbers, which PubChem reads as CIDs. ",
       "Pass type = \"cid\" to look them up.",
