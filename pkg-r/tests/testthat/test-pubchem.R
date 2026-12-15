@@ -369,9 +369,47 @@ test_that("a CID is read from a number or the forms people write", {
   expect_identical(pubchem_clean_cid(2147483647), "2147483647")
   expect_identical(pubchem_clean_cid(1e6), "1000000")
   expect_identical(pubchem_clean_cid(2244.5), NA_character_)
+  expect_identical(pubchem_clean_cid(1234567.6), NA_character_)
+  expect_identical(pubchem_clean_cid(Inf), NA_character_)
   expect_identical(pubchem_clean_cid("2244; DROP"), NA_character_)
   expect_identical(pubchem_clean_cid(NA), NA_character_)
   expect_identical(pubchem_query_label(1e6), "1000000")
+  expect_identical(pubchem_query_label(1234567.6), "1234567.6")
+})
+
+test_that("a 7-digit CID with a fraction is never sent", {
+  # Written with 7 significant digits, 1234567.6 is 1234568, a whole CID of
+  # a different compound.
+  reset_transport()
+  sent <- NULL
+  httr2::local_mocked_responses(function(req) {
+    sent <<- httr2::url_parse(req$url)$query$cid
+    mock_json(read_fixture_text("pubchem_cids.json"))
+  })
+
+  out <- biohttp::body_or_null(
+    pubchem_compounds(c(5291, 1234567.6, 5793), type = "cid")
+  )
+
+  expect_identical(sent, "5291,5793")
+  expect_identical(out$query, c("5291", "1234567.6", "5793"))
+  expect_identical(out$status, c("ok", "no_data", "ok"))
+  expect_identical(out$cid, c(5291L, NA, 5793L))
+})
+
+test_that("numeric ids without type = \"cid\" are refused before any request", {
+  # Sent as names, they would go out as the text "2244" and "1e+05".
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    stop("no request should be made")
+  })
+
+  expect_error(pubchem_compounds(2244), "type = \"cid\"", fixed = TRUE)
+  expect_error(
+    pubchem_compounds(c(1e5, 2244L), type = "name"),
+    "type = \"cid\"",
+    fixed = TRUE
+  )
 })
 
 # --- Quirk: a long CID list is refused with HTTP 414 ------------------------
@@ -476,6 +514,31 @@ test_that("when every request fails the envelope passes straight through", {
   expect_identical(res$status, "error")
   expect_identical(res$http, 503L)
   expect_identical(res$source, "PubChem")
+})
+
+test_that("when every CID chunk fails the envelope passes straight through", {
+  reset_transport()
+  withr::local_envvar(BIOHTTP_RATELIMIT_DEFAULT_PAUSE = "0")
+  withr::defer(reset_transport())
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    httr2::response(status_code = 503L)
+  })
+
+  res <- pubchem_compounds(
+    c(5291, 5793, 2244),
+    type = "cid",
+    chunk_size = 2,
+    max_tries = 1
+  )
+
+  expect_identical(calls, 2L)
+  expect_false(res$ok)
+  expect_identical(res$status, "error")
+  expect_identical(res$http, 503L)
+  expect_identical(res$source, "PubChem")
+  expect_null(res$data)
 })
 
 test_that("no usable input is no_data and never reaches the network", {

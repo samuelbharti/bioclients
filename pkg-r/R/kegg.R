@@ -79,7 +79,8 @@ kegg_names_for <- function(ids, names) {
 }
 
 # An Entrez id as the digits KEGG takes, or NULL. A number is written out in
-# full, because as.character(1e8) is "1e+08".
+# full, because as.character(1e8) is "1e+08". Leading zeros are dropped,
+# because KEGG knows hsa:4763 and has nothing for hsa:0004763.
 kegg_clean_entrez <- function(entrez) {
   if (biohttp::is_blank(entrez)) {
     return(NULL)
@@ -92,7 +93,11 @@ kegg_clean_entrez <- function(entrez) {
   } else {
     id <- trimws(as.character(entrez))
   }
-  if (!grepl("^[0-9]+$", id)) NULL else id
+  if (!grepl("^[0-9]+$", id)) {
+    return(NULL)
+  }
+  id <- sub("^0+", "", id)
+  if (nzchar(id)) id else NULL
 }
 
 # A pathway id as the reference map KEGG links compounds from, or NULL.
@@ -287,9 +292,9 @@ kegg_compound_names <- function(ids, throttle, ...) {
 #' answer from KEGG, an empty body, and both come back as `no_data`.
 #'
 #' @param entrez One NCBI Gene (Entrez) id for a human gene, for example
-#'   `4763` or `"4763"`. KEGG's human gene ids are Entrez ids. A symbol does
-#'   not work here: resolve it first with [mygene_gene()], which returns
-#'   `entrez`. More than one value is an error.
+#'   `4763` or `"4763"`. Leading zeros are dropped. KEGG's human gene ids are
+#'   Entrez ids. A symbol does not work here: resolve it first with
+#'   [mygene_gene()], which returns `entrez`. More than one value is an error.
 #' @param throttle A throttle spec, see [biohttp::req_defaults()]. Defaults to
 #'   KEGG's stated limit of 3 calls a second.
 #' @param ... Passed to [biohttp::get_text()], for example `timeout`.

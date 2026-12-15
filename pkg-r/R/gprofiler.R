@@ -47,9 +47,15 @@ GPROFILER_SCOPES <- c("annotated", "known", "custom", "custom_annotated")
 # How many identifiers `detail` names before it points at the attribute.
 GPROFILER_DETAIL_MAX <- 20L
 
+# An Ensembl gene, transcript or protein id with its version, for any species:
+# ENSG00000157764.14, ENSMUSG00000017167.15, ENST00000288602.11.
+GPROFILER_ENSEMBL_VERSION <- "^(ENS[A-Z]*[GTP][0-9]{11})\\.[0-9]+$"
+
 # Identifiers ready to send: numbers written out in full, trimmed, blanks
-# dropped, and the version taken off an Ensembl gene id.
-gprofiler_ids <- function(x) {
+# dropped, and the version taken off an Ensembl gene, transcript or protein
+# id. A number has to be whole, because it is read as an Entrez id. `arg`
+# names the argument in the error.
+gprofiler_ids <- function(x, arg = "genes") {
   if (is.null(x) || length(x) == 0) {
     return(character())
   }
@@ -57,10 +63,23 @@ gprofiler_ids <- function(x) {
     x <- as.character(x)
   }
   out <- if (is.numeric(x)) {
+    # format() keeps 7 significant digits and would send 12345678.5 as the
+    # Entrez id 12345679, so a fraction is refused first.
+    partial <- !is.na(x) & (!is.finite(x) | x != round(x))
+    if (any(partial)) {
+      stop(
+        "`",
+        arg,
+        "` holds numbers that are not whole: ",
+        gprofiler_name_list(as.character(x[partial])),
+        ". A number is read as an Entrez gene id, which is a whole number.",
+        call. = FALSE
+      )
+    }
     vapply(
       x,
       function(v) {
-        if (is.na(v)) NA_character_ else format(v, scientific = FALSE)
+        if (is.na(v)) NA_character_ else formatC(v, format = "f", digits = 0)
       },
       character(1),
       USE.NAMES = FALSE
@@ -70,7 +89,7 @@ gprofiler_ids <- function(x) {
   }
   out <- trimws(out)
   out <- out[!is.na(out) & nzchar(out)]
-  strip_gene_version(out)
+  sub(GPROFILER_ENSEMBL_VERSION, "\\1", out, ignore.case = TRUE)
 }
 
 # Stop unless a switch is a single TRUE or FALSE.
@@ -381,9 +400,10 @@ gprofiler_parse_enrich <- function(body) {
 #' The API documents no rate limit, so no throttle is set by default.
 #'
 #' @param genes A vector of gene identifiers: symbols, Ensembl gene ids, or
-#'   Entrez gene ids, mixed if need be. Blanks are dropped and an Ensembl id
-#'   loses its version. Duplicates are sent, and g:Profiler counts each gene
-#'   once.
+#'   Entrez gene ids, mixed if need be. Blanks are dropped, and an Ensembl
+#'   gene, transcript or protein id of any species loses its version. A number
+#'   is read as an Entrez id and has to be whole. Duplicates are sent, and
+#'   g:Profiler counts each gene once.
 #' @param organism A g:Profiler organism id, such as `"hsapiens"` or
 #'   `"mmusculus"`. Case sensitive.
 #' @param sources The term sets to test, such as `"GO:BP"`, `"GO:MF"`,
@@ -503,7 +523,7 @@ gprofiler_enrich <- function(
   gprofiler_check_flag(significant_only, "significant_only")
   gprofiler_check_flag(intersection, "intersection")
   custom <- domain_scope %in% c("custom", "custom_annotated")
-  bg <- gprofiler_ids(background)
+  bg <- gprofiler_ids(background, "background")
   if (custom && length(bg) == 0) {
     stop(
       "`domain_scope = \"",

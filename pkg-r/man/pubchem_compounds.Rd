@@ -14,7 +14,8 @@ pubchem_compounds(
 }
 \arguments{
 \item{ids}{Compound names, such as \code{"glucose"} or \code{"imatinib"}, or PubChem
-CIDs, such as \code{5793} or \code{"CID5291"}, as set by \code{type}.}
+CIDs, such as \code{5793} or \code{"CID5291"}, as set by \code{type}. Numeric \code{ids} are
+CIDs and need \code{type = "cid"}.}
 
 \item{type}{\code{"name"} or \code{"cid"}, what \code{ids} holds.}
 

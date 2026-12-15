@@ -174,7 +174,12 @@ pubchem_clean_cid <- function(cid) {
     return(NA_character_)
   }
   digits <- if (is.numeric(cid)) {
-    format(cid, scientific = FALSE, trim = TRUE)
+    # format() keeps 7 significant digits and would round 1234567.6 to the
+    # whole CID 1234568, so a fraction is refused first.
+    if (!is.finite(cid) || cid != round(cid)) {
+      return(NA_character_)
+    }
+    formatC(cid, format = "f", digits = 0)
   } else {
     sub("^CID[:[:space:]]*", "", trimws(as.character(cid)), ignore.case = TRUE)
   }
@@ -189,13 +194,14 @@ pubchem_clean_cid <- function(cid) {
 }
 
 # The caller's input as a string, for the `query` column. A number is written
-# without scientific notation, so 1e6 reads 1000000.
+# without scientific notation and with 15 significant digits, so 1e6 reads
+# 1000000 and 1234567.6 keeps its fraction.
 pubchem_query_label <- function(x) {
   if (length(x) != 1 || is.na(x)) {
     return(NA_character_)
   }
   if (is.numeric(x)) {
-    return(format(x, scientific = FALSE, trim = TRUE))
+    return(format(x, scientific = FALSE, trim = TRUE, digits = 15))
   }
   as.character(x)
 }
@@ -296,7 +302,8 @@ pubchem_request_status <- function(res) {
 #' <https://pubchem.ncbi.nlm.nih.gov/docs/data-submission-policy>.
 #'
 #' @param ids Compound names, such as `"glucose"` or `"imatinib"`, or PubChem
-#'   CIDs, such as `5793` or `"CID5291"`, as set by `type`.
+#'   CIDs, such as `5793` or `"CID5291"`, as set by `type`. Numeric `ids` are
+#'   CIDs and need `type = "cid"`.
 #' @param type `"name"` or `"cid"`, what `ids` holds.
 #' @param throttle A throttle spec, see [biohttp::req_defaults()]. Defaults to
 #'   PubChem's documented 5 requests a second.
@@ -340,6 +347,15 @@ pubchem_compounds <- function(
   ...
 ) {
   type <- match.arg(type)
+  # A number sent as a name is looked up as the text "2244", and 1e5 as
+  # "1e+05", so numeric ids need type = "cid".
+  if (type == "name" && is.numeric(ids)) {
+    stop(
+      "`ids` holds numbers, which PubChem reads as CIDs. ",
+      "Pass type = \"cid\" to look them up.",
+      call. = FALSE
+    )
+  }
   if (type == "cid") {
     pubchem_check_chunk_size(chunk_size)
   }

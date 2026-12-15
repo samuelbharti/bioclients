@@ -213,6 +213,20 @@ test_that("a large numeric id is written out in full", {
   expect_identical(url, "https://rest.kegg.jp/link/pathway/hsa:100000000")
 })
 
+test_that("leading zeros are dropped from the Entrez id", {
+  # KEGG has nothing for hsa:0004763.
+  reset_transport()
+  url <- NULL
+  httr2::local_mocked_responses(function(req) {
+    url <<- req$url
+    mock_kegg("\n")
+  })
+
+  kegg_gene_pathways("0004763")
+
+  expect_identical(url, "https://rest.kegg.jp/link/pathway/hsa:4763")
+})
+
 test_that("an empty 200 is no_data, and the list is never asked for", {
   # KEGG answers an id it does not know with a 200 and one newline, not a 404.
   reset_transport()
@@ -280,7 +294,7 @@ test_that("no usable Entrez id never reaches the network", {
     stop("no request should be made")
   })
 
-  for (bad in list(NULL, NA, "", "  ", "NF1", "hsa:4763", 1.5, -3)) {
+  for (bad in list(NULL, NA, "", "  ", "NF1", "hsa:4763", 1.5, -3, "000")) {
     expect_identical(kegg_gene_pathways(bad)$status, "no_data")
   }
 })
@@ -299,6 +313,48 @@ test_that("the default throttle is KEGG's 3 calls a second", {
     eval(formals(kegg_pathway_compounds)$throttle),
     KEGG_THROTTLE
   )
+})
+
+# Answers each KEGG request from the fixtures and records the name of the
+# throttle bucket it carries, NA for a request sent without a throttle.
+kegg_throttle_mock <- function(seen) {
+  function(req) {
+    seen$buckets <- c(seen$buckets, req$policies$throttle_realm %||% NA)
+    if (grepl("/link/pathway/", req$url, fixed = TRUE)) {
+      mock_kegg(read_fixture_text("kegg_link_pathway_nf1.txt"))
+    } else if (grepl("/link/compound/", req$url, fixed = TRUE)) {
+      mock_kegg(read_fixture_text("kegg_link_compound_map00010.txt"))
+    } else if (grepl("/list/pathway/", req$url, fixed = TRUE)) {
+      mock_kegg(read_fixture_text("kegg_list_pathway_hsa.txt"))
+    } else {
+      mock_kegg_list(req, "kegg_list_compound_map00010.txt")
+    }
+  }
+}
+
+test_that("every request is throttled by default", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(kegg_throttle_mock(seen))
+
+  kegg_gene_pathways(4763)
+  kegg_pathway_compounds("map00010")
+
+  # The gene takes /link and /list. The map takes /link and four name chunks.
+  expect_length(seen$buckets, 7L)
+  expect_false(anyNA(seen$buckets))
+})
+
+test_that("a caller's throttle reaches every request", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(kegg_throttle_mock(seen))
+  mine <- list(capacity = 100, fill_time_s = 1, realm = "kegg-test")
+
+  kegg_gene_pathways(4763, throttle = mine)
+  kegg_pathway_compounds("map00010", throttle = mine)
+
+  expect_identical(seen$buckets, rep("kegg-test", 7L))
 })
 
 # --- kegg_pathway_compounds() ------------------------------------------------
@@ -370,6 +426,36 @@ test_that("a map with more than 50 compounds reads the whole list once", {
   )
   expect_identical(nrow(res$data), 79L)
   expect_false(anyNA(res$data$name))
+})
+
+test_that("the whole compound list is fetched once for two large maps", {
+  # biohttp caches the list, so a second large map costs only its /link
+  # call. The mock serves the map00590 links for both maps.
+  reset_transport()
+  urls <- character()
+  httr2::local_mocked_responses(function(req) {
+    urls <<- c(urls, req$url)
+    if (grepl("/link/", req$url, fixed = TRUE)) {
+      mock_kegg(read_fixture_text("kegg_link_compound_map00590.txt"))
+    } else {
+      mock_kegg(read_fixture_text("kegg_list_compound_trimmed.txt"))
+    }
+  })
+
+  first <- kegg_pathway_compounds("map00590")
+  second <- kegg_pathway_compounds("map00591")
+
+  expect_identical(
+    urls,
+    c(
+      "https://rest.kegg.jp/link/compound/map00590",
+      "https://rest.kegg.jp/list/compound",
+      "https://rest.kegg.jp/link/compound/map00591"
+    )
+  )
+  expect_identical(second$status, "ok")
+  expect_identical(second$data$name, first$data$name)
+  expect_false(anyNA(second$data$name))
 })
 
 test_that("a chunk KEGG knows none of is a gap in the names, not a failure", {

@@ -395,6 +395,32 @@ test_that("a versioned Ensembl id loses its version before sending", {
   expect_identical(sent$body$data$query, list("ENSG00000157764", "NF1"))
 })
 
+test_that("any Ensembl gene, transcript or protein id loses its version", {
+  # g:Profiler does not map ENSMUSG00000017167.15 either. A symbol with a
+  # dot in it is not an Ensembl id and is sent as given.
+  reset_transport()
+  gprofiler_capture()
+
+  gprofiler_enrich(c(
+    "ENSMUSG00000017167.15",
+    "ENST00000288602.11",
+    "ENSP00000288602.7",
+    "ensg00000157764.14",
+    "RP11-34P13.7"
+  ))
+
+  expect_identical(
+    sent$body$data$query,
+    list(
+      "ENSMUSG00000017167",
+      "ENST00000288602",
+      "ENSP00000288602",
+      "ensg00000157764",
+      "RP11-34P13.7"
+    )
+  )
+})
+
 test_that("a numeric Entrez id is written out in full", {
   # as.character(100000) is "1e+05", which is not an Entrez id.
   reset_transport()
@@ -405,6 +431,25 @@ test_that("a numeric Entrez id is written out in full", {
   expect_identical(
     sent$body$data$query,
     list("7157", "100000", "105377111")
+  )
+})
+
+test_that("a number with a fraction is refused before any request", {
+  # Written with 7 significant digits, 12345678.5 is 12345679, another gene.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    stop("no request was expected")
+  })
+
+  expect_error(
+    gprofiler_enrich(c(12345678.5, 7157, 1.25)),
+    "`genes` holds numbers that are not whole: 12345678.5, 1.25.",
+    fixed = TRUE
+  )
+  expect_error(
+    gprofiler_enrich("NF1", background = c(7157, 0.5)),
+    "`background` holds numbers that are not whole: 0.5.",
+    fixed = TRUE
   )
 })
 

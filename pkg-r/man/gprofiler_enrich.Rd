@@ -20,9 +20,10 @@ gprofiler_enrich(
 }
 \arguments{
 \item{genes}{A vector of gene identifiers: symbols, Ensembl gene ids, or
-Entrez gene ids, mixed if need be. Blanks are dropped and an Ensembl id
-loses its version. Duplicates are sent, and g:Profiler counts each gene
-once.}
+Entrez gene ids, mixed if need be. Blanks are dropped, and an Ensembl
+gene, transcript or protein id of any species loses its version. A number
+is read as an Entrez id and has to be whole. Duplicates are sent, and
+g:Profiler counts each gene once.}
 
 \item{organism}{A g:Profiler organism id, such as \code{"hsapiens"} or
 \code{"mmusculus"}. Case sensitive.}

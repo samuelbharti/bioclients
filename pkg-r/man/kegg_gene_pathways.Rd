@@ -8,9 +8,9 @@ kegg_gene_pathways(entrez, throttle = KEGG_THROTTLE, ...)
 }
 \arguments{
 \item{entrez}{One NCBI Gene (Entrez) id for a human gene, for example
-\code{4763} or \code{"4763"}. KEGG's human gene ids are Entrez ids. A symbol does
-not work here: resolve it first with \code{\link[=mygene_gene]{mygene_gene()}}, which returns
-\code{entrez}. More than one value is an error.}
+\code{4763} or \code{"4763"}. Leading zeros are dropped. KEGG's human gene ids are
+Entrez ids. A symbol does not work here: resolve it first with
+\code{\link[=mygene_gene]{mygene_gene()}}, which returns \code{entrez}. More than one value is an error.}
 
 \item{throttle}{A throttle spec, see \code{\link[biohttp:req_defaults]{biohttp::req_defaults()}}. Defaults to
 KEGG's stated limit of 3 calls a second.}
