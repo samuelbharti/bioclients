@@ -8,14 +8,30 @@ omnipath_parse_interactions(body, allowed = NULL)
 }
 \arguments{
 \item{body}{A parsed OmniPath \verb{/interactions} response in JSON, asked for
-with \code{genesymbols=yes} and \verb{fields=sources,references}: an array of
-records. Several such arrays joined into one also work, and an edge that
-appears twice is kept once.}
+with \code{genesymbols=yes} and \verb{fields=sources,references,evidences}: an
+array of records. Several such arrays joined into one also work, and an
+edge that appears twice is kept once.}
 
 \item{allowed}{The resources whose licence allows the use in question, for
 example \code{omnipath_parse_resources(resources_body, "commercial")$resource}.
-Every other resource is removed from \code{resources} and \code{pmids}, and an edge
-with no resource left is dropped. \code{NULL} keeps everything.}
+\code{NULL} keeps everything as OmniPath sent it. Otherwise the filter reads
+the \code{evidences} of each record and keeps the evidence of the allowed
+resources only:
+\itemize{
+\item \code{resources} and \code{pmids} list what that evidence names.
+\item An edge whose evidence all comes from allowed resources keeps
+OmniPath's direction, sign and consensus columns.
+\item On an edge the filter removes evidence from, \code{is_directed},
+\code{is_stimulation} and \code{is_inhibition} are worked out again from the
+evidence left, and the three consensus columns are \code{NA}.
+\item An edge is dropped when no allowed resource gives it a direction,
+even if one lists the pair as undirected.
+\item A resource that passes on other resources' data, such as the composite
+CollecTRI2 or ProtMapper, counts on an edge only when one of the
+resources it passes on there is allowed.
+\item A record with no \code{evidences} is kept as it is when every resource
+behind it is allowed, and dropped otherwise.
+}}
 }
 \value{
 A tibble with one row per edge:
@@ -34,7 +50,9 @@ resource and reference pairs. The direction is \code{TRUE} when this way
 round has at least as much support as the reverse. The two sign
 columns can be \code{TRUE} only on such a row: the sign with more support
 is \code{TRUE}, both are \code{TRUE} on a tie, and both are \code{FALSE} when no
-resource gives a sign.
+resource gives a sign. \code{NA} on an edge the licence filter removed
+evidence from, because the majority call cannot be redone from what
+OmniPath sends.
 \item \code{resources}: the resources behind the edge, joined by \code{";"}.
 \item \code{n_resources}: how many there are.
 \item \code{pmids}: the PubMed ids those resources cite, unique, joined by \code{";"}.
@@ -50,18 +68,32 @@ accessions, because one symbol can stand for two proteins: CDKN2A maps to
 P42771 and Q8N726, and each has its own edge to MDM2.
 }
 \examples{
-# NF1 acting on HRAS, cut down to two of its resources.
+# NF1 acting on HRAS, cut down to three of its resources. SPIKE gives the
+# stimulation, SIGNOR the inhibition, and HPRD lists the pair as
+# undirected.
+entry <- function(resource, pmid) {
+  list(via = NULL, resource = resource, references = list(pmid))
+}
 body <- list(list(
   source = "P21359", target = "P01112",
   source_genesymbol = "NF1", target_genesymbol = "HRAS",
   is_directed = TRUE, is_stimulation = TRUE, is_inhibition = TRUE,
   consensus_direction = TRUE, consensus_stimulation = FALSE,
   consensus_inhibition = TRUE,
-  sources = list("HPRD", "SIGNOR"),
-  references = "HPRD:8628317;SIGNOR:24431436"
+  sources = list("HPRD", "SIGNOR", "SPIKE"),
+  references = "HPRD:8628317;SIGNOR:24431436;SPIKE:19718661",
+  evidences = list(
+    directed = list(),
+    undirected = list(entry("HPRD", "8628317")),
+    positive = list(entry("SPIKE", "19718661")),
+    negative = list(entry("SIGNOR", "24431436"))
+  )
 ))
 omnipath_parse_interactions(body)
-# HPRD allows academic use only.
+# HPRD allows academic use only. Without its evidence the consensus
+# columns are NA.
+omnipath_parse_interactions(body, allowed = c("SIGNOR", "SPIKE"))
+# With SIGNOR alone the edge stays, as inhibition only.
 omnipath_parse_interactions(body, allowed = "SIGNOR")
 
 }

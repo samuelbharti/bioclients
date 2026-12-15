@@ -22,8 +22,8 @@ A tibble of \code{resource}, \code{license} (the licence name, such as
 \description{
 Needs no network. Keeps the resources whose licence allows the use named in
 \code{license}. A composite resource, which carries no licence of its own, is kept
-when one of its components is kept. A resource with no licence purpose is
-dropped.
+when one of its components is kept, and \code{\link[=omnipath_parse_interactions]{omnipath_parse_interactions()}}
+then checks it edge by edge. A resource with no licence purpose is dropped.
 }
 \examples{
 body <- list(

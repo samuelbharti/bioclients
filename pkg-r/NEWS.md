@@ -63,9 +63,11 @@
 * OmniPath: `omnipath_interactions()` returns the directed, signed
   interactions that touch a set of genes, with the resources and PubMed ids
   behind each edge, and `within = TRUE` keeps only the edges inside the set.
-  The server ignores its `license` parameter, so the client drops the
-  resources whose licence does not allow the use asked for, commercial by
-  default.
+  The server ignores its `license` parameter, so the client keeps only the
+  evidence from resources whose licence allows the use asked for, commercial
+  by default. An edge that loses evidence gets its direction and sign worked
+  out again from what is left, and is dropped when no allowed resource gives
+  it a direction.
 
 ## ClinVar
 

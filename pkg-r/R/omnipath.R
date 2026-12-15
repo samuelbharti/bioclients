@@ -64,8 +64,8 @@ OMNIPATH_ACCESSION <- paste0(
 #'
 #' Needs no network. Keeps the resources whose licence allows the use named in
 #' `license`. A composite resource, which carries no licence of its own, is kept
-#' when one of its components is kept. A resource with no licence purpose is
-#' dropped.
+#' when one of its components is kept, and [omnipath_parse_interactions()]
+#' then checks it edge by edge. A resource with no licence purpose is dropped.
 #'
 #' @param body A parsed OmniPath `/resources` response: an object keyed by
 #'   resource name.
@@ -136,13 +136,27 @@ omnipath_parse_resources <- function(
 #' P42771 and Q8N726, and each has its own edge to MDM2.
 #'
 #' @param body A parsed OmniPath `/interactions` response in JSON, asked for
-#'   with `genesymbols=yes` and `fields=sources,references`: an array of
-#'   records. Several such arrays joined into one also work, and an edge that
-#'   appears twice is kept once.
+#'   with `genesymbols=yes` and `fields=sources,references,evidences`: an
+#'   array of records. Several such arrays joined into one also work, and an
+#'   edge that appears twice is kept once.
 #' @param allowed The resources whose licence allows the use in question, for
 #'   example `omnipath_parse_resources(resources_body, "commercial")$resource`.
-#'   Every other resource is removed from `resources` and `pmids`, and an edge
-#'   with no resource left is dropped. `NULL` keeps everything.
+#'   `NULL` keeps everything as OmniPath sent it. Otherwise the filter reads
+#'   the `evidences` of each record and keeps the evidence of the allowed
+#'   resources only:
+#'   * `resources` and `pmids` list what that evidence names.
+#'   * An edge whose evidence all comes from allowed resources keeps
+#'     OmniPath's direction, sign and consensus columns.
+#'   * On an edge the filter removes evidence from, `is_directed`,
+#'     `is_stimulation` and `is_inhibition` are worked out again from the
+#'     evidence left, and the three consensus columns are `NA`.
+#'   * An edge is dropped when no allowed resource gives it a direction,
+#'     even if one lists the pair as undirected.
+#'   * A resource that passes on other resources' data, such as the composite
+#'     CollecTRI2 or ProtMapper, counts on an edge only when one of the
+#'     resources it passes on there is allowed.
+#'   * A record with no `evidences` is kept as it is when every resource
+#'     behind it is allowed, and dropped otherwise.
 #'
 #' @return A tibble with one row per edge:
 #'   * `source_uniprot`, `target_uniprot`: the UniProt accessions of the
@@ -159,7 +173,9 @@ omnipath_parse_resources <- function(
 #'     round has at least as much support as the reverse. The two sign
 #'     columns can be `TRUE` only on such a row: the sign with more support
 #'     is `TRUE`, both are `TRUE` on a tie, and both are `FALSE` when no
-#'     resource gives a sign.
+#'     resource gives a sign. `NA` on an edge the licence filter removed
+#'     evidence from, because the majority call cannot be redone from what
+#'     OmniPath sends.
 #'   * `resources`: the resources behind the edge, joined by `";"`.
 #'   * `n_resources`: how many there are.
 #'   * `pmids`: the PubMed ids those resources cite, unique, joined by `";"`.
@@ -171,18 +187,32 @@ omnipath_parse_resources <- function(
 #' @inherit omnipath_interactions references
 #'
 #' @examples
-#' # NF1 acting on HRAS, cut down to two of its resources.
+#' # NF1 acting on HRAS, cut down to three of its resources. SPIKE gives the
+#' # stimulation, SIGNOR the inhibition, and HPRD lists the pair as
+#' # undirected.
+#' entry <- function(resource, pmid) {
+#'   list(via = NULL, resource = resource, references = list(pmid))
+#' }
 #' body <- list(list(
 #'   source = "P21359", target = "P01112",
 #'   source_genesymbol = "NF1", target_genesymbol = "HRAS",
 #'   is_directed = TRUE, is_stimulation = TRUE, is_inhibition = TRUE,
 #'   consensus_direction = TRUE, consensus_stimulation = FALSE,
 #'   consensus_inhibition = TRUE,
-#'   sources = list("HPRD", "SIGNOR"),
-#'   references = "HPRD:8628317;SIGNOR:24431436"
+#'   sources = list("HPRD", "SIGNOR", "SPIKE"),
+#'   references = "HPRD:8628317;SIGNOR:24431436;SPIKE:19718661",
+#'   evidences = list(
+#'     directed = list(),
+#'     undirected = list(entry("HPRD", "8628317")),
+#'     positive = list(entry("SPIKE", "19718661")),
+#'     negative = list(entry("SIGNOR", "24431436"))
+#'   )
 #' ))
 #' omnipath_parse_interactions(body)
-#' # HPRD allows academic use only.
+#' # HPRD allows academic use only. Without its evidence the consensus
+#' # columns are NA.
+#' omnipath_parse_interactions(body, allowed = c("SIGNOR", "SPIKE"))
+#' # With SIGNOR alone the edge stays, as inhibition only.
 #' omnipath_parse_interactions(body, allowed = "SIGNOR")
 #'
 #' @export
@@ -208,18 +238,9 @@ omnipath_parse_interactions <- function(body, allowed = NULL) {
   # These are not named after the columns they fill. Inside tibble(),
   # `resources` and `pmids` would mean the joined columns just built, so
   # lengths() there would count one string per row.
-  resource_list <- lapply(records, function(rec) {
-    names <- unique(as.character(unlist(
-      biohttp::pluck_at(rec, "sources", default = list()),
-      use.names = FALSE
-    )))
-    if (!is.null(allowed)) {
-      names <- names[names %in% allowed]
-    }
-    names
-  })
+  resource_list <- lapply(records, omnipath_sources)
   pmid_list <- lapply(records, function(rec) {
-    omnipath_pmids(chr_at(rec, "references"), allowed)
+    omnipath_pmids(chr_at(rec, "references"))
   })
 
   out <- tibble::tibble(
@@ -238,10 +259,131 @@ omnipath_parse_interactions <- function(body, allowed = NULL) {
     pmids = omnipath_join(pmid_list),
     n_references = lengths(pmid_list)
   )
-  if (!is.null(allowed)) {
-    out <- out[out$n_resources > 0L, , drop = FALSE]
+  if (is.null(allowed)) {
+    return(out)
   }
-  out
+
+  verdicts <- lapply(
+    records,
+    omnipath_filter_record,
+    allowed = as.character(allowed)
+  )
+  pick <- function(field) vapply(verdicts, `[[`, logical(1), field)
+  changed <- pick("changed")
+  for (column in c("is_directed", "is_stimulation", "is_inhibition")) {
+    out[[column]][changed] <- pick(column)[changed]
+  }
+  for (column in c(
+    "consensus_direction",
+    "consensus_stimulation",
+    "consensus_inhibition"
+  )) {
+    out[[column]][changed] <- NA
+  }
+  resource_list <- lapply(verdicts, `[[`, "resources")
+  pmid_list <- lapply(verdicts, `[[`, "pmids")
+  out$resources <- omnipath_join(resource_list)
+  out$n_resources <- lengths(resource_list)
+  out$pmids <- omnipath_join(pmid_list)
+  out$n_references <- lengths(pmid_list)
+  out[pick("keep"), , drop = FALSE]
+}
+
+# The resource names in a record's `sources`, as OmniPath orders them.
+omnipath_sources <- function(rec) {
+  unique(as.character(unlist(
+    biohttp::pluck_at(rec, "sources", default = list()),
+    use.names = FALSE
+  )))
+}
+
+# The evidence entries of one record, flattened into vectors with one element
+# per entry: its `kind` (the list it came from), `resource`, `via`, `key` and
+# `refs`, a list of its PubMed ids. NULL when the record has no entries.
+#
+# `evidences` holds four lists. A signed entry sits in `positive` or
+# `negative` and not also in `directed`, so all three give a direction.
+# `undirected` gives none. An entry for data that reached OmniPath through
+# another resource names that one in `via`, and `sources` writes it as
+# `resource_via`, such as SIGNOR_ProtMapper. That is `key`. The lists cover
+# every dataset of the pair, the same as `sources` and the flags do.
+omnipath_evidence <- function(rec) {
+  evidences <- biohttp::pluck_at(rec, "evidences")
+  kinds <- c("directed", "undirected", "positive", "negative")
+  groups <- lapply(kinds, function(kind) {
+    Filter(is.list, biohttp::pluck_at(evidences, kind, default = list()))
+  })
+  entries <- unlist(groups, recursive = FALSE)
+  if (length(entries) == 0) {
+    return(NULL)
+  }
+  resource <- col_chr(entries, "resource")
+  via <- col_chr(entries, "via")
+  list(
+    kind = rep(kinds, lengths(groups)),
+    resource = resource,
+    via = via,
+    key = ifelse(is.na(via), resource, paste0(resource, "_", via)),
+    refs = lapply(entries, function(entry) {
+      ids <- as.character(unlist(
+        biohttp::pluck_at(entry, "references", default = list()),
+        use.names = FALSE
+      ))
+      ids[!is.na(ids) & nzchar(ids)]
+    })
+  )
+}
+
+# The licence filter for one record. Returns whether to keep the edge,
+# whether the filter removed any of its evidence, the direction and sign
+# flags of the evidence left, and the resources and PubMed ids it names.
+omnipath_filter_record <- function(rec, allowed) {
+  sources <- omnipath_sources(rec)
+  references <- chr_at(rec, "references")
+  evidence <- omnipath_evidence(rec)
+  if (is.null(evidence)) {
+    # With no evidence there is no telling which resource gave the direction
+    # or the sign, so the edge stays only when nothing would be removed.
+    return(list(
+      keep = length(sources) > 0 && all(sources %in% allowed),
+      changed = FALSE,
+      is_directed = NA,
+      is_stimulation = NA,
+      is_inhibition = NA,
+      resources = sources,
+      pmids = omnipath_pmids(references, allowed)
+    ))
+  }
+
+  ok <- evidence$key %in% allowed
+  # A resource that passes on others' data, such as a composite, has an entry
+  # of its own next to theirs, and the others name it in `via`. Its entry
+  # holds their data, so it counts only when one of them is allowed here.
+  own <- is.na(evidence$via) & evidence$resource %in% evidence$via
+  ok[own] <- ok[own] & evidence$resource[own] %in% evidence$via[ok]
+
+  kind <- evidence$kind[ok]
+  keys <- unique(evidence$key[ok])
+  ids <- unique(unlist(evidence$refs[ok], use.names = FALSE))
+  directed <- any(kind %in% c("directed", "positive", "negative"))
+  changed <- !all(ok)
+  list(
+    keep = directed || !changed,
+    changed = changed,
+    is_directed = directed,
+    is_stimulation = any(kind == "positive"),
+    is_inhibition = any(kind == "negative"),
+    # In OmniPath's order, so an edge the filter left alone reads the same as
+    # with no filter.
+    resources = omnipath_in_order(keys, sources),
+    pmids = omnipath_in_order(ids, omnipath_pmids(references, keys))
+  )
+}
+
+# The unique `values`, those in `order` first and in its order, then the rest.
+omnipath_in_order <- function(values, order) {
+  values <- unique(as.character(values))
+  c(intersect(order, values), setdiff(values, order))
 }
 
 # The edge table with no rows, so an empty answer has the same columns as a
@@ -324,9 +466,12 @@ omnipath_error_message <- function(body) {
 
 # Clean a list of gene symbols and UniProt accessions into what OmniPath
 # matches: upper case, "orf" kept lower case, no isoform or version suffix on
-# an accession, no blanks, no repeats.
+# an accession, no blanks, no repeats. A string is split on commas and white
+# space first, because clean_symbol() deletes them and would turn
+# "TP53, MDM2" into TP53MDM2.
 omnipath_ids <- function(genes) {
   genes <- as.character(unlist(genes %||% character(), use.names = FALSE))
+  genes <- unlist(strsplit(genes, "[,[:space:]]+"), use.names = FALSE)
   ids <- vapply(
     genes,
     function(x) clean_symbol(x) %||% NA_character_,
@@ -357,7 +502,7 @@ omnipath_query <- function(ids, license) {
   list(
     partners = paste(ids, collapse = ","),
     genesymbols = "yes",
-    fields = "sources,references",
+    fields = "sources,references,evidences",
     directed = "yes",
     datasets = "omnipath",
     organisms = OMNIPATH_HUMAN,
@@ -394,13 +539,20 @@ omnipath_query <- function(ids, license) {
 #'
 #' The server returns the same records for every `license` value, including
 #' records whose only resource is non-commercial, so the client applies the
-#' filter too. It reads each resource's licence from
-#' OmniPath's `/resources` endpoint, removes the resources that do not allow
-#' the use from `resources` and `pmids`, and drops an edge with no resource
-#' left. A composite resource, such as CollecTRI2, is kept when one of its
-#' components is kept. A resource with no licence entry is removed. The
-#' direction, sign and consensus columns are OmniPath's own, worked out over
-#' every resource behind the edge, and the filter does not change them.
+#' filter too. It reads each resource's licence from OmniPath's `/resources`
+#' endpoint and the evidence behind each edge, and keeps the evidence of the
+#' resources that allow the use. A resource with no licence entry, such as
+#' KEGG, is removed at both levels. `resources` and `pmids` list what the
+#' evidence left names. On an edge the filter removed evidence from,
+#' `is_directed`, `is_stimulation` and `is_inhibition` are worked out again
+#' from the evidence left, and the three consensus columns are `NA`, because
+#' OmniPath's majority call cannot be redone from what it sends. An edge the
+#' filter left alone keeps all of OmniPath's columns. An edge is dropped when
+#' no allowed resource gives it a direction: a pair that a commercial resource
+#' lists only as undirected is not returned as directed. A resource that
+#' passes on other resources' data, such as the composite CollecTRI2 or
+#' ProtMapper, stays on an edge only when one of the resources it passes on
+#' there is allowed.
 #'
 #' OmniPath also has `license=ignore`, which needs a password from the
 #' OmniPath team. Without the password the server falls back to its default,
@@ -418,12 +570,14 @@ omnipath_query <- function(ids, license) {
 #' @section Long lists and rate limit:
 #' The server refuses a request line over about 8 KB, so a list is sent in
 #' chunks of 200 identifiers, one request after another. If any request fails,
-#' the call returns that failing envelope: a network with a piece missing
-#' would read as complete. OmniPath does not document a rate limit, so no
-#' `throttle` is applied by default.
+#' the call fails too, because a network with a piece missing would read as
+#' complete. A 404 on one chunk of several is an error, not `no_data`, since
+#' it cannot speak for the genes in the other chunks. OmniPath does not
+#' document a rate limit, so no `throttle` is applied by default.
 #'
 #' @param genes Gene symbols or UniProt accessions, or a mix, for example
-#'   `c("NF1", "P04637")`.
+#'   `c("NF1", "P04637")`. A string is split on commas and white space, so
+#'   `"TP53, MDM2"` is two genes.
 #' @param within `FALSE`, the default, returns every edge with at least one
 #'   end among `genes`. `TRUE` keeps only the edges whose source and target
 #'   are both among `genes`, matched by accession or by symbol. A complex end
@@ -436,8 +590,10 @@ omnipath_query <- function(ids, license) {
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
 #'   [omnipath_parse_interactions()]. `no_data` when no usable identifier was
-#'   given, when OmniPath has no edge for them, or when every edge it has
-#'   comes only from resources the licence level leaves out.
+#'   given, when OmniPath has no edge for them, or when no edge it has gets
+#'   its direction from a resource the licence level allows. An error when
+#'   the licence table cannot be read or the edges come without their
+#'   evidence, since the filter could not run.
 #'
 #' @references
 #' Turei et al. (2026). OmniPath: integrated knowledgebase for multi-omics
@@ -484,14 +640,33 @@ omnipath_interactions <- function(
   chunks <- split(ids, ceiling(seq_along(ids) / OMNIPATH_CHUNK))
   records <- list()
   http <- NA_integer_
-  for (chunk in chunks) {
+  for (i in seq_along(chunks)) {
     res <- biohttp::get_json(
       OMNIPATH_URL,
       path = "interactions",
-      query = omnipath_query(chunk, license),
+      query = omnipath_query(chunks[[i]], license),
       source = "OmniPath",
       ...
     )
+    # biohttp calls a 404 no_data. With several chunks, no_data from one of
+    # them would speak for the genes in the others, which had their own
+    # answers or were never asked, so it is an error here. Any other failure
+    # keeps its own status, so a timeout still reads as one.
+    if (identical(res$status, "no_data") && length(chunks) > 1L) {
+      return(biohttp::status_error(
+        source = "OmniPath",
+        http = res$http,
+        error = res$error %||% "OmniPath sent no answer for part of the list.",
+        detail = paste0(
+          "chunk ",
+          i,
+          " of ",
+          length(chunks),
+          " failed: ",
+          res$detail %||% res$status
+        )
+      ))
+    }
     if (!isTRUE(res$ok)) {
       return(res)
     }
@@ -531,17 +706,46 @@ omnipath_interactions <- function(
   if (!isTRUE(licences$ok)) {
     return(licences)
   }
-  # With no table to check against, every edge would be dropped, and the call
-  # would report no_data for a set that has edges.
-  if (!is.list(licences$data) || is.null(names(licences$data))) {
+  allowed <- omnipath_parse_resources(licences$data, license)$resource
+  # An empty list would drop every edge, and the call would report no_data
+  # for a set that has edges. It comes from a /resources response that is not
+  # an object keyed by resource, a licence sent as a string, or purposes
+  # spelled in a way no level matches.
+  if (length(allowed) == 0) {
     return(biohttp::status_error(
       source = "OmniPath",
       http = licences$http,
-      error = "OmniPath sent no licence table.",
-      detail = "the /resources response is not an object keyed by resource"
+      error = "OmniPath sent a licence table the client cannot read.",
+      detail = paste0(
+        "the licence table could not be read: no resource in the /resources ",
+        "response has a licence that allows ",
+        license,
+        " use"
+      )
     ))
   }
-  allowed <- omnipath_parse_resources(licences$data, license)$resource
+  # The filter reads the evidence of each edge. Without it, every edge with a
+  # resource the licence leaves out would be dropped.
+  bare <- vapply(
+    records,
+    function(rec) {
+      is.list(rec) && !is.list(biohttp::pluck_at(rec, "evidences"))
+    },
+    logical(1)
+  )
+  if (any(bare)) {
+    return(biohttp::status_error(
+      source = "OmniPath",
+      http = http,
+      error = "OmniPath sent edges without their evidence.",
+      detail = paste0(
+        sum(bare),
+        " of ",
+        length(records),
+        " edges came without the evidence the licence filter reads"
+      )
+    ))
+  }
 
   edges <- omnipath_parse_interactions(records, allowed)
   if (within) {

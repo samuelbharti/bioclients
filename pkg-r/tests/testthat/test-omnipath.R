@@ -1,5 +1,9 @@
 # --- Helpers -----------------------------------------------------------------
 
+# omnipath_interactions.json holds 19 of the records OmniPath sends for NF1,
+# CDKN2A, C9orf72 and GRM1 with fields=sources,references,evidences, each as
+# the server sent it.
+
 # Serve the stored interactions and resources responses by path, the way the
 # client asks for them. `interactions` replaces the interactions body.
 omnipath_mock <- function(interactions = NULL, resources = NULL) {
@@ -26,12 +30,40 @@ omnipath_allowed <- function(license) {
   )$resource
 }
 
-# One record in the shape OmniPath sends, for the small inline bodies.
+# One evidence entry in the shape OmniPath sends.
+omnipath_entry <- function(resource, via = NULL, references = list()) {
+  list(
+    via = via,
+    dataset = "omnipath",
+    resource = resource,
+    references = references
+  )
+}
+
+omnipath_evidences <- function(
+  directed = list(),
+  undirected = list(),
+  positive = list(),
+  negative = list()
+) {
+  list(
+    directed = directed,
+    undirected = undirected,
+    positive = positive,
+    negative = negative
+  )
+}
+
+# One record in the shape OmniPath sends, for the small inline bodies. By
+# default SIGNOR gives the edge its direction and a positive sign.
 omnipath_record <- function(
   source = "P04637",
   target = "Q00987",
   sources = list("SIGNOR"),
-  references = "SIGNOR:1"
+  references = "SIGNOR:1",
+  evidences = omnipath_evidences(
+    positive = list(omnipath_entry("SIGNOR", references = list("1")))
+  )
 ) {
   list(
     source = source,
@@ -45,8 +77,18 @@ omnipath_record <- function(
     consensus_stimulation = TRUE,
     consensus_inhibition = FALSE,
     sources = sources,
-    references = references
+    references = references,
+    evidences = evidences
   )
+}
+
+# The same record as JSON, for the client tests.
+omnipath_record_json <- function(...) {
+  as.character(jsonlite::toJSON(
+    list(omnipath_record(...)),
+    auto_unbox = TRUE,
+    null = "null"
+  ))
 }
 
 # --- The parser on the stored response ---------------------------------------
@@ -55,7 +97,7 @@ test_that("the interactions fixture parses into one row per edge", {
   out <- omnipath_parse_interactions(read_fixture("omnipath_interactions.json"))
 
   expect_s3_class(out, "tbl_df")
-  expect_identical(nrow(out), 100L)
+  expect_identical(nrow(out), 19L)
   expect_named(
     out,
     c(
@@ -113,7 +155,7 @@ test_that("the same accession pair twice is kept once", {
   # An edge between genes in two chunks comes back in both answers.
   body <- read_fixture("omnipath_interactions.json")
   out <- omnipath_parse_interactions(c(body, body))
-  expect_identical(nrow(out), 100L)
+  expect_identical(nrow(out), 19L)
 })
 
 # --- Trap: an end can be a complex -------------------------------------------
@@ -273,26 +315,190 @@ test_that("the commercial filter removes resources, their PubMed ids and empty e
   out <- omnipath_parse_interactions(body, omnipath_allowed("commercial"))
 
   all_resources <- unlist(strsplit(out$resources, ";", fixed = TRUE))
-  expect_false(any(c("Wang", "HPRD", "HINT", "TRIP") %in% all_resources))
+  expect_false(any(
+    c("Wang", "HPRD", "HINT", "TRIP", "Cellinker", "KEA") %in% all_resources
+  ))
 
   # GRM1 to TRPC1 rests on TRIP alone, which is CC BY-NC-SA 3.0.
   expect_false(any(out$source_symbol == "GRM1" & out$target_symbol == "TRPC1"))
-  expect_identical(nrow(out), 99L)
+  expect_identical(nrow(out), 17L)
 
   # 30655611 is cited by HINT alone, so it goes with HINT.
   edge <- out[out$source_symbol == "NF1" & out$target_symbol == "HRAS", ]
   expect_identical(edge$resources, "InnateDB;IntAct;SIGNOR;SPIKE;SPIKE_LC")
   expect_identical(edge$pmids, "8628317;24431436;19718661;26635368;19777070")
   expect_identical(edge$n_references, 5L)
-  # The flags are OmniPath's own and are not recomputed.
+  # SPIKE gives the stimulation and SIGNOR the inhibition, so both stay.
+  expect_true(edge$is_stimulation)
   expect_true(edge$is_inhibition)
 })
 
-test_that("the academic filter keeps every edge in the fixture", {
+test_that("an edge only a removed resource directs is dropped", {
+  # ADORA1 to GRM1: Cellinker (academic use only) gives the direction, while
+  # SPIKE_LC and HPRD list the pair as undirected. SPIKE_LC allows commercial
+  # use, but on this edge it gives no direction.
   body <- read_fixture("omnipath_interactions.json")
+  full <- omnipath_parse_interactions(body)
+  out <- omnipath_parse_interactions(body, omnipath_allowed("commercial"))
+  pair <- function(x) x$source_symbol == "ADORA1" & x$target_symbol == "GRM1"
+
+  expect_true(full$is_directed[pair(full)])
+  expect_false(any(pair(out)))
+})
+
+test_that("a sign only a removed resource gives is dropped, and so is the consensus", {
+  # E2F1 to CDKN2A is inhibition for Wang alone, which is CC BY-NC 3.0.
+  body <- read_fixture("omnipath_interactions.json")
+  full <- omnipath_parse_interactions(body)
+  out <- omnipath_parse_interactions(body, omnipath_allowed("commercial"))
+  pick <- function(x) {
+    x[x$source_uniprot == "Q01094" & x$target_uniprot == "P42771", ]
+  }
+
+  expect_true(pick(full)$is_inhibition)
+  expect_true(pick(full)$consensus_direction)
+  edge <- pick(out)
+  expect_true(edge$is_directed)
+  expect_true(edge$is_stimulation)
+  expect_false(edge$is_inhibition)
+  expect_true(is.na(edge$consensus_direction))
+  expect_true(is.na(edge$consensus_stimulation))
+  expect_true(is.na(edge$consensus_inhibition))
+})
+
+test_that("an edge the filter takes nothing from keeps OmniPath's columns", {
+  # CDKN2A to BCL2L1 rests on SPIKE and SPIKE_LC, both CC BY 4.0.
+  body <- read_fixture("omnipath_interactions.json")
+  full <- omnipath_parse_interactions(body)
+  out <- omnipath_parse_interactions(body, omnipath_allowed("commercial"))
+  pick <- function(x) x[x$target_symbol == "BCL2L1", ]
+
+  expect_identical(nrow(pick(out)), 2L)
+  expect_identical(pick(out), pick(full))
+})
+
+test_that("the academic filter keeps every edge, and clears the consensus after KEGG", {
+  # KEGG has no entry in /resources, so its evidence is removed at every
+  # level, and the consensus of the six edges it touches cannot be kept.
+  body <- read_fixture("omnipath_interactions.json")
+  full <- omnipath_parse_interactions(body)
+  out <- omnipath_parse_interactions(body, omnipath_allowed("academic"))
+  consensus <- c(
+    "consensus_direction",
+    "consensus_stimulation",
+    "consensus_inhibition"
+  )
+
   expect_identical(
-    omnipath_parse_interactions(body, omnipath_allowed("academic")),
-    omnipath_parse_interactions(body)
+    out[, setdiff(names(out), consensus)],
+    full[, setdiff(names(full), consensus)]
+  )
+  kegg <- vapply(
+    body,
+    function(rec) {
+      kinds <- c("directed", "undirected", "positive", "negative")
+      entries <- unlist(rec$evidences[kinds], recursive = FALSE)
+      "KEGG" %in% vapply(entries, function(e) e$resource, character(1))
+    },
+    logical(1)
+  )
+  expect_identical(sum(kegg), 6L)
+  expect_true(all(is.na(as.matrix(out[kegg, consensus]))))
+  expect_identical(out[!kegg, ], full[!kegg, ])
+})
+
+test_that("an undirected listing by an allowed resource does not keep an edge", {
+  # PPP3CB to JUN: DEPOD (CC BY-NC 4.0) gives the direction, and Lit-BM-17
+  # (CC BY 4.0) lists the pair as undirected.
+  rec <- omnipath_record(
+    source = "P16298",
+    target = "P05412",
+    sources = list("DEPOD", "Lit-BM-17"),
+    references = "DEPOD:17215518;Lit-BM-17:17952113",
+    evidences = omnipath_evidences(
+      directed = list(omnipath_entry("DEPOD", references = list("17215518"))),
+      undirected = list(
+        omnipath_entry("Lit-BM-17", references = list("17952113"))
+      )
+    )
+  )
+  rec$is_stimulation <- FALSE
+
+  expect_identical(
+    nrow(omnipath_parse_interactions(list(rec), allowed = "Lit-BM-17")),
+    0L
+  )
+  expect_identical(
+    omnipath_parse_interactions(list(rec), allowed = c("DEPOD", "Lit-BM-17")),
+    omnipath_parse_interactions(list(rec))
+  )
+})
+
+test_that("a removed sign is recomputed, and the consensus is NA", {
+  rec <- omnipath_record(
+    sources = list("SIGNOR", "Wang"),
+    references = "SIGNOR:1;Wang:2",
+    evidences = omnipath_evidences(
+      positive = list(omnipath_entry("SIGNOR", references = list("1"))),
+      negative = list(omnipath_entry("Wang", references = list("2")))
+    )
+  )
+  rec$is_inhibition <- TRUE
+
+  out <- omnipath_parse_interactions(list(rec), allowed = "SIGNOR")
+
+  expect_true(out$is_directed)
+  expect_true(out$is_stimulation)
+  expect_false(out$is_inhibition)
+  expect_true(is.na(out$consensus_direction))
+  expect_identical(out$resources, "SIGNOR")
+  expect_identical(out$pmids, "1")
+})
+
+test_that("a composite stays on an edge only through an allowed member there", {
+  # CollecTRI2 has an entry of its own next to the entries of the resources
+  # it gathers, which name it in `via`. It is in the allowed list because
+  # SIGNOR_CollecTRI2 is, but on an edge where only TRRUST_CollecTRI2 backs
+  # it, its entry holds TRRUST data.
+  record <- function(target, member) {
+    omnipath_record(
+      target = target,
+      sources = list("CollecTRI2", "SIGNOR", paste0(member, "_CollecTRI2")),
+      references = "CollecTRI2:5;SIGNOR:1",
+      evidences = omnipath_evidences(
+        positive = list(
+          omnipath_entry("SIGNOR", references = list("1")),
+          omnipath_entry(member, via = "CollecTRI2"),
+          omnipath_entry("CollecTRI2", references = list("5"))
+        )
+      )
+    )
+  }
+  allowed <- c("SIGNOR", "SIGNOR_CollecTRI2", "CollecTRI2")
+
+  out <- omnipath_parse_interactions(
+    list(record("Q00987", "SIGNOR"), record("P01112", "TRRUST")),
+    allowed
+  )
+
+  expect_identical(
+    out$resources,
+    c("CollecTRI2;SIGNOR;SIGNOR_CollecTRI2", "SIGNOR")
+  )
+  expect_identical(out$pmids, c("5;1", "1"))
+  expect_identical(is.na(out$consensus_direction), c(FALSE, TRUE))
+})
+
+test_that("with a filter, a record with no evidence stays only when nothing is removed", {
+  rec <- omnipath_record(sources = list("SIGNOR", "Wang"), evidences = NULL)
+
+  expect_identical(
+    nrow(omnipath_parse_interactions(list(rec), allowed = "SIGNOR")),
+    0L
+  )
+  expect_identical(
+    omnipath_parse_interactions(list(rec), allowed = c("SIGNOR", "Wang")),
+    omnipath_parse_interactions(list(rec))
   )
 })
 
@@ -331,6 +537,16 @@ test_that("blanks and repeats are dropped", {
   expect_identical(omnipath_ids(NULL), character())
 })
 
+test_that("a string with several genes is split on commas and spaces", {
+  # Cleaning first would delete the separators and glue the genes together
+  # into TP53MDM2.
+  expect_identical(
+    omnipath_ids(c("TP53, MDM2", "nf1 kras", "HRAS,\tP21359")),
+    c("TP53", "MDM2", "NF1", "KRAS", "HRAS", "P21359")
+  )
+  expect_identical(omnipath_ids(" , "), character())
+})
+
 # --- The client half ---------------------------------------------------------
 
 test_that("the request asks for directed human edges with their evidence", {
@@ -351,7 +567,11 @@ test_that("the request asks for directed human edges with their evidence", {
   expect_match(edges_url, "partners=NF1%2CC9orf72%2CP21359", fixed = TRUE)
   expect_match(edges_url, "directed=yes", fixed = TRUE)
   expect_match(edges_url, "genesymbols=yes", fixed = TRUE)
-  expect_match(edges_url, "fields=sources%2Creferences", fixed = TRUE)
+  expect_match(
+    edges_url,
+    "fields=sources%2Creferences%2Cevidences",
+    fixed = TRUE
+  )
   expect_match(edges_url, "datasets=omnipath", fixed = TRUE)
   expect_match(edges_url, "organisms=9606", fixed = TRUE)
   expect_match(edges_url, "format=json", fixed = TRUE)
@@ -367,8 +587,25 @@ test_that("the default licence is commercial, and the filter runs here", {
   out <- biohttp::body_or_null(res)
 
   expect_true(res$ok)
-  expect_identical(nrow(out), 99L)
+  expect_identical(nrow(out), 17L)
   expect_false(any(grepl("Wang", out$resources, fixed = TRUE)))
+  expect_false(any(out$source_symbol == "ADORA1"))
+})
+
+test_that("a string of several genes is sent as several partners", {
+  reset_transport()
+  url <- NULL
+  mock <- omnipath_mock()
+  httr2::local_mocked_responses(function(req) {
+    if (grepl("/interactions", req$url, fixed = TRUE)) {
+      url <<- req$url
+    }
+    mock(req)
+  })
+
+  omnipath_interactions("TP53, MDM2")
+
+  expect_match(url, "partners=TP53%2CMDM2&", fixed = TRUE)
 })
 
 test_that("license = academic is sent and keeps the non-commercial resources", {
@@ -387,17 +624,21 @@ test_that("license = academic is sent and keeps the non-commercial resources", {
   )
 
   expect_match(url, "license=academic", fixed = TRUE)
-  expect_identical(nrow(out), 100L)
+  expect_identical(nrow(out), 19L)
   expect_true(any(grepl("Wang", out$resources, fixed = TRUE)))
 })
 
 test_that("edges backed only by non-commercial resources are no_data", {
   reset_transport()
-  body <- '[{"source":"Q13255","target":"P48995","source_genesymbol":"GRM1",
-    "target_genesymbol":"TRPC1","is_directed":true,"is_stimulation":true,
-    "is_inhibition":false,"consensus_direction":true,
-    "consensus_stimulation":true,"consensus_inhibition":false,
-    "sources":["TRIP"],"references":"TRIP:14614461"}]'
+  body <- omnipath_record_json(
+    source = "Q13255",
+    target = "P48995",
+    sources = list("TRIP"),
+    references = "TRIP:14614461",
+    evidences = omnipath_evidences(
+      positive = list(omnipath_entry("TRIP", references = list("14614461")))
+    )
+  )
   httr2::local_mocked_responses(omnipath_mock(interactions = body))
 
   res <- omnipath_interactions("GRM1")
@@ -518,18 +759,44 @@ test_that("a licence table that is not an object is an error, not no_data", {
   expect_match(res$error, "licence table")
 })
 
+test_that("a licence table no level can read is an error, not no_data", {
+  # A licence sent as a string, or a purpose spelled in a new way, leaves no
+  # resource allowed, so every edge would be dropped.
+  as_string <- '{"SIGNOR": {"license": "CC BY 4.0"},
+    "SPIKE": {"license": "CC BY 4.0"}}'
+  new_spelling <- '{"SIGNOR": {"license": {"name": "CC BY 4.0",
+    "purpose": "Commercial use"}}}'
+  for (resources in c(as_string, new_spelling)) {
+    reset_transport()
+    httr2::local_mocked_responses(omnipath_mock(resources = resources))
+
+    res <- omnipath_interactions("NF1")
+
+    expect_identical(res$status, "error")
+    expect_match(res$detail, "licence table could not be read", fixed = TRUE)
+  }
+})
+
+test_that("edges sent without their evidence are an error, not a short table", {
+  # The licence filter reads the evidence of each edge. Without it, every
+  # edge with a removed resource would go.
+  reset_transport()
+  body <- omnipath_record_json(evidences = NULL)
+  httr2::local_mocked_responses(omnipath_mock(interactions = body))
+
+  res <- omnipath_interactions("TP53")
+
+  expect_identical(res$status, "error")
+  expect_match(res$detail, "evidence", fixed = TRUE)
+})
+
 # --- Trap: a long list is split ----------------------------------------------
 
 test_that("a long list goes out in chunks, and a shared edge is kept once", {
   # The server answers 414 for a request line over about 8 KB.
   reset_transport()
   partners <- character()
-  body <- '[{"source":"P04637","target":"Q00987","source_genesymbol":"TP53",
-    "target_genesymbol":"MDM2","is_directed":true,"is_stimulation":true,
-    "is_inhibition":false,"consensus_direction":true,
-    "consensus_stimulation":true,"consensus_inhibition":false,
-    "sources":["SIGNOR"],"references":"SIGNOR:1"}]'
-  mock <- omnipath_mock(interactions = body)
+  mock <- omnipath_mock(interactions = omnipath_record_json())
   httr2::local_mocked_responses(function(req) {
     if (grepl("/interactions", req$url, fixed = TRUE)) {
       sent <- sub(".*[?&]partners=([^&]*).*", "\\1", req$url)
@@ -549,23 +816,57 @@ test_that("a long list goes out in chunks, and a shared edge is kept once", {
   expect_identical(nrow(biohttp::body_or_null(res)), 1L)
 })
 
-test_that("one failed chunk fails the whole call", {
-  reset_transport()
+# Serve the fixture for every chunk but `failing`, which gets `status`.
+omnipath_chunk_mock <- function(failing, status) {
   calls <- 0L
   mock <- omnipath_mock()
-  httr2::local_mocked_responses(function(req) {
+  function(req) {
     if (grepl("/interactions", req$url, fixed = TRUE)) {
       calls <<- calls + 1L
-      if (calls == 2L) {
-        return(httr2::response(status_code = 404))
+      if (calls == failing) {
+        return(httr2::response(status_code = status))
       }
     }
     mock(req)
-  })
+  }
+}
+
+test_that("a 404 on a later chunk is an error, not no_data", {
+  # biohttp calls a 404 no_data. The first chunk had edges, so the call has
+  # to fail.
+  reset_transport()
+  httr2::local_mocked_responses(omnipath_chunk_mock(2L, 404L))
 
   res <- omnipath_interactions(paste0("GENE", seq_len(OMNIPATH_CHUNK + 1L)))
 
-  expect_false(res$ok)
+  expect_identical(res$status, "error")
+  expect_identical(res$http, 404L)
+  expect_match(res$detail, "chunk 2 of 2", fixed = TRUE)
+  expect_null(res$data)
+  reset_transport()
+})
+
+test_that("a 404 on the first of several chunks is an error too", {
+  # The chunks after it were never asked, so no_data would speak for genes
+  # the server never saw.
+  reset_transport()
+  httr2::local_mocked_responses(omnipath_chunk_mock(1L, 404L))
+
+  res <- omnipath_interactions(paste0("GENE", seq_len(OMNIPATH_CHUNK + 1L)))
+
+  expect_identical(res$status, "error")
+  expect_match(res$detail, "chunk 1 of 2", fixed = TRUE)
+  reset_transport()
+})
+
+test_that("a timeout on a later chunk stays a timeout", {
+  reset_transport()
+  httr2::local_mocked_responses(omnipath_chunk_mock(2L, 408L))
+
+  res <- omnipath_interactions(paste0("GENE", seq_len(OMNIPATH_CHUNK + 1L)))
+
+  expect_identical(res$status, "timeout")
+  expect_null(res$data)
   reset_transport()
 })
 

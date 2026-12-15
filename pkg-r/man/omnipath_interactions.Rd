@@ -13,7 +13,8 @@ omnipath_interactions(
 }
 \arguments{
 \item{genes}{Gene symbols or UniProt accessions, or a mix, for example
-\code{c("NF1", "P04637")}.}
+\code{c("NF1", "P04637")}. A string is split on commas and white space, so
+\code{"TP53, MDM2"} is two genes.}
 
 \item{within}{\code{FALSE}, the default, returns every edge with at least one
 end among \code{genes}. \code{TRUE} keeps only the edges whose source and target
@@ -30,8 +31,10 @@ academic or non-profit use only. See the Licence section.}
 \value{
 A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=omnipath_parse_interactions]{omnipath_parse_interactions()}}. \code{no_data} when no usable identifier was
-given, when OmniPath has no edge for them, or when every edge it has
-comes only from resources the licence level leaves out.
+given, when OmniPath has no edge for them, or when no edge it has gets
+its direction from a resource the licence level allows. An error when
+the licence table cannot be read or the edges come without their
+evidence, since the filter could not run.
 }
 \description{
 Who acts on whom, and whether the effect is stimulation or inhibition, for
@@ -62,13 +65,20 @@ non-profit use only.
 
 The server returns the same records for every \code{license} value, including
 records whose only resource is non-commercial, so the client applies the
-filter too. It reads each resource's licence from
-OmniPath's \verb{/resources} endpoint, removes the resources that do not allow
-the use from \code{resources} and \code{pmids}, and drops an edge with no resource
-left. A composite resource, such as CollecTRI2, is kept when one of its
-components is kept. A resource with no licence entry is removed. The
-direction, sign and consensus columns are OmniPath's own, worked out over
-every resource behind the edge, and the filter does not change them.
+filter too. It reads each resource's licence from OmniPath's \verb{/resources}
+endpoint and the evidence behind each edge, and keeps the evidence of the
+resources that allow the use. A resource with no licence entry, such as
+KEGG, is removed at both levels. \code{resources} and \code{pmids} list what the
+evidence left names. On an edge the filter removed evidence from,
+\code{is_directed}, \code{is_stimulation} and \code{is_inhibition} are worked out again
+from the evidence left, and the three consensus columns are \code{NA}, because
+OmniPath's majority call cannot be redone from what it sends. An edge the
+filter left alone keeps all of OmniPath's columns. An edge is dropped when
+no allowed resource gives it a direction: a pair that a commercial resource
+lists only as undirected is not returned as directed. A resource that
+passes on other resources' data, such as the composite CollecTRI2 or
+ProtMapper, stays on an edge only when one of the resources it passes on
+there is allowed.
 
 OmniPath also has \code{license=ignore}, which needs a password from the
 OmniPath team. Without the password the server falls back to its default,
@@ -90,9 +100,10 @@ no edges, and the response does not say which it was.
 
 The server refuses a request line over about 8 KB, so a list is sent in
 chunks of 200 identifiers, one request after another. If any request fails,
-the call returns that failing envelope: a network with a piece missing
-would read as complete. OmniPath does not document a rate limit, so no
-\code{throttle} is applied by default.
+the call fails too, because a network with a piece missing would read as
+complete. A 404 on one chunk of several is an error, not \code{no_data}, since
+it cannot speak for the genes in the other chunks. OmniPath does not
+document a rate limit, so no \code{throttle} is applied by default.
 }
 
 \examples{
