@@ -1,28 +1,4 @@
-# bioclients (development version)
-
-## All clients
-
-* A client that takes one value stops with a message that names the argument
-  when it is given several, before any request. It used to fail with "the
-  condition has length > 1", or send a malformed request.
-* Every batch call now has a `status` column: `mygene_genes()`,
-  `myvariant_variants()`, `gnomad_constraints()` and `gnomad_frequencies()`
-  join `vep_variants_all()`. It is `"ok"` for a row whose request was answered,
-  the failing envelope's status for a row whose request failed, and
-  `"no_data"` for a blank input, which is never sent. It is what tells a failed
-  request from an input the service does not know, since both are rows of `NA`.
-
-## Documentation
-
-* The site has articles: Get started, Services by category, and worked
-  examples that annotate a list of variants, profile a list of candidate
-  genes, go from a disease to a gene list, place a missense variant on the
-  protein, and run large jobs. Each is knitted ahead of time against the live
-  services by `vignettes/articles/precompute.R`.
-* The reference index groups the services by category: genes and identifiers,
-  variants, population genetics, clinical genetics, disease and phenotype,
-  drugs and targets, small molecules and metabolites, clinical trials,
-  proteins and structure, expression, function and pathways, and literature.
+# bioclients 0.2.0
 
 ## New services
 
@@ -69,6 +45,30 @@
   out again from what is left, and is dropped when no allowed resource gives
   it a direction. Its consensus columns are `NA`, which at the commercial
   level is the case on many rows.
+
+## All clients
+
+* A client that takes one value stops with a message that names the argument
+  when it is given several, before any request. It used to fail with "the
+  condition has length > 1", or send a malformed request.
+* Every batch call now has a `status` column: `mygene_genes()`,
+  `myvariant_variants()`, `gnomad_constraints()` and `gnomad_frequencies()`
+  join `vep_variants_all()`. It is `"ok"` for a row whose request was answered,
+  the failing envelope's status for a row whose request failed, and
+  `"no_data"` for a blank input, which is never sent. It is what tells a failed
+  request from an input the service does not know, since both are rows of `NA`.
+
+## Documentation
+
+* The site has articles: Get started, Services by category, and worked
+  examples that annotate a list of variants, profile a list of candidate
+  genes, go from a disease to a gene list, place a missense variant on the
+  protein, and run large jobs. Each is knitted ahead of time against the live
+  services by `vignettes/articles/precompute.R`.
+* The reference index groups the services by category: genes and identifiers,
+  variants, population genetics, clinical genetics, disease and phenotype,
+  drugs and targets, small molecules and metabolites, clinical trials,
+  proteins and structure, expression, function and pathways, and literature.
 
 ## ClinVar
 
