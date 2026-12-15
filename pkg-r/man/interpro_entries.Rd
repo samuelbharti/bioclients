@@ -14,7 +14,7 @@ entries for canonical sequences only. Any other punctuation makes the
 accession unusable and gives \code{no_data}. More than one value is an error.}
 
 \item{max_pages}{The most pages to read, at 200 entries a page, which caps
-the number of requests.}
+the number of requests. One finite number, 1 or more.}
 
 \item{...}{\code{timeout}, \code{max_tries}, \code{headers} or \code{throttle}, which mean
 what they mean in \code{\link[biohttp:get_json]{biohttp::get_json()}}.}
@@ -38,8 +38,9 @@ returned. InterPro lists them at
 InterPro sends its entries in pages of 200, and every page is read in turn,
 up to \code{max_pages}, because each page names the next. When \code{max_pages} stops
 the paging early, the result stays \code{ok} and \code{detail} gives the number of
-entries read and the total. If a later page fails, the call returns an
-error envelope and no table.
+entries read and the total. If a later page fails, names a page already
+read, or brings the entries past the count InterPro gave, the call returns
+an error envelope and no table.
 }
 \section{Compared with uniprot_features()}{
 

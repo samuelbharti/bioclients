@@ -283,8 +283,9 @@ interpro_parse_entries <- function(body) {
 #' InterPro sends its entries in pages of 200, and every page is read in turn,
 #' up to `max_pages`, because each page names the next. When `max_pages` stops
 #' the paging early, the result stays `ok` and `detail` gives the number of
-#' entries read and the total. If a later page fails, the call returns an
-#' error envelope and no table.
+#' entries read and the total. If a later page fails, names a page already
+#' read, or brings the entries past the count InterPro gave, the call returns
+#' an error envelope and no table.
 #'
 #' @section Compared with uniprot_features():
 #' [uniprot_features()] returns the sequence features UniProtKB curates for
@@ -321,7 +322,7 @@ interpro_parse_entries <- function(body) {
 #'   entries for canonical sequences only. Any other punctuation makes the
 #'   accession unusable and gives `no_data`. More than one value is an error.
 #' @param max_pages The most pages to read, at 200 entries a page, which caps
-#'   the number of requests.
+#'   the number of requests. One finite number, 1 or more.
 #' @param ... `timeout`, `max_tries`, `headers` or `throttle`, which mean
 #'   what they mean in [biohttp::get_json()].
 #'
@@ -345,8 +346,13 @@ interpro_parse_entries <- function(body) {
 #'
 #' @export
 interpro_entries <- function(accession, max_pages = 10, ...) {
-  if (length(max_pages) != 1 || is.na(max_pages) || max_pages < 1) {
-    stop("max_pages has to be 1 or more", call. = FALSE)
+  if (
+    !is.numeric(max_pages) ||
+      length(max_pages) != 1 ||
+      !is.finite(max_pages) ||
+      max_pages < 1
+  ) {
+    stop("max_pages has to be one finite number, 1 or more", call. = FALSE)
   }
   cleaned <- clean_accession(accession)
   if (is.null(cleaned)) {
@@ -358,6 +364,7 @@ interpro_entries <- function(accession, max_pages = 10, ...) {
   path <- paste0("entry/interpro/protein/uniprot/", cleaned, "/")
   records <- list()
   cursor <- NULL
+  used <- character()
   first <- NULL
   page <- 0L
   repeat {
@@ -422,6 +429,25 @@ interpro_entries <- function(accession, max_pages = 10, ...) {
       ))
     }
     records <- c(records, biohttp::pluck_at(res$data, "results"))
+    # More entries than the first page's count means a page came back twice
+    # or the pages do not belong together.
+    count <- num_at(first$data, "count")
+    if (!is.na(count) && length(records) > count) {
+      return(biohttp::status_error(
+        source = "InterPro",
+        http = res$http,
+        detail = paste0(
+          "InterPro sent ",
+          length(records),
+          " entries for ",
+          cleaned,
+          " by page ",
+          page,
+          ", more than its count of ",
+          count
+        )
+      ))
+    }
     next_url <- biohttp::pluck_at(res$data, "next")
     if (biohttp::is_blank(next_url) || page >= max_pages) {
       break
@@ -437,6 +463,21 @@ interpro_entries <- function(accession, max_pages = 10, ...) {
         )
       ))
     }
+    # A cursor sent before would get the cached page again, and the table
+    # would hold its entries twice.
+    if (cursor %in% used) {
+      return(biohttp::status_error(
+        source = "InterPro",
+        http = res$http,
+        detail = paste0(
+          "InterPro named the same next page twice for ",
+          cleaned,
+          ", cursor ",
+          cursor
+        )
+      ))
+    }
+    used <- c(used, cursor)
   }
   parsed <- interpro_parse_entries(list(results = records))
   if (is.null(parsed)) {

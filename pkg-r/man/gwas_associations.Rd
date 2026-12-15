@@ -11,6 +11,7 @@ gwas_associations(
   max_pages = 8,
   throttle = GWAS_THROTTLE,
   timeout = 60,
+  max_active = 6,
   ...
 )
 }
@@ -32,8 +33,12 @@ a bucket that keeps to the documented limits. \code{NULL} turns it off.}
 \item{timeout}{Seconds to wait for one page. Defaults to 60, against 15 in
 biohttp, because a page of 20 records can take more than 30 seconds.}
 
-\item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}} and \code{\link[biohttp:get_json_many]{biohttp::get_json_many()}},
-for example \code{max_tries}.}
+\item{max_active}{The most pages after the first to request at once, passed
+to \code{\link[biohttp:get_json_many]{biohttp::get_json_many()}}. \code{throttle} still applies to them.}
+
+\item{...}{Passed to both \code{\link[biohttp:get_json]{biohttp::get_json()}} and
+\code{\link[biohttp:get_json_many]{biohttp::get_json_many()}}, so only an argument both take, such as
+\code{max_tries} or \code{headers}.}
 }
 \value{
 A biohttp envelope whose \code{data} is the tibble described in
@@ -58,8 +63,16 @@ The Catalog sends its associations in pages. They are asked for in order
 of p-value, strongest first, and every page is read up to \code{max_pages}.
 When \code{max_pages} stops the paging early, the result stays \code{ok} and holds
 the strongest associations, and \code{detail} gives the number read and the
-total. If a later page fails, the call returns that page's failing
-envelope and no table.
+total. When the first page gives no page count, the pages are read one at
+a time for as long as each one links to the next.
+
+If a later page fails, the call returns an envelope with that page's
+status and no table. A later page that answers HTTP 404 gives an \code{error},
+because the first page had associations. A page with fewer associations
+than the page count promises is an \code{error} too, and so is a page whose
+total differs from the first page's, which means a new Catalog release
+came out during the read. An association that comes back on two pages is
+listed once, and \code{detail} says how many were dropped.
 
 The Catalog takes a top association when its p-value is below 1e-5, so not
 every row reaches the usual genome-wide line of 5e-8. Nothing is filtered:

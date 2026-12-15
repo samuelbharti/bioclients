@@ -12,18 +12,27 @@ gwas_parse_associations(body)
 \value{
 A tibble with one row per association and these columns:
 \code{association_id}; \code{rsid}; \code{risk_allele}, \code{NA} when the Catalog writes
-\code{"?"}; \code{risk_allele_frequency}; \code{p_value}, which is \code{0} when the p-value
-is below the range of a double; \code{neg_log10_p}, minus the base-10 log of
-the p-value, from its mantissa and exponent; \code{p_value_context}, such as a
-subgroup; \code{odds_ratio}; \code{beta}, the number as reported; \code{beta_unit};
-\code{beta_direction}, \code{"increase"} or \code{"decrease"}; \code{ci_lower}; \code{ci_upper};
-\code{ci_text}, the interval as reported; \code{trait}, the trait as the paper
-reported it; \code{efo_id} and \code{efo_trait}, the ontology terms the Catalog
-maps the trait to; \code{mapped_genes}; \code{location}, chromosome and position;
-\code{study_accession}, the GCST accession; \code{pubmed_id}; \code{first_author}; and
-\code{source_url}, the study page. A field with several values, such as two
-traits or the SNPs of a haplotype, is joined with \code{"; "}. \code{NULL} when
-there are no associations.
+\code{"?"} for every allele; \code{risk_allele_frequency}; \code{p_value}, which is \code{0}
+when the p-value is below the range of a double; \code{neg_log10_p}, minus the
+base-10 log of the p-value, from its mantissa and exponent;
+\code{p_value_context}, such as a subgroup; \code{odds_ratio}; \code{beta}, the size of
+the effect with no sign, so \code{"0.3 unit decrease"} gives a \code{beta} of \code{0.3}
+and a \code{beta_direction} of \code{"decrease"}; \code{beta_unit}; \code{beta_direction},
+\code{"increase"} or \code{"decrease"}, which gives the sign of \code{beta}; \code{ci_lower};
+\code{ci_upper}; \code{ci_text}, the interval as reported; \code{trait}, the trait as
+the paper reported it; \code{efo_id} and \code{efo_trait}, the ontology terms the
+Catalog maps the trait to; \code{mapped_genes}; \code{location}, chromosome and
+position; \code{study_accession}, the GCST accession; \code{pubmed_id};
+\code{first_author}; and \code{source_url}, the study page.
+
+A field with several values, such as two traits or the SNPs of a
+haplotype, is joined with \code{"; "}. \code{rsid} and \code{risk_allele} come from the
+same list of SNPs, and \code{efo_id} and \code{efo_trait} from the same list of
+terms, so the nth value of one belongs with the nth value of the other. A
+value the Catalog left out keeps its place as \code{NA} in the text, or as
+\code{"?"} for a risk allele.
+
+\code{NULL} when there are no associations.
 }
 \description{
 Needs no network. Reads the \verb{_embedded.associations} array that the live v2
@@ -32,8 +41,9 @@ API sends, one row per association, in the order the API listed them.
 \details{
 P-values below the range of a double arrive as \code{0} in \code{p_value}, so
 \code{neg_log10_p} is computed from the mantissa and exponent the Catalog keeps,
-and stays finite. The Catalog's marks for a value that is not known, \code{"?"}
-for a risk allele and \code{"NR"} for a frequency or an interval, become \code{NA}.
+and stays finite. A mantissa of 0 gives \code{NA}. The Catalog's marks for a
+value that is not known, \code{"?"} for a risk allele and \code{"NR"} for a number,
+a frequency or an interval, become \code{NA}.
 }
 \examples{
 body <- list(`_embedded` = list(associations = list(list(

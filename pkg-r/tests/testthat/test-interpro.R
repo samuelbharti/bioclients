@@ -261,7 +261,28 @@ test_that("the request asks for HTTP/1.1", {
   interpro_entries("XXXXXX")
 
   expect_identical(version, 2L)
-  expect_false(biohttp::breaker_open("www.ebi.ac.uk"))
+})
+
+test_that("the request goes through biohttp's transport and breaker", {
+  # interpro_get() builds its own request to set the HTTP version. It has to
+  # perform it through biohttp::perform(), or a transport failure would not
+  # count toward the breaker for www.ebi.ac.uk. Three failures in a row open
+  # it, and a fourth call is skipped.
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    simpleError("Invalid HTTP header field was received")
+  })
+
+  for (i in 1:3) {
+    res <- interpro_entries(paste0("P0000", i), max_tries = 1)
+    expect_identical(res$status, "error")
+  }
+  expect_true(biohttp::breaker_open("www.ebi.ac.uk"))
+  expect_identical(interpro_entries("P00004")$status, "skipped")
+  expect_identical(calls, 3L)
+  reset_transport()
 })
 
 # --- Quirk: no entries is a 204 with an empty body ---------------------------
@@ -370,6 +391,49 @@ test_that("a next link with no cursor in it is an error", {
 
   expect_identical(res$status, "error")
   expect_match(res$detail, "no cursor", fixed = TRUE)
+})
+
+test_that("a next link that repeats a cursor is an error", {
+  # A repeated cursor would serve the cached page again, and the table would
+  # hold the same entries twice.
+  reset_transport()
+  urls <- NULL
+  httr2::local_mocked_responses(function(req) {
+    urls <<- c(urls, req$url)
+    mock_json(
+      '{"count":50,
+        "next":"https://www.ebi.ac.uk/interpro/api/x/?cursor=abc",
+        "results":[{"metadata":{"accession":"IPR000001"}}]}'
+    )
+  })
+
+  res <- interpro_entries("P15056")
+
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+  expect_match(res$detail, "abc", fixed = TRUE)
+  expect_length(urls, 2L)
+})
+
+test_that("more entries than InterPro's count is an error", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    cursor <- httr2::url_parse(req$url)$query$cursor %||% "0"
+    following <- as.integer(cursor) + 1L
+    mock_json(sprintf(
+      '{"count":2,
+        "next":"https://www.ebi.ac.uk/interpro/api/x/?cursor=%d",
+        "results":[{"metadata":{"accession":"IPR00000%d"}}]}',
+      following,
+      following
+    ))
+  })
+
+  res <- interpro_entries("P15056")
+
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+  expect_match(res$detail, "count of 2", fixed = TRUE)
 })
 
 # --- Quirk: a later page that fails is an error, even a 404 ------------------
@@ -488,7 +552,20 @@ test_that("no usable accession never reaches the network", {
 })
 
 test_that("several accessions or a bad max_pages stop before any request", {
+  reset_transport()
+  urls <- NULL
+  httr2::local_mocked_responses(function(req) {
+    urls <<- c(urls, req$url)
+    mock_json('{"count":0,"next":null,"previous":null,"results":[]}')
+  })
+
   expect_error(interpro_entries(c("P15056", "P04637")), "one value")
   expect_error(interpro_entries("P15056", max_pages = 0), "max_pages")
   expect_error(interpro_entries("P15056", max_pages = NA), "max_pages")
+  # Text would be compared as text, and TRUE would stop after one page.
+  expect_error(interpro_entries("P15056", max_pages = "10"), "max_pages")
+  expect_error(interpro_entries("P15056", max_pages = TRUE), "max_pages")
+  expect_error(interpro_entries("P15056", max_pages = c(1, 2)), "max_pages")
+  expect_error(interpro_entries("P15056", max_pages = Inf), "max_pages")
+  expect_null(urls)
 })

@@ -58,51 +58,89 @@ gwas_known <- function(x) {
   x
 }
 
+# One field from every element of an array inside a record, one value for each
+# element, in order. `key` picks a field from each element of an array of
+# objects; without it the array holds strings. A missing or blank value is NA
+# in its place, so two fields read from the same array line up by position.
+gwas_items <- function(rec, field, key = NULL) {
+  items <- biohttp::pluck_at(rec, field)
+  if (length(items) == 0) {
+    return(character())
+  }
+  values <- vapply(
+    items,
+    function(item) {
+      value <- if (is.null(key)) item else biohttp::pluck_at(item, key)
+      if (length(value) == 0) NA_character_ else as.character(value)[[1]]
+    },
+    character(1),
+    USE.NAMES = FALSE
+  )
+  values <- trimws(values)
+  values[!is.na(values) & !nzchar(values)] <- NA_character_
+  values
+}
+
 # Join one field of an array inside each record, "; " between values, NA when
-# there are none. `key` picks a field from each element of an array of
-# objects; without it the array holds strings.
-gwas_join <- function(records, field, key = NULL) {
+# no value is known. Without `fill`, a missing value is dropped. With `fill`, a
+# missing value is written as `fill` in its place, which keeps the column in
+# step with another column read from the same array.
+gwas_join <- function(records, field, key = NULL, fill = NULL) {
   vapply(
     records,
     function(rec) {
-      items <- biohttp::pluck_at(rec, field)
-      if (is.null(items) || length(items) == 0) {
+      values <- gwas_items(rec, field, key)
+      known <- !is.na(values)
+      if (!any(known)) {
         return(NA_character_)
       }
-      values <- vapply(
-        items,
-        function(item) {
-          value <- if (is.null(key)) item else biohttp::pluck_at(item, key)
-          if (length(value) == 0) NA_character_ else as.character(value)[[1]]
-        },
-        character(1)
-      )
-      values <- values[!is.na(values) & nzchar(trimws(values))]
-      if (length(values) == 0) NA_character_ else paste(values, collapse = "; ")
+      if (is.null(fill)) {
+        values <- values[known]
+      } else {
+        values[!known] <- fill
+      }
+      paste(values, collapse = "; ")
     },
     character(1)
   )
 }
 
-# The risk allele of each record. A record whose every allele is "?" has none.
-# A haplotype keeps a "?" among known alleles, so the positions still line up
-# with `rsid`.
+# The risk allele of each record, read from the same snp_allele elements as
+# `rsid`, so the nth allele belongs to the nth SNP. A record whose every
+# allele is unknown has none. In a haplotype, an unknown allele among known
+# ones is written "?", as the Catalog writes it.
 gwas_risk_allele <- function(records) {
   vapply(
     records,
     function(rec) {
-      alleles <- biohttp::pluck_at(rec, "snp_allele")
-      if (is.null(alleles) || length(alleles) == 0) {
-        return(NA_character_)
-      }
-      values <- vapply(alleles, chr_at, character(1), key = "effect_allele")
-      if (all(is.na(gwas_known(values)))) {
+      values <- gwas_known(gwas_items(rec, "snp_allele", "effect_allele"))
+      if (all(is.na(values))) {
         return(NA_character_)
       }
       values[is.na(values)] <- "?"
       paste(values, collapse = "; ")
     },
     character(1)
+  )
+}
+
+# A numeric field of each record. The Catalog's not-known marks, such as "NR",
+# and any other text that is not a number give NA, with no warning.
+gwas_num <- function(records, key) {
+  vapply(
+    records,
+    function(rec) {
+      value <- biohttp::pluck_at(rec, key)
+      if (length(value) == 0) {
+        return(NA_real_)
+      }
+      value <- value[[1]]
+      if (is.numeric(value)) {
+        return(as.numeric(value))
+      }
+      suppressWarnings(as.numeric(gwas_known(value)))[1]
+    },
+    numeric(1)
   )
 }
 
@@ -134,6 +172,104 @@ gwas_split_beta <- function(text) {
   )
 }
 
+# TRUE when a page links to a following one in `_links.next`.
+gwas_has_next <- function(body) {
+  !biohttp::is_blank(biohttp::pluck_at(body, "_links", "next", "href"))
+}
+
+# The envelope for a page after page 0 that failed. A 404 or an empty answer
+# there does not mean "no associations", because page 0 had some, so no_data
+# becomes an error. Any other failure keeps its status, so a timeout still
+# reads as one.
+gwas_page_failed <- function(res, page, label) {
+  failed <- biohttp::envelope(
+    if (identical(res$status, "no_data")) "error" else res$status,
+    source = "GWAS Catalog",
+    http = res$http,
+    error = res$error,
+    detail = paste0(
+      "the GWAS Catalog's answer to page=",
+      page,
+      " for ",
+      label,
+      " failed: ",
+      res$detail %||% res$status
+    )
+  )
+  # biohttp 0.1.3 adds retry_after to the envelope, and 0.1.2's envelope()
+  # does not take it, so it is copied over when the response has one.
+  failed$retry_after <- res$retry_after
+  failed
+}
+
+# Check that the pages read fit together, and return an error envelope when
+# they do not, or NULL when they do. `bodies` holds the pages from page 0 on,
+# and `not_last` is TRUE for each page that the Catalog follows with another.
+#
+# Every page's page.totalElements has to match page 0's. A different count
+# means a new Catalog release came out between the requests, and the rows of
+# the two releases do not line up. Each page has to hold `size` records, or,
+# for the Catalog's last page, what is left of totalElements. A page with
+# fewer would make the table short.
+gwas_check_pages <- function(bodies, not_last, size, label, http) {
+  totals <- vapply(
+    bodies,
+    function(body) num_at(biohttp::pluck_at(body, "page"), "totalElements"),
+    numeric(1)
+  )
+  counts <- vapply(
+    bodies,
+    function(body) {
+      length(biohttp::pluck_at(body, "_embedded", "associations"))
+    },
+    integer(1)
+  )
+  total <- totals[[1]]
+  moved <- which(!is.na(total) & !is.na(totals) & totals != total)
+  if (length(moved) > 0) {
+    return(biohttp::status_error(
+      source = "GWAS Catalog",
+      http = http,
+      detail = paste0(
+        "the GWAS Catalog's answer to page=",
+        moved[[1]] - 1L,
+        " for ",
+        label,
+        " counts ",
+        totals[[moved[[1]]]],
+        " associations where page=0 counts ",
+        total,
+        ". The pages come from different Catalog releases. Ask again."
+      )
+    ))
+  }
+  want <- ifelse(not_last, size, 0L)
+  if (!is.na(total)) {
+    before <- (seq_along(bodies) - 1L) * size
+    want <- pmax(want, pmin(size, pmax(0, total - before)))
+  }
+  short <- which(counts < want)
+  if (length(short) > 0) {
+    page <- short[[1]]
+    return(biohttp::status_error(
+      source = "GWAS Catalog",
+      http = http,
+      detail = paste0(
+        "the GWAS Catalog's answer to page=",
+        page - 1L,
+        " for ",
+        label,
+        " came back short: ",
+        counts[[page]],
+        " associations where ",
+        want[[page]],
+        " were expected"
+      )
+    ))
+  }
+  NULL
+}
+
 #' Turn a GWAS Catalog associations page into a table
 #'
 #' Needs no network. Reads the `_embedded.associations` array that the live v2
@@ -141,25 +277,35 @@ gwas_split_beta <- function(text) {
 #'
 #' P-values below the range of a double arrive as `0` in `p_value`, so
 #' `neg_log10_p` is computed from the mantissa and exponent the Catalog keeps,
-#' and stays finite. The Catalog's marks for a value that is not known, `"?"`
-#' for a risk allele and `"NR"` for a frequency or an interval, become `NA`.
+#' and stays finite. A mantissa of 0 gives `NA`. The Catalog's marks for a
+#' value that is not known, `"?"` for a risk allele and `"NR"` for a number,
+#' a frequency or an interval, become `NA`.
 #'
 #' @param body A parsed GWAS Catalog v2 `associations` response.
 #'
 #' @return A tibble with one row per association and these columns:
 #'   `association_id`; `rsid`; `risk_allele`, `NA` when the Catalog writes
-#'   `"?"`; `risk_allele_frequency`; `p_value`, which is `0` when the p-value
-#'   is below the range of a double; `neg_log10_p`, minus the base-10 log of
-#'   the p-value, from its mantissa and exponent; `p_value_context`, such as a
-#'   subgroup; `odds_ratio`; `beta`, the number as reported; `beta_unit`;
-#'   `beta_direction`, `"increase"` or `"decrease"`; `ci_lower`; `ci_upper`;
-#'   `ci_text`, the interval as reported; `trait`, the trait as the paper
-#'   reported it; `efo_id` and `efo_trait`, the ontology terms the Catalog
-#'   maps the trait to; `mapped_genes`; `location`, chromosome and position;
-#'   `study_accession`, the GCST accession; `pubmed_id`; `first_author`; and
-#'   `source_url`, the study page. A field with several values, such as two
-#'   traits or the SNPs of a haplotype, is joined with `"; "`. `NULL` when
-#'   there are no associations.
+#'   `"?"` for every allele; `risk_allele_frequency`; `p_value`, which is `0`
+#'   when the p-value is below the range of a double; `neg_log10_p`, minus the
+#'   base-10 log of the p-value, from its mantissa and exponent;
+#'   `p_value_context`, such as a subgroup; `odds_ratio`; `beta`, the size of
+#'   the effect with no sign, so `"0.3 unit decrease"` gives a `beta` of `0.3`
+#'   and a `beta_direction` of `"decrease"`; `beta_unit`; `beta_direction`,
+#'   `"increase"` or `"decrease"`, which gives the sign of `beta`; `ci_lower`;
+#'   `ci_upper`; `ci_text`, the interval as reported; `trait`, the trait as
+#'   the paper reported it; `efo_id` and `efo_trait`, the ontology terms the
+#'   Catalog maps the trait to; `mapped_genes`; `location`, chromosome and
+#'   position; `study_accession`, the GCST accession; `pubmed_id`;
+#'   `first_author`; and `source_url`, the study page.
+#'
+#'   A field with several values, such as two traits or the SNPs of a
+#'   haplotype, is joined with `"; "`. `rsid` and `risk_allele` come from the
+#'   same list of SNPs, and `efo_id` and `efo_trait` from the same list of
+#'   terms, so the nth value of one belongs with the nth value of the other. A
+#'   value the Catalog left out keeps its place as `NA` in the text, or as
+#'   `"?"` for a risk allele.
+#'
+#'   `NULL` when there are no associations.
 #'
 #' @inherit gwas_associations references
 #'
@@ -200,9 +346,11 @@ gwas_parse_associations <- function(body) {
   # would be subset a second time.
   ids <- association_id[keep]
 
-  mantissa <- col_num(records, "pvalue_mantissa")
-  exponent <- col_num(records, "pvalue_exponent")
-  p_value <- col_num(records, "p_value")
+  mantissa <- gwas_num(records, "pvalue_mantissa")
+  # A mantissa of 0 or below is no p-value: log10() of it gives -Inf or NaN.
+  mantissa[!is.na(mantissa) & mantissa <= 0] <- NA_real_
+  exponent <- gwas_num(records, "pvalue_exponent")
+  p_value <- gwas_num(records, "p_value")
   rebuilt <- mantissa * 10^exponent
   p_value[is.na(p_value)] <- rebuilt[is.na(p_value)]
   # Built from the mantissa and exponent, so a p-value of 1e-5698 gives 5698
@@ -212,17 +360,14 @@ gwas_parse_associations <- function(body) {
   neg_log10_p[fallback] <- -log10(p_value[fallback])
 
   # The odds ratio is a number in or_per_copy_num and a string in or_value.
-  odds_ratio <- col_num(records, "or_per_copy_num")
-  or_text <- suppressWarnings(as.numeric(gwas_known(col_chr(
-    records,
-    "or_value"
-  ))))
+  odds_ratio <- gwas_num(records, "or_per_copy_num")
+  or_text <- gwas_num(records, "or_value")
   odds_ratio[is.na(odds_ratio)] <- or_text[is.na(odds_ratio)]
 
   # The spec's split beta fields win when present. The live API sends only the
   # beta string.
   split <- gwas_split_beta(col_chr(records, "beta"))
-  beta <- col_num(records, "beta_num")
+  beta <- gwas_num(records, "beta_num")
   beta[is.na(beta)] <- split$beta[is.na(beta)]
   beta_unit <- gwas_known(col_chr(records, "beta_unit"))
   beta_unit[is.na(beta_unit)] <- split$unit[is.na(beta_unit)]
@@ -235,12 +380,12 @@ gwas_parse_associations <- function(body) {
 
   tibble::tibble(
     association_id = ids,
-    rsid = gwas_join(records, "snp_allele", "rs_id"),
+    # rsid and risk_allele are read from the same snp_allele elements, and
+    # efo_id and efo_trait from the same efo_traits elements. A value left out
+    # keeps its place, as "NA" or "?", so the nth values belong together.
+    rsid = gwas_join(records, "snp_allele", "rs_id", fill = "NA"),
     risk_allele = gwas_risk_allele(records),
-    risk_allele_frequency = suppressWarnings(as.numeric(gwas_known(col_chr(
-      records,
-      "risk_frequency"
-    )))),
+    risk_allele_frequency = gwas_num(records, "risk_frequency"),
     p_value = p_value,
     neg_log10_p = neg_log10_p,
     p_value_context = gwas_known(col_chr(records, "pvalue_description")),
@@ -248,12 +393,12 @@ gwas_parse_associations <- function(body) {
     beta = beta,
     beta_unit = beta_unit,
     beta_direction = beta_direction,
-    ci_lower = col_num(records, "ci_lower"),
-    ci_upper = col_num(records, "ci_upper"),
+    ci_lower = gwas_num(records, "ci_lower"),
+    ci_upper = gwas_num(records, "ci_upper"),
     ci_text = gwas_known(col_chr(records, "range")),
     trait = gwas_join(records, "reported_trait"),
-    efo_id = gwas_join(records, "efo_traits", "efo_id"),
-    efo_trait = gwas_join(records, "efo_traits", "efo_trait"),
+    efo_id = gwas_join(records, "efo_traits", "efo_id", fill = "NA"),
+    efo_trait = gwas_join(records, "efo_traits", "efo_trait", fill = "NA"),
     mapped_genes = gwas_join(records, "mapped_genes"),
     location = gwas_join(records, "locations"),
     study_accession = accession,
@@ -284,8 +429,16 @@ gwas_parse_associations <- function(body) {
 #' of p-value, strongest first, and every page is read up to `max_pages`.
 #' When `max_pages` stops the paging early, the result stays `ok` and holds
 #' the strongest associations, and `detail` gives the number read and the
-#' total. If a later page fails, the call returns that page's failing
-#' envelope and no table.
+#' total. When the first page gives no page count, the pages are read one at
+#' a time for as long as each one links to the next.
+#'
+#' If a later page fails, the call returns an envelope with that page's
+#' status and no table. A later page that answers HTTP 404 gives an `error`,
+#' because the first page had associations. A page with fewer associations
+#' than the page count promises is an `error` too, and so is a page whose
+#' total differs from the first page's, which means a new Catalog release
+#' came out during the read. An association that comes back on two pages is
+#' listed once, and `detail` says how many were dropped.
 #'
 #' The Catalog takes a top association when its p-value is below 1e-5, so not
 #' every row reaches the usual genome-wide line of 5e-8. Nothing is filtered:
@@ -314,8 +467,11 @@ gwas_parse_associations <- function(body) {
 #'   a bucket that keeps to the documented limits. `NULL` turns it off.
 #' @param timeout Seconds to wait for one page. Defaults to 60, against 15 in
 #'   biohttp, because a page of 20 records can take more than 30 seconds.
-#' @param ... Passed to [biohttp::get_json()] and [biohttp::get_json_many()],
-#'   for example `max_tries`.
+#' @param max_active The most pages after the first to request at once, passed
+#'   to [biohttp::get_json_many()]. `throttle` still applies to them.
+#' @param ... Passed to both [biohttp::get_json()] and
+#'   [biohttp::get_json_many()], so only an argument both take, such as
+#'   `max_tries` or `headers`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
 #'   [gwas_parse_associations()], strongest association first. `no_data` when
@@ -344,6 +500,7 @@ gwas_associations <- function(
   max_pages = 8,
   throttle = GWAS_THROTTLE,
   timeout = 60,
+  max_active = 6,
   ...
 ) {
   check_one_value(rsid, substitute(rsid), "rsid", "Call this once per variant.")
@@ -421,40 +578,74 @@ gwas_associations <- function(
       )
     )
   }
-  res <- biohttp::get_json(
-    GWAS_URL,
-    path = "associations",
-    query = query_for(0L),
-    source = "GWAS Catalog",
-    timeout = timeout,
-    throttle = throttle,
-    ...
-  )
-  if (!isTRUE(res$ok)) {
-    return(res)
-  }
-  # The first page gives the page count in page$totalPages, and the rest are
-  # fetched together.
-  page_info <- biohttp::pluck_at(res$data, "page")
-  pages <- num_at(page_info, "totalPages")
-  pages <- if (is.na(pages)) 1L else as.integer(pages)
-  last <- as.integer(min(pages, max_pages))
-  bodies <- list(res$data)
-  if (last > 1L) {
-    rest <- biohttp::get_json_many(
+  get_page <- function(page) {
+    biohttp::get_json(
       GWAS_URL,
       path = "associations",
-      queries = lapply(seq(1L, last - 1L), query_for),
+      query = query_for(page),
       source = "GWAS Catalog",
       timeout = timeout,
       throttle = throttle,
       ...
     )
-    failed <- Filter(function(page) !isTRUE(page$ok), rest)
-    if (length(failed) > 0) {
-      return(failed[[1]])
+  }
+  res <- get_page(0L)
+  if (!isTRUE(res$ok)) {
+    return(res)
+  }
+  page_info <- biohttp::pluck_at(res$data, "page")
+  pages <- num_at(page_info, "totalPages")
+  bodies <- list(res$data)
+  if (!is.na(pages)) {
+    # The first page gives the page count in page$totalPages, and the rest are
+    # fetched together.
+    pages <- as.integer(pages)
+    last <- as.integer(min(pages, max_pages))
+    if (last > 1L) {
+      rest <- biohttp::get_json_many(
+        GWAS_URL,
+        path = "associations",
+        queries = lapply(seq(1L, last - 1L), query_for),
+        source = "GWAS Catalog",
+        timeout = timeout,
+        throttle = throttle,
+        max_active = max_active,
+        ...
+      )
+      for (i in seq_along(rest)) {
+        if (!isTRUE(rest[[i]]$ok)) {
+          return(gwas_page_failed(rest[[i]], i, label))
+        }
+      }
+      bodies <- c(bodies, lapply(rest, function(page) page$data))
     }
-    bodies <- c(bodies, lapply(rest, function(page) page$data))
+    capped <- pages > last
+    not_last <- seq_along(bodies) < pages
+  } else {
+    # Without a page count, each page's _links.next says whether another one
+    # follows, so the pages are read one at a time. The request is built from
+    # the page number, not from the link, so it stays on GWAS_URL.
+    while (
+      gwas_has_next(bodies[[length(bodies)]]) && length(bodies) < max_pages
+    ) {
+      more <- get_page(length(bodies))
+      if (!isTRUE(more$ok)) {
+        return(gwas_page_failed(more, length(bodies), label))
+      }
+      bodies <- c(bodies, list(more$data))
+    }
+    capped <- gwas_has_next(bodies[[length(bodies)]])
+    not_last <- vapply(bodies, gwas_has_next, logical(1))
+  }
+  problem <- gwas_check_pages(
+    bodies,
+    not_last,
+    as.integer(page_size),
+    label,
+    res$http
+  )
+  if (!is.null(problem)) {
+    return(problem)
   }
   records <- unlist(
     lapply(bodies, function(body) {
@@ -475,20 +666,38 @@ gwas_associations <- function(
       detail = paste0("the GWAS Catalog has no associations for ", label)
     ))
   }
+  # An association can come back on two pages, for example when equal
+  # p-values are listed in a different order by two requests. It is kept once.
+  repeated <- duplicated(parsed$association_id)
+  parsed <- parsed[!repeated, , drop = FALSE]
+  notes <- character()
   # When max_pages stops the paging early, the result stays ok and `detail`
   # gives the number read.
-  detail <- NULL
-  if (pages > last) {
+  if (capped) {
     total <- num_at(page_info, "totalElements")
-    detail <- paste0(
-      "read ",
-      nrow(parsed),
-      if (is.na(total)) "" else paste0(" of ", total),
-      " associations, the strongest by p-value, because max_pages = ",
-      max_pages,
-      " stopped the paging. Raise max_pages to read the rest."
+    notes <- c(
+      notes,
+      paste0(
+        "read ",
+        nrow(parsed),
+        if (is.na(total)) "" else paste0(" of ", total),
+        " associations, the strongest by p-value, because max_pages = ",
+        max_pages,
+        " stopped the paging. Raise max_pages to read the rest."
+      )
     )
   }
+  if (any(repeated)) {
+    notes <- c(
+      notes,
+      paste0(
+        sum(repeated),
+        " associations came back on two pages and are listed once. The ",
+        "order changed between pages, so the table can miss as many others."
+      )
+    )
+  }
+  detail <- if (length(notes) > 0) paste(notes, collapse = " ") else NULL
   biohttp::envelope(
     "ok",
     data = parsed,

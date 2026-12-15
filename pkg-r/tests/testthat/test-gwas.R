@@ -116,6 +116,54 @@ test_that("p_value is rebuilt when only the mantissa and exponent are sent", {
   expect_equal(out$neg_log10_p, -log10(c(3e-9, 4e-8)))
 })
 
+test_that("a mantissa of 0 gives NA, not Inf", {
+  body <- list(
+    `_embedded` = list(
+      associations = list(
+        list(association_id = 1, pvalue_mantissa = 0, pvalue_exponent = -8),
+        list(
+          association_id = 2,
+          pvalue_mantissa = 0,
+          pvalue_exponent = -8,
+          p_value = 3e-8
+        )
+      )
+    )
+  )
+  expect_no_warning(out <- gwas_parse_associations(body))
+
+  expect_true(is.na(out$neg_log10_p[1]))
+  expect_true(is.na(out$p_value[1]))
+  expect_equal(out$neg_log10_p[2], -log10(3e-8))
+})
+
+test_that("NR in a numeric field is NA, with no warning", {
+  body <- list(
+    `_embedded` = list(
+      associations = list(
+        list(
+          association_id = 1,
+          p_value = "NR",
+          pvalue_mantissa = "NR",
+          pvalue_exponent = "NR",
+          or_per_copy_num = "NR",
+          beta_num = "-",
+          ci_lower = "NR",
+          ci_upper = "[NR]"
+        )
+      )
+    )
+  )
+  expect_no_warning(out <- gwas_parse_associations(body))
+
+  expect_true(is.na(out$p_value))
+  expect_true(is.na(out$neg_log10_p))
+  expect_true(is.na(out$odds_ratio))
+  expect_true(is.na(out$beta))
+  expect_true(is.na(out$ci_lower))
+  expect_true(is.na(out$ci_upper))
+})
+
 # --- Trap: the effect is an odds ratio or a beta, in different fields --------
 
 test_that("an odds-ratio row fills odds_ratio and leaves beta empty", {
@@ -141,6 +189,8 @@ test_that("a beta row has its beta text split into number, unit, direction", {
   expect_identical(first$beta, "0.05 % HbA1C decrease")
   expect_null(first$or_value)
   expect_null(first$beta_num)
+  # beta carries no sign: a decrease is a positive number, and the direction
+  # is in beta_direction.
   expect_identical(out$beta[1], 0.05)
   expect_identical(out$beta_unit[1], "% HbA1C")
   expect_identical(out$beta_direction[1], "decrease")
@@ -298,6 +348,37 @@ test_that("a haplotype keeps every SNP and a ? among known alleles", {
 
   expect_identical(out$rsid, c("rs1; rs2", "rs3; rs4"))
   expect_identical(out$risk_allele, c("A; ?", NA))
+})
+
+test_that("a value left out of a pair keeps its place in both columns", {
+  # rsid and risk_allele come from the same snp_allele array, and efo_id and
+  # efo_trait from the same efo_traits array, so the nth value of one column
+  # belongs with the nth value of the other.
+  body <- list(
+    `_embedded` = list(
+      associations = list(
+        list(
+          association_id = 1,
+          snp_allele = list(
+            list(rs_id = "rs1", effect_allele = "?"),
+            list(effect_allele = "G"),
+            list(rs_id = "rs3", effect_allele = "T")
+          ),
+          efo_traits = list(
+            list(efo_id = "EFO_1", efo_trait = "a"),
+            list(efo_trait = "b"),
+            list(efo_id = "EFO_3", efo_trait = "")
+          )
+        )
+      )
+    )
+  )
+  out <- gwas_parse_associations(body)
+
+  expect_identical(out$rsid, "rs1; NA; rs3")
+  expect_identical(out$risk_allele, "?; G; T")
+  expect_identical(out$efo_id, "EFO_1; NA; EFO_3")
+  expect_identical(out$efo_trait, "a; b; NA")
 })
 
 # --- Trap: the confidence interval is not always split -----------------------
@@ -515,10 +596,15 @@ test_that("the recorded page comes back as an ok table", {
     readLines(test_path("fixtures", "gwas_nf1.json"), warn = FALSE),
     collapse = "\n"
   )
-  # The fixture's page says 37 pages. One is read.
+  # The fixture's page says 37 pages of 5. One is read.
   httr2::local_mocked_responses(function(req) mock_json(body))
 
-  res <- gwas_associations(symbol = "NF1", max_pages = 1, throttle = NULL)
+  res <- gwas_associations(
+    symbol = "NF1",
+    page_size = 5,
+    max_pages = 1,
+    throttle = NULL
+  )
 
   expect_true(res$ok)
   expect_identical(res$source, "GWAS Catalog")
@@ -558,30 +644,65 @@ test_that("a failed request returns the failing envelope", {
 # A mock GWAS Catalog that serves `pages` pages of two associations each, with
 # zero-based page numbers, and records the pages asked for. The p-values grow
 # with the page, as they do under sort=p_value.
-gwas_page_mock <- function(pages, seen, fail_page = NULL) {
+#
+# - fail_page answers with HTTP fail_status.
+# - empty_page answers 200 with no `_embedded`, as the Catalog does for an
+#   empty page.
+# - release_page gives one more association in totalElements than the other
+#   pages, as a page read after a new Catalog release would.
+# - repeat_page starts with the last association of the page before it.
+# - links_only leaves out the `page` block and links each page to the next.
+gwas_page_mock <- function(
+  pages,
+  seen,
+  fail_page = NULL,
+  fail_status = 503L,
+  empty_page = NULL,
+  release_page = NULL,
+  repeat_page = NULL,
+  links_only = FALSE
+) {
   function(req) {
     page <- as.integer(httr2::url_parse(req$url)$query$page)
     seen$pages <- c(seen$pages, page)
     if (identical(page, fail_page)) {
-      return(mock_json('{"status":503}', status = 503L))
+      return(mock_json(
+        sprintf('{"status":%d}', fail_status),
+        status = fail_status
+      ))
     }
-    records <- lapply(seq_len(2), function(i) {
+    ids <- page * 10L + 1:2
+    if (identical(page, repeat_page)) {
+      ids[1] <- (page - 1L) * 10L + 2L
+    }
+    records <- lapply(ids, function(id) {
       list(
-        association_id = page * 10L + i,
-        pvalue_mantissa = i,
+        association_id = id,
+        pvalue_mantissa = 1,
         pvalue_exponent = -50L + page,
-        accession_id = sprintf("GCST%d%d", page, i)
+        accession_id = sprintf("GCST%d", id)
       )
     })
-    body <- list(
-      `_embedded` = list(associations = records),
-      page = list(
+    body <- list()
+    if (!identical(page, empty_page)) {
+      body$`_embedded` <- list(associations = records)
+    }
+    if (links_only) {
+      if (page < pages - 1L) {
+        body$`_links` <- list(
+          `next` = list(
+            href = sprintf("https://x/associations?page=%d", page + 1L)
+          )
+        )
+      }
+    } else {
+      body$page <- list(
         size = 2L,
-        totalElements = 2L * pages,
+        totalElements = 2L * pages + identical(page, release_page),
         totalPages = pages,
         number = page
       )
-    )
+    }
     mock_json(jsonlite::toJSON(body, auto_unbox = TRUE))
   }
 }
@@ -639,4 +760,169 @@ test_that("a failed later page returns its envelope, not a short table", {
 
   expect_false(res$ok)
   expect_identical(res$http, 503L)
+  expect_match(res$detail, "page=2", fixed = TRUE)
+})
+
+test_that("a 404 on a later page is an error, not no_data", {
+  # biohttp calls a 404 no_data, but page 0 had associations.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    gwas_page_mock(3L, seen, fail_page = 2L, fail_status = 404L)
+  )
+
+  res <- gwas_associations(
+    rsid = "rs7412",
+    page_size = 2,
+    throttle = NULL,
+    max_tries = 1
+  )
+
+  expect_identical(res$status, "error")
+  expect_identical(res$http, 404L)
+  expect_null(res$data)
+  expect_match(res$detail, "page=2", fixed = TRUE)
+})
+
+test_that("a timeout on a later page stays a timeout", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    gwas_page_mock(3L, seen, fail_page = 1L, fail_status = 408L)
+  )
+
+  res <- gwas_associations(
+    rsid = "rs7412",
+    page_size = 2,
+    throttle = NULL,
+    max_tries = 1
+  )
+
+  expect_identical(res$status, "timeout")
+  expect_null(res$data)
+})
+
+test_that("an empty later page is an error, not a short table", {
+  # The Catalog answers a page past the last one with 200 and no _embedded.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(gwas_page_mock(3L, seen, empty_page = 1L))
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+  expect_match(res$detail, "page=1", fixed = TRUE)
+})
+
+test_that("a last page with fewer associations than the total is an error", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(gwas_page_mock(3L, seen, empty_page = 2L))
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+  expect_match(res$detail, "page=2", fixed = TRUE)
+})
+
+test_that("pages from two Catalog releases are an error", {
+  # A page whose totalElements differs from page 0's was read from another
+  # release, so its rows do not line up with the rest.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(gwas_page_mock(3L, seen, release_page = 2L))
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+  expect_match(res$detail, "release", fixed = TRUE)
+})
+
+test_that("an association that comes back on two pages is listed once", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(gwas_page_mock(3L, seen, repeat_page = 1L))
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+  ids <- biohttp::body_or_null(res)$association_id
+
+  expect_true(res$ok)
+  expect_identical(ids, c("1", "2", "12", "21", "22"))
+  expect_match(res$detail, "two pages", fixed = TRUE)
+})
+
+test_that("without a page count, each page's next link is followed", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(gwas_page_mock(3L, seen, links_only = TRUE))
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
+  expect_true(res$ok)
+  expect_identical(seen$pages, 0:2)
+  expect_identical(nrow(biohttp::body_or_null(res)), 6L)
+  expect_null(res$detail)
+})
+
+test_that("without a page count, max_pages still stops the paging", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(gwas_page_mock(3L, seen, links_only = TRUE))
+
+  res <- gwas_associations(
+    rsid = "rs7412",
+    page_size = 2,
+    max_pages = 2,
+    throttle = NULL
+  )
+
+  expect_true(res$ok)
+  expect_identical(seen$pages, 0:1)
+  expect_identical(nrow(biohttp::body_or_null(res)), 4L)
+  expect_match(res$detail, "read 4 associations", fixed = TRUE)
+  expect_match(res$detail, "max_pages = 2", fixed = TRUE)
+})
+
+test_that("without a page count, an empty page that links on is an error", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    gwas_page_mock(3L, seen, links_only = TRUE, empty_page = 1L)
+  )
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
+  expect_identical(res$status, "error")
+  expect_match(res$detail, "page=1", fixed = TRUE)
+})
+
+test_that("max_active goes to get_json_many() and not to get_json()", {
+  # get_json() has no max_active argument, so passing it through `...` to
+  # both would fail with "unused argument".
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(gwas_page_mock(3L, seen))
+
+  res <- gwas_associations(
+    rsid = "rs7412",
+    page_size = 2,
+    max_active = 1,
+    throttle = NULL
+  )
+
+  expect_true(res$ok)
+  expect_identical(sort(seen$pages), 0:2)
 })
