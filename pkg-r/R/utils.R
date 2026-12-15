@@ -6,12 +6,44 @@
 
 `%||%` <- function(x, y) if (is.null(x)) y else x # nolint: object_name_linter.
 
+# Stop when a single-value argument holds several values.
+#
+# A vector of two genes passed to a single-value client used to fail inside an
+# `if ()` with "the condition has length > 1", which does not say what went
+# wrong. This stops first, before any request, and names the mistake. It is an
+# argument error, not a service failure, so it raises instead of returning an
+# envelope. NULL and a zero-length value pass: callers treat them as blank.
+#
+# `arg` is the expression the caller passed, from substitute(). It is the
+# caller's own argument name in every client, and `default` covers the rest.
+check_one_value <- function(x, arg, default, hint) {
+  if (length(x) > 1L) {
+    arg <- if (is.name(arg)) as.character(arg) else default
+    stop(
+      "`",
+      arg,
+      "` expects one value, not ",
+      length(x),
+      ". ",
+      hint,
+      call. = FALSE
+    )
+  }
+  invisible(x)
+}
+
 # Strip anything that is not a plausible gene-identifier character.
 #
-# Ported from genescout/R/tools/mygene.R. It is here rather than in mygene.R
+# Ported from genescout/R/tools/mygene.R. It is here, not in mygene.R,
 # because gnomAD and ClinVar take the same symbols and had their own ad hoc
 # versions of this check.
 clean_symbol <- function(symbol) {
+  check_one_value(
+    symbol,
+    substitute(symbol),
+    "symbol",
+    "For many genes use the batch function, or call this once per gene."
+  )
   if (biohttp::is_blank(symbol)) {
     return(NULL)
   }
@@ -19,21 +51,48 @@ clean_symbol <- function(symbol) {
   if (cleaned == "") NULL else cleaned
 }
 
-# Strip a UniProt accession down to what an endpoint will accept.
+# Bring a UniProt accession into the form an endpoint will accept, or NULL.
 #
-# Separate from clean_symbol() because accessions are upper-case alphanumeric
-# with no punctuation at all, so the looser gene-symbol rule would let through
-# characters that end up in a URL path.
+# Separate from clean_symbol() because accessions are upper-case alphanumeric,
+# so the looser gene-symbol rule would let through characters that end up in a
+# URL path.
+#
+# AN ISOFORM SUFFIX IS KEPT AND A VERSION IS DROPPED.
+#
+# An isoform is written P04637-2, and it is a different sequence, so the
+# suffix is kept. VEP writes an accession with its entry version, P15056.255,
+# and no endpoint here takes the version, so it is dropped. Deleting every
+# hyphen and dot used to glue the parts together into P046372 and P15056255,
+# which UniProt answers with a 400.
+#
+# Anything else outside A-Z and 0-9 makes the value unusable, and NULL comes
+# back. Deleting the character and joining what was on either side would build
+# an accession nobody asked for.
 clean_accession <- function(accession) {
+  check_one_value(
+    accession,
+    substitute(accession),
+    "accession",
+    "Call this once per accession."
+  )
   if (biohttp::is_blank(accession)) {
     return(NULL)
   }
-  cleaned <- gsub(
-    "[^A-Z0-9]",
-    "",
-    toupper(trimws(as.character(accession)))
-  )
-  if (cleaned == "") NULL else cleaned
+  cleaned <- toupper(trimws(as.character(accession)))
+  cleaned <- sub("\\.[0-9]+$", "", cleaned)
+  if (!grepl("^[A-Z0-9]+(-[0-9]+)?$", cleaned)) {
+    return(NULL)
+  }
+  cleaned
+}
+
+# Drop the version from an Ensembl gene id: ENSG00000141510.17 becomes
+# ENSG00000141510. Ensembl and VEP write the versioned form, but MyGene and
+# Open Targets index the bare id and find nothing for the other. Only an ENSG
+# id is changed. A symbol or any other id keeps its dot. Vectorised, and NA
+# stays NA.
+strip_gene_version <- function(id) {
+  sub("^(ENSG[0-9]+)\\.[0-9]+$", "\\1", id, ignore.case = TRUE)
 }
 
 # A numeric field from a parsed JSON list. NA by default when absent, but

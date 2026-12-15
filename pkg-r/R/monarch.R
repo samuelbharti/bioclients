@@ -16,17 +16,17 @@
 #
 # Both segments of the entity path are CURIEs, `HGNC:11998` and
 # `biolink:GeneToPhenotypicFeatureAssociation`, and Monarch wants the colons as
-# they are rather than percent-encoded. biohttp's path builder leaves them
+# they are, not percent-encoded. biohttp's path builder leaves them
 # alone, which is what makes this work, so a test pins it.
 #
 # ONE HOST, AFTER A LIVE CHECK.
 #
 # This used to be two. The apps this was ported from called search and
 # association on `api-v3.monarchinitiative.org` and the entity route on
-# `api.monarchinitiative.org`, and the ported client kept them apart rather than
-# assume they were interchangeable. The cost was that biohttp saw two hosts and
-# gave Monarch two circuit breakers, so one host going down only opened half of
-# them.
+# `api.monarchinitiative.org`, and the ported client kept them separate instead
+# of assuming they were interchangeable. The cost was that biohttp saw two
+# hosts and gave Monarch two circuit breakers, so one host going down only
+# opened half of them.
 #
 # A live check settled it. All three routes answer on both hosts, and the entity
 # payload is identical between them, the same total and the same ids in the same
@@ -46,7 +46,7 @@ MONARCH_URL <- "https://api-v3.monarchinitiative.org/v3/api"
 MONARCH_WEB <- "https://monarchinitiative.org"
 
 # The association category for gene to phenotype, which the entity route takes
-# as a path segment rather than as a parameter.
+# as a path segment instead of as a parameter.
 MONARCH_GENE_PHENOTYPE <- "biolink:GeneToPhenotypicFeatureAssociation"
 
 #' Turn a Monarch search response into a table
@@ -56,7 +56,7 @@ MONARCH_GENE_PHENOTYPE <- "biolink:GeneToPhenotypicFeatureAssociation"
 #' @section Read the taxon:
 #' A gene symbol is not unique across species in Monarch, and a search returns
 #' the orthologs alongside the human gene under the same name. `taxon` is the
-#' only column that tells them apart. It is `NA` for a disease or a phenotype,
+#' only column that separates them. It is `NA` for a disease or a phenotype,
 #' which are not species-scoped.
 #'
 #' @param body A parsed Monarch `search` response.
@@ -107,12 +107,14 @@ monarch_parse_search <- function(body) {
 #' carries any number of them, and `null` and an array both occur.
 #'
 #' @param body A parsed Monarch association response, or the `items` list from
-#'   one.
+#'   one. A response is told from a bare list by its names: a response has
+#'   them, a list of items does not.
 #'
 #' @return A tibble of `subject`, `subject_label`, `subject_category`,
 #'   `predicate`, `object`, `object_label`, `object_category`,
 #'   `primary_knowledge_source`, `knowledge_level`, and `publications`. `NULL`
-#'   when there are no associations.
+#'   when there are no associations, including a response whose `items` is
+#'   `null` or absent.
 #'
 #' @inherit monarch_search references
 #'
@@ -129,7 +131,14 @@ monarch_parse_search <- function(body) {
 #'
 #' @export
 monarch_parse_associations <- function(body) {
-  items <- biohttp::pluck_at(body, "items") %||% body
+  # A response is a named object, and its rows are in `items`. Falling back to
+  # the whole body when `items` was null turned each top-level key, such as
+  # `total`, into a row of NA. Only a bare, unnamed list is read as the rows.
+  items <- if (is.null(names(body))) {
+    body
+  } else {
+    biohttp::pluck_at(body, "items")
+  }
   if (is.null(items) || length(items) == 0) {
     return(NULL)
   }
@@ -157,7 +166,8 @@ monarch_parse_associations <- function(body) {
 #' Monarch's entity route takes `HGNC:11998`. MyGene returns the bare digits.
 #' Exported because a caller assembling its own entity id needs the same rule.
 #'
-#' @param hgnc An HGNC id, bare (`"11998"`) or prefixed (`"HGNC:11998"`).
+#' @param hgnc One HGNC id, bare (`"11998"`) or prefixed (`"HGNC:11998"`).
+#'   More than one value is an error.
 #'
 #' @return A single string, or `NULL` when there is nothing usable.
 #'
@@ -169,10 +179,14 @@ monarch_parse_associations <- function(body) {
 #'
 #' @export
 monarch_hgnc_id <- function(hgnc) {
-  id <- toupper(trimws(as.character(hgnc %||% "")))
+  check_one_value(hgnc, substitute(hgnc), "hgnc", "Call this once per gene.")
+  if (length(hgnc) == 0) {
+    return(NULL)
+  }
+  id <- toupper(trimws(as.character(hgnc)))
   id <- sub("^HGNC:", "", id)
-  # The id goes into a URL path, so anything that is not one is refused rather
-  # than turned into a request for some other entity.
+  # The id goes into a URL path, so anything that is not one is refused, not
+  # turned into a request for some other entity.
   if (!grepl("^[0-9]+$", id)) {
     return(NULL)
   }
@@ -183,13 +197,14 @@ monarch_hgnc_id <- function(hgnc) {
 #'
 #' Turns typed text into the entity id the other calls need.
 #'
-#' @param text Free text, for example a gene symbol or a disease name.
+#' @param text Free text, for example a gene symbol or a disease name. One
+#'   value; more than one is an error.
 #' @param limit Maximum matches to return.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is a list of `matches` (the tibble
 #'   from [monarch_parse_search()]) and `total`. `total` is Monarch's own count,
-#'   not the page size, so a caller can say how much was left behind rather than
+#'   not the page size, so a caller can say how much was left behind instead of
 #'   presenting the first few as everything.
 #'
 #' @references
@@ -206,6 +221,7 @@ monarch_hgnc_id <- function(hgnc) {
 #'
 #' @export
 monarch_search <- function(text, limit = 10, ...) {
+  check_one_value(text, substitute(text), "text", "Call this once per search.")
   if (biohttp::is_blank(text)) {
     return(biohttp::status_no_data(
       source = "Monarch",
@@ -248,10 +264,11 @@ monarch_search <- function(text, limit = 10, ...) {
 #' `end` picks which end of the association the entity sits on. Both directions
 #' are two calls, and concatenating them returns any association that has the
 #' entity on both ends **twice**. Collapsing those, and deciding what to do with
-#' the publications on each copy, is the caller's model rather than Monarch's
+#' the publications on each copy, is the caller's model, not Monarch's
 #' answer, so this function does neither.
 #'
-#' @param entity An entity CURIE, for example `"MONDO:0007947"`.
+#' @param entity One entity CURIE, for example `"MONDO:0007947"`. More than
+#'   one value is an error.
 #' @param end `"subject"` or `"object"`.
 #' @param limit Maximum associations to return.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
@@ -274,6 +291,12 @@ monarch_associations <- function(
   ...
 ) {
   end <- match.arg(end)
+  check_one_value(
+    entity,
+    substitute(entity),
+    "entity",
+    "Call this once per entity."
+  )
   if (biohttp::is_blank(entity)) {
     return(biohttp::status_no_data(
       source = "Monarch",
@@ -309,7 +332,7 @@ monarch_associations <- function(
 #' back in the shape [monarch_parse_associations()] describes, so the phenotype
 #' term is `object` and its label is `object_label`.
 #'
-#' @param hgnc An HGNC id, bare or prefixed. See [monarch_hgnc_id()].
+#' @param hgnc One HGNC id, bare or prefixed. See [monarch_hgnc_id()].
 #' @param limit Maximum associations to return.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'

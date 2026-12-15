@@ -23,8 +23,16 @@ Pure.
 
 VariantValidator returns an object whose key is the \strong{normalized} variant,
 which is not known before the call. \code{flag} and \code{metadata} are the only fixed
-keys, so the record is found by removing those rather than by looking up a
+keys, so the record is found by removing those instead of by looking up a
 name. A parser expecting a fixed key finds nothing.
+}
+
+\section{A rejected variant is not resolved}{
+
+When VariantValidator rejects a variant, for example for a wrong reference
+base, it answers HTTP 200 with \code{flag} set to \code{"warning"} or \code{"error"}, and
+keys the record \code{validation_warning_1} instead of a variant. That row has
+\code{resolved = FALSE} and \code{normalized = NA}, and \code{warnings} says why.
 }
 
 \examples{

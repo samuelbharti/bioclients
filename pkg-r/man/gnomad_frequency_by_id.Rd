@@ -15,11 +15,11 @@ gnomad_frequency_by_id(
 \item{variant_id}{A gnomAD variant id, see \code{\link[=gnomad_variant_id]{gnomad_variant_id()}}.}
 
 \item{dataset}{The gnomAD dataset. \code{gnomad_r4} is GRCh38; the \code{gnomad_r2}
-datasets are GRCh37.}
+datasets and \code{exac} are GRCh37.}
 
 \item{reference_genome}{The assembly the id is on. The variant query is
 keyed by dataset alone, so this is checked against \code{dataset} and a
-mismatch is refused rather than sent, because gnomAD would answer with
+mismatch is refused, not sent, because gnomAD would answer with
 whatever sits at those coordinates on the other assembly.}
 
 \item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}.}

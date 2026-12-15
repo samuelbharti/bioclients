@@ -6,7 +6,7 @@
 #
 # A COUNT OF ZERO IS AN ANSWER, NOT A MISS.
 #
-# [europepmc_count()] returns `ok` with a count of 0 when a query genuinely
+# [europepmc_count()] returns `ok` with a count of 0 when a query
 # matches nothing. That is the source saying "no papers", which is a real
 # measurement and different from the source being unreachable. Folding it into
 # `no_data` would make a gene with no literature indistinguishable from an
@@ -18,7 +18,7 @@
 # asked how many, the other is being asked for which.
 #
 # Compare the opposite case in impc.R, where a count of 0 is refused precisely
-# because it cannot be told apart from "never tested".
+# because it cannot be told from "never tested".
 #
 # Endpoint: https://www.ebi.ac.uk/europepmc/webservices/rest
 
@@ -27,7 +27,7 @@ EUROPEPMC_WEB <- "https://europepmc.org"
 
 #' Build a Europe PMC query from terms
 #'
-#' Each term is quoted so a multi-word term matches as a phrase rather than as
+#' Each term is quoted so a multi-word term matches as a phrase instead of as
 #' loose words, and the terms are ANDed. Quoting also stops a term containing a
 #' space or a colon from being read as query syntax.
 #'
@@ -136,7 +136,7 @@ europepmc_parse_count <- function(body) {
 #' Search Europe PMC
 #'
 #' @param query A query string. Build one with [europepmc_query()] to get the
-#'   quoting right.
+#'   quoting right. One value: more than one is an error.
 #' @param limit Maximum results to return.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
@@ -157,6 +157,7 @@ europepmc_parse_count <- function(body) {
 #'
 #' @export
 europepmc_search <- function(query, limit = 15, ...) {
+  check_one_value(query, quote(query), "query", "Call this once per query.")
   if (biohttp::is_blank(query)) {
     return(biohttp::status_no_data(
       source = "Europe PMC",
@@ -217,6 +218,7 @@ europepmc_search <- function(query, limit = 15, ...) {
 #'
 #' @export
 europepmc_count <- function(query, ...) {
+  check_one_value(query, quote(query), "query", "Call this once per query.")
   if (biohttp::is_blank(query)) {
     return(biohttp::status_no_data(
       source = "Europe PMC",

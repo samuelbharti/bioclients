@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported PDBe fixture parses to distinct structures", {
   body <- read_fixture("pdbe_nf1.json")
@@ -26,6 +26,26 @@ test_that("a structure is counted once however many chains it resolved", {
   expect_false(any(duplicated(out$pdb_id)))
   # More raw records than distinct structures, which is the point.
   expect_true(length(body[["P21359"]]) > nrow(out))
+})
+
+test_that("every source_url points at its own structure", {
+  # tibble() evaluates its columns in order, so a source_url built from
+  # `pdb_id[keep]` after the pdb_id column exists subsets the ids twice. The
+  # first row still matched, which is all the older test checked. TP53 has
+  # 321 structures over 682 chain records, and 320 of its URLs were wrong.
+  body <- list(
+    P00000 = list(
+      list(pdb_id = "1abc", chain_id = "A"),
+      list(pdb_id = "1abc", chain_id = "B"),
+      list(pdb_id = "2def", chain_id = "A"),
+      list(pdb_id = "3ghi", chain_id = "A"),
+      list(pdb_id = "3ghi", chain_id = "B")
+    )
+  )
+  out <- pdbe_parse_structures(body, "P00000")
+
+  expect_identical(out$pdb_id, c("1abc", "2def", "3ghi"))
+  expect_identical(basename(out$source_url), out$pdb_id)
 })
 
 test_that("the first occurrence is kept, which is PDBe's best chain", {

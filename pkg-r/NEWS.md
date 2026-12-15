@@ -1,5 +1,29 @@
 # bioclients (development version)
 
+## All clients
+
+* A client that takes one value stops with a message that names the argument
+  when it is given several, before any request. It used to fail with "the
+  condition has length > 1", or send a malformed request.
+* Every batch call now has a `status` column: `mygene_genes()`,
+  `myvariant_variants()`, `gnomad_constraints()` and `gnomad_frequencies()`
+  join `vep_variants_all()`. It is `"ok"` for a row whose request was answered,
+  the failing envelope's status for a row whose request failed, and
+  `"no_data"` for a blank input, which is never sent. It is what tells a failed
+  request from an input the service does not know, since both are rows of `NA`.
+
+## Documentation
+
+* The site has articles: Get started, Services by category, and worked
+  examples that annotate a list of variants, profile a list of candidate
+  genes, go from a disease to a gene list, place a missense variant on the
+  protein, and run large jobs. Each is knitted ahead of time against the live
+  services by `vignettes/articles/precompute.R`.
+* The reference index groups the services by category: genes and identifiers,
+  variants, population genetics, clinical genetics, disease and phenotype,
+  drugs and targets, proteins and structure, expression, function and
+  pathways, and literature.
+
 ## ClinVar
 
 * `clinvar_classification()` gains `allele`, the protein change you mean, such
@@ -14,6 +38,16 @@
   code keeps working.
 * The help page now names the terms that match one record, an SPDI or a VCV
   accession, and no longer suggests an rsID as the best term.
+* `allele` takes a full HGVS frameshift such as `p.Gln1756ProfsTer74`, and an
+  in-frame deletion or duplication such as `p.Phe508del`. ClinVar leaves
+  `protein_change` empty for an in-frame deletion, so the protein change in
+  the record's title is read too. `rs113993960` with `allele = "p.Phe508del"`
+  gave `no_data` before and now returns CFTR F508del, VCV000007105.
+* `clinvar_parse_record()` adds `clinical_impact` and `oncogenicity`, the
+  somatic classifications. A classification a record does not have is `NA`,
+  not `""`, so a somatic-only record has `significance` `NA`.
+* `clinvar_category()` takes a vector and returns `NA` for a missing
+  significance. It returned `"Other"`.
 
 ## MyGene
 
@@ -25,13 +59,128 @@
   haplotype. A gene whose ids all sit off the reference chromosomes, such as
   HLA-DRB3, gets `NA`. Lookups that start from `ensembl_gene`, such as
   `opentargets_gene_diseases()` and `hpa_gene()`, now work for these genes.
+* `mygene_gene()` and `mygene_genes()` accept versioned Ensembl ids such as
+  `ENSG00000141510.17`. MyGene indexes the bare id and found nothing for the
+  versioned one.
+
+## MyVariant
+
+* `myvariant_variants()` splits a list longer than 1000 ids into requests of
+  `chunk_size`, a new argument, where it used to stop with an error. An `NA` or
+  blank id keeps its row, so row `i` always answers `ids[i]`.
+* `myvariant_id()` takes vectors and returns one id per variant, `NA` for a
+  variant with a missing part. It writes a 1-base deletion as `g.<n>del`, the
+  form MyVariant indexes. The range form it wrote before found nothing.
+
+## ClinGen Allele Registry
+
+* `clingen_alleles()` reports `pos` as the 1-based VCF position. It reported
+  ClinGen's 0-based start, one base too low for an SNV. An insertion or a
+  deletion keeps the same value, which is the VCF anchor position.
+* `clingen_alleles()` keeps one row per input, with a new `hgvs` column, and an
+  `NA` or blank input gets an unresolved row. When ClinGen returns a different
+  number of records than it was sent, the result is an `error` envelope, not a
+  shifted table.
+* An allele nobody has registered has `caid` `NA` and a reason that says so.
+  ClinGen sends it with the blank-node id `"_:CA"`, which was reported as the
+  id.
+
+## VariantValidator
+
+* A variant VariantValidator rejects, for example for a reference mismatch, has
+  `resolved = FALSE` and no normalised form. It was reported as resolved.
+* The HGVS string is percent-encoded in the request path, so a `?` or a bracket
+  reaches VariantValidator intact.
+
+## UniProt and other accession clients
+
+* `uniprot_parse_diseases()` no longer marks a disease as causal when UniProt
+  says it "may be caused by" variants in the gene.
+* An accession keeps its isoform suffix (`P04637-2`) and loses a trailing
+  version (`P15056.255`, as VEP writes it). An accession with other stray
+  characters gives `no_data`. It used to be joined into a different accession,
+  `P046372` for `P04637-2`. This applies to UniProt, AlphaFold, PDBe, ProtVar
+  and QuickGO.
+
+## Open Targets
+
+* Disease ids are matched in any case, such as `mondo:0018975`, and the gene
+  lookups accept versioned Ensembl ids.
+
+## Monarch
+
+* A response with `items: null` is `no_data`, not rows of `NA`.
+
+## Pharos
+
+* `pharos_targets()` no longer returns `NA` for every symbol after the tenth.
+  Pharos sends 10 targets unless asked for more, and one symbol can name more
+  than one target, so the request asks for twice as many targets as symbols
+  and asks again for all of them when Pharos reports more.
+
+## QuickGO
+
+* `quickgo_annotations()` reads every page, up to `max_pages`, a new argument
+  that defaults to 10. It read only the first page. `limit` is now the number
+  of annotation lines per page, from 1 to 200, and `detail` says when
+  `max_pages` stopped the paging.
+* Each term's `source_url` points at its own term.
+
+## Reactome
+
+* Each pathway's `source_url` points at its own pathway.
+
+## IMPC and CIViC
+
+* The gene symbol is sent in the case it was given, so an orf gene such as
+  `C9orf72` is found. The client upper-cased it, and `C9ORF72` matches nothing.
+
+## PubTator3
+
+* `year` is the four-digit year. It held the full ISO date.
+
+## gnomAD
+
+* `gnomad_constraints()` no longer blanks a whole chunk when one symbol in it
+  is unknown. gnomAD answers an unknown gene with "Gene not found" next to the
+  data for the other genes, and that message used to fail the chunk, so one
+  typo turned up to 19 other genes into `NA`. `gnomad_frequencies()` keeps the
+  answered rows of a chunk in the same way.
+* `gnomad_constraints()` and `gnomad_frequencies()` return the failing envelope
+  when every request fails, so an outage no longer reads as `ok` with a table
+  of `NA`. Both gain a `status` column for each row, and both refuse a
+  `chunk_size` above 25, gnomAD's query cost cap.
+* `gnomad_frequencies()` trims spaces from each id and sends only ids of the
+  form `chrom-pos-ref-alt`. Any other id gets a row of `NA` with status
+  `no_data`.
+* `gnomad_constraint()` and `gnomad_frequency()` return `no_data` that names
+  the gene or rsID when gnomAD has no record of it. They returned `error`
+  before.
+* The `exac` dataset is treated as GRCh37.
+
+## Ensembl VEP
+
+* `clin_sig` is `NA` for an allele that `clin_sig_allele` does not list. It
+  used to fall back to the union over all alleles at the site, which gave the
+  allele the significance of another allele.
+* `vep_variants()` and `vep_variants_all()` stop with an error when `chrom`,
+  `pos`, `ref` and `alt` differ in length. They used to recycle the shorter
+  vectors into variants nobody asked for.
+
+## PDBe and PanelApp
+
+* `pdbe_structures()` gives each structure its own `source_url`. The link was
+  taken from another row whenever a repeated or blank record was dropped, and
+  for TP53 320 of 321 links pointed at the wrong structure.
+* `panelapp_panels()` and `panelapp_all_panels()` have the same fix for
+  `source_url` when a panel without an id is dropped.
 
 # bioclients 0.1.1
 
 ## Ensembl VEP
 
 * Results are matched back on the echoed `input` line and on `vcf_string`
-  rather than on a key rebuilt from the reported coordinates. VEP left-trims
+  instead of on a key rebuilt from the reported coordinates. VEP left-trims
   and renumbers indels, so the rebuilt key matched only SNVs and every indel
   came back as an empty row.
 * `vep_variants()` takes an `options` list of request flags, defaulting to
@@ -48,11 +197,11 @@
   `biohttp::post_json_many()`. One row per input in input order; a failed
   chunk becomes rows of `NA` carrying the envelope status in `status`.
 * `vep_variants_all()` puts the input in genome order and sends a repeated
-  variant once, before chunking, rather than once per occurrence. A
+  variant once, before chunking, instead of once per occurrence. A
   duplicate now always carries the same answer at every position it was
   asked at, which was not guaranteed before when duplicates could land in
   different chunks and see different transient failures. `chunk_size` and
-  the row count and order the contract promises are unchanged. It also
+  the promised row count and order are unchanged. It also
   applies a default `throttle` (one request per second) so an unpaced burst
   does not trip Ensembl's rate limiter; pass `throttle = NULL` to disable
   it.
@@ -86,10 +235,10 @@
 Everything below is for the CRAN submission. Nothing here changes how the
 package behaves, and no function's arguments or output shape moved.
 
-* Every example that calls a service now runs under `\donttest{}` rather than
-  `\dontrun{}`, 56 of them. `\dontrun{}` is for an example that genuinely
+* Every example that calls a service now runs under `\donttest{}` instead of
+  `\dontrun{}`, 56 of them. `\dontrun{}` is for an example that
   cannot be executed, which none of these are: they are keyless public
-  requests, a client returns an envelope rather than raising, and biohttp's
+  requests, a client returns an envelope instead of raising, and biohttp's
   disk cache is off unless a caller turns it on. So an example run with no
   network prints `NULL` and writes nothing.
 
@@ -99,15 +248,16 @@ package behaves, and no function's arguments or output shape moved.
   exported topics have a `References` section. Each DOI was resolved through
   CrossRef and checked against the title, author and pagination written here.
   `uniprot_features()` carries two, because it calls the EBI Proteins API on a
-  different host to the rest of the file and both are worth naming.
+  different host to the rest of the file, and each service gets its own
+  citation.
 
 * The `Description` field cites five of those references, for Ensembl, UniProt,
   gnomAD, Open Targets and AlphaFold DB, in the form CRAN asks for.
 
 * `biohttp` is on CRAN now, at 0.1.2. So the `Remotes:` line is gone and we
-  ask for `biohttp (>= 0.1.2)` instead. I ran the tests against the CRAN
-  build rather than the newer one on GitHub, to be sure nothing here needs a
-  version CRAN cannot give you.
+  ask for `biohttp (>= 0.1.2)` instead. The tests ran against the CRAN build,
+  not the newer one on GitHub, to be sure nothing here needs a version CRAN
+  cannot give you.
 
 * `cran-comments.md` records the submission notes.
 
@@ -115,21 +265,21 @@ package behaves, and no function's arguments or output shape moved.
 # bioclients 0.1.0
 
 First release. 29 clients, 125 exported functions, and the behaviour they depend
-on checked against the live services rather than only against stored responses.
+on checked against the live services instead of only against stored responses.
 28 of the 29 confirmed; see "Known limits" for the one that did not, which was
-down at the time rather than wrong.
+down at the time, not wrong.
 
-The envelope contract comes from `biohttp` and is fixed. What can still move is
-the shape of a parser's output, since a service adding a field is a reason to
+The envelope comes from `biohttp`, and its shape is fixed. What can still move
+is the shape of a parser's output, since a service adding a field is a reason to
 carry it. Anything that changes an existing column is a breaking change and gets
 a version to say so.
 
-## What it covers
+## Coverage
 
 * One client per service, 29 of them, covering every web service the app family
   calls. 125 exported functions in all.
 * Every client is split in two. The parser takes an already parsed response body
-  and returns a tibble, or `NULL` when there is genuinely nothing there. It
+  and returns a tibble, or `NULL` when there is nothing there. It
   touches no network, so it is tested directly against a stored response.
 * The request half calls `biohttp`, passes a failing envelope straight through,
   turns a `NULL` parse into `no_data`, and wraps a success in `ok`. No client
@@ -142,9 +292,9 @@ a version to say so.
 
 * 51 stored response bodies, ported byte for byte out of the apps this package
   replaces. A test asserts they still match.
-* A ported fixture that needs editing is treated as a signal rather than a
+* A ported fixture that needs editing is treated as a signal, not a
   chore: it means the parser changed behaviour during the port, and that has to
-  be justified rather than fixed by editing the recording.
+  be justified, not fixed by editing the recording.
 
 ## Verified service behaviour
 
@@ -176,16 +326,16 @@ BIOCLIENTS_LIVE=true Rscript -e 'devtools::test("pkg-r", filter = "live")'
   An Ensembl gene id from anywhere else will not work.
 * **MyGene returns the HGNC id under `HGNC`, upper case.** Asking for `hgnc`
   returns nothing at all.
-* **Monarch wants the CURIE colon unencoded**, so `HGNC:11998` must reach it
-  as-is rather than as `HGNC%3A11998`.
+* **Monarch wants the CURIE colon unencoded**, so `HGNC:11998` has to reach it
+  as-is, not as `HGNC%3A11998`.
 * **PanelApp's index `search` parameter does not filter**, and Reactome answers
-  a gene it does not know with a 404 rather than an empty array.
+  a gene it does not know with a 404 instead of an empty array.
 * **STRING replies with `text/json`**, so the content type check has to be off.
 * **Ensembl takes `content-type` as a query parameter, not a header.** Leave it
   out and Ensembl serves its HTML browser page with HTTP 200, so the call looks
   like a success until the JSON parser reaches the first tag.
 * **On the minus strand, Ensembl numbers exons from the highest coordinate**,
-  because they are numbered in transcription order rather than by position.
+  because they are numbered in transcription order instead of by position.
 
 ## Credentials
 
@@ -195,7 +345,7 @@ BIOCLIENTS_LIVE=true Rscript -e 'devtools::test("pkg-r", filter = "live")'
   error message. It is optional; without it NCBI allows 3 requests a second
   instead of 10.
 
-## What the live run changed
+## Changes from the live run
 
 Four of the five behaviours that had never been checked against a real server
 held exactly as the port described them: MyGene's upper case `HGNC`, Reactome's
@@ -215,6 +365,6 @@ down used to open only half of them.
 
 * `biohttp` is not on CRAN, so `DESCRIPTION` carries a `Remotes:` line.
 * Pharos was returning HTTP 502 from its own gateway throughout the live run, so
-  its probe is the one service the run could not confirm. That is an outage
-  rather than a finding about the port, and the check is left in place to say so
+  its probe is the one service the run could not confirm. That is an outage,
+  not a finding about the port, and the check is left in place to say so
   the next time it is run.

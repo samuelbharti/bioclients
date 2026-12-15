@@ -1,0 +1,185 @@
+---
+title: "Get started"
+---
+
+bioclients has one client for each of 29 biological web services. Every client
+works the same way: you call it with an identifier, and it returns an envelope
+that says whether the service answered, and holds the answer as a tibble when
+it did. This article covers the four things every later article relies on: the
+envelope, batch calls, the identifiers each service takes, and the parsers that
+run without a network.
+
+
+``` r
+library(bioclients)
+```
+
+## A first call
+
+
+``` r
+res <- mygene_gene("TP53")
+res$status
+#> [1] "ok"
+biohttp::body_or_null(res)
+#> # A tibble: 1 × 8
+#>   symbol name              summary          entrez ensembl_gene uniprot hgnc  type_of_gene
+#>   <chr>  <chr>             <chr>            <chr>  <chr>        <chr>   <chr> <chr>
+#> 1 TP53   tumor protein p53 This gene encod… 7157   ENSG0000014… P04637  11998 protein-cod…
+```
+
+`res` is a list. `status` says what happened and `data` holds the table.
+`biohttp::body_or_null()` returns `data` when the call worked and `NULL` when it
+did not, which is enough for a quick look.
+
+## The envelope
+
+A client never raises an error because a service is down or slow. It returns
+the same list every time, with these fields:
+
+
+``` r
+names(res)
+#> [1] "ok"          "status"      "http"        "data"        "source"      "error"
+#> [7] "detail"      "retry_after" "ts"
+```
+
+`status` is one of seven values:
+
+
+``` r
+biohttp::STATUS_LEVELS
+#> [1] "ok"           "no_data"      "stale"        "rate_limited" "timeout"
+#> [6] "skipped"      "error"
+```
+
+The two you meet most are `ok` and `no_data`. `no_data` means the service
+answered and had nothing for the query. It is an answer, and it is different
+from `error`, `timeout` or `rate_limited`, which mean the service did not
+answer. A gene with no literature and a literature service that is down look
+the same in a table of `NA`s. The status keeps them separate.
+
+
+``` r
+miss <- mygene_gene("NOT_A_REAL_GENE")
+miss$status
+#> [1] "no_data"
+miss$detail
+#> [1] "no MyGene hit for NOT_A_REAL_GENE"
+```
+
+`error` holds one sentence fit to show a user. `detail` holds the technical
+cause, for a log. Code that needs to react branches on `status`:
+
+
+``` r
+describe <- function(res) {
+  switch(
+    res$status,
+    ok = paste(nrow(res$data), "row(s) from", res$source),
+    no_data = paste(res$source, "answered and had nothing"),
+    paste(res$source, "did not answer:", res$status)
+  )
+}
+describe(res)
+#> [1] "1 row(s) from MyGene"
+describe(miss)
+#> [1] "MyGene answered and had nothing"
+```
+
+There is no `tryCatch()` in that function, and none is needed anywhere in a
+script that uses this package.
+
+## Many inputs at once
+
+A client for one input has a batch partner where the service allows it. The
+batch call sends one request, or a few, in place of one per input:
+
+
+``` r
+genes <- mygene_genes(c("TP53", "p53", "NOT_A_GENE", "BRAF"))
+biohttp::body_or_null(genes)[, c("symbol", "entrez", "ensembl_gene", "uniprot")]
+#> # A tibble: 4 × 4
+#>   symbol     entrez ensembl_gene    uniprot
+#>   <chr>      <chr>  <chr>           <chr>
+#> 1 TP53       7157   ENSG00000141510 P04637
+#> 2 TP53       7157   ENSG00000141510 P04637
+#> 3 NOT_A_GENE <NA>   <NA>            <NA>
+#> 4 BRAF       673    ENSG00000157764 P15056
+```
+
+Three things in that table hold for every batch call in the package:
+
+1. There is one row per input, in the order you asked. Row 3 is the miss, and
+   it is still row 3.
+2. A miss is a row of `NA`, not a dropped row. A dropped row would shift every
+   later answer onto the wrong input, and nothing would warn you.
+3. An alias resolves to the official symbol: `p53` came back as TP53.
+
+So you can bind a batch result to your own inputs by position.
+
+## Identifiers
+
+Most services do not take a gene symbol. MyGene turns a symbol into the
+identifiers the others need, which is why lookups usually start there:
+
+| Input | Services that take it |
+| --- | --- |
+| Gene symbol | MyGene, gnomAD constraint, STRING, Reactome, DGIdb, Pharos, CIViC, IMPC, PubTator, GTEx |
+| Ensembl gene id | Open Targets, Human Protein Atlas, Ensembl gene model, GTEx |
+| UniProt accession | UniProt, ProtVar, AlphaFold, PDBe, QuickGO |
+| NCBI Gene (Entrez) id | HPO gene annotation, PubTator |
+| HGNC id | Monarch gene phenotypes |
+| `chrom`, `pos`, `ref`, `alt` | Ensembl VEP, gnomAD frequency by id |
+| rsID | gnomAD frequency, Ensembl VEP by id, ClinVar |
+| HGVS | VariantValidator, ClinGen Allele Registry, MyVariant, ClinVar |
+
+Each client's help page names the identifier it takes. Chaining two clients is
+then a matter of passing a column along:
+
+
+``` r
+tp53 <- biohttp::body_or_null(mygene_gene("TP53"))
+biohttp::body_or_null(alphafold_model(tp53$uniprot))[, c("accession", "mean_plddt")]
+#> # A tibble: 1 × 2
+#>   accession mean_plddt
+#>   <chr>          <dbl>
+#> 1 P04637          75.1
+```
+
+## Parsers without a network
+
+Every client is two functions. The client makes the request. The parser turns a
+parsed response body into the table, and touches no network:
+
+
+``` r
+body <- list(hits = list(list(
+  symbol = "TP53",
+  name = "tumor protein p53",
+  entrezgene = 7157,
+  HGNC = "11998"
+)))
+mygene_parse_hits(body, symbol = "TP53")[, c("symbol", "name", "entrez", "hgnc")]
+#> # A tibble: 1 × 4
+#>   symbol name              entrez hgnc
+#>   <chr>  <chr>             <chr>  <chr>
+#> 1 TP53   tumor protein p53 7157   11998
+```
+
+That is useful in two places. Tests of your own code can feed a parser a stored
+body and run offline. And a job that saved the raw responses can parse them
+again later without asking the service twice.
+
+## Next steps
+
+- [Annotate a list of variants](annotate-variants.html) joins Ensembl VEP,
+  gnomAD and ClinVar into one table, one row per variant.
+- [Profile a list of candidate genes](gene-list.html) puts constraint, curated
+  validity and disease association side by side for each gene.
+- [From a disease to a gene list](disease-genes.html) compares what Open
+  Targets, ClinGen and PanelApp say about one disease.
+- [Place a missense variant on the protein](protein-context.html) collects
+  domain, structure and population data for one residue.
+- [Large jobs](large-jobs.html) covers failed requests, caching, rate limits and
+  saving raw responses.

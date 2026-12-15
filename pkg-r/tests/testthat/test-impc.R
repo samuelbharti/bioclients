@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged ---------------------------
+# --- The ported fixtures, which have to pass unchanged ------------------------
 
 test_that("the ported IMPC gene fixture resolves the mouse ortholog", {
   body <- read_fixture("impc_gene_nf1.json")
@@ -124,7 +124,7 @@ test_that("a gene with no mouse ortholog stops before the second query", {
 
 test_that("no significant phenotype is no_data, not a count of zero", {
   # A gene IMPC never tested and a gene tested with no significant abnormality
-  # both come back empty, and the response does not tell them apart. Reporting
+  # both come back empty, and the response does not separate them. Reporting
   # 0 would let an untested gene be scored as if it had been tested.
   reset_transport()
   httr2::local_mocked_responses(function(req) {
@@ -158,7 +158,23 @@ test_that("a symbol is stripped before it goes into a Solr expression", {
   # The quote, the colon, the spaces, and the wildcard are all gone, so what is
   # left cannot escape the field it is searching. The underscore survives
   # because it is a legitimate gene-symbol character.
-  expect_match(url, "human_gene_symbol%3ANF1ORMARKER_SYMBOL&")
+  expect_match(url, "human_gene_symbol%3ANF1ORmarker_symbol&")
+})
+
+test_that("the symbol is sent in the case it was given", {
+  # IMPC's human_gene_symbol field is case-sensitive. A live call found
+  # MGI:1920455 for C9orf72 and nothing for C9ORF72, so upper-casing lost every
+  # orf gene.
+  reset_transport()
+  url <- NULL
+  httr2::local_mocked_responses(function(req) {
+    url <<- req$url
+    mock_json('{"response":{"docs":[]}}')
+  })
+
+  impc_mouse_ortholog("C9orf72")
+
+  expect_match(url, "human_gene_symbol%3AC9orf72&")
 })
 
 test_that("no usable symbol never reaches the network", {

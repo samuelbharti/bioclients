@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported CIViC fixture parses to the evidence counts", {
   body <- read_fixture("civic_nf1.json")
@@ -17,8 +17,8 @@ test_that("the ported CIViC fixture parses to the evidence counts", {
 
 test_that("a gene CIViC does not track parses to NULL", {
   # CIViC reports it as data.gene = null. That is an absence of curation, and it
-  # must not be reported as zero curated evidence, which is a claim about a gene
-  # CIViC has actually looked at.
+  # should not be reported as zero curated evidence, which is a claim about a
+  # gene CIViC has actually looked at.
   expect_null(civic_parse_gene(list(data = list(gene = NULL))))
 })
 
@@ -52,7 +52,7 @@ test_that("a missing link falls back to the site root", {
 # --- The interpolated query --------------------------------------------------
 
 test_that("a crafted symbol cannot escape the GraphQL string", {
-  # CIViC takes the symbol inline rather than as a GraphQL variable, so the
+  # CIViC takes the symbol inline instead of as a GraphQL variable, so the
   # symbol is substituted into the query text. clean_symbol() strips everything
   # outside [A-Za-z0-9._-], which is what stops a quote closing the string and
   # appending another query.
@@ -65,8 +65,10 @@ test_that("a crafted symbol cannot escape the GraphQL string", {
 
   civic_gene('NF1") { id } evil(x: "')
 
-  expect_false(grepl("evil", sent, fixed = TRUE))
-  expect_match(sent, 'entrezSymbol: "NF1IDEVILX"', fixed = TRUE)
+  # The letters survive as part of the symbol, in their own case. The call the
+  # payload tried to append does not.
+  expect_false(grepl("evil(", sent, fixed = TRUE))
+  expect_match(sent, 'entrezSymbol: "NF1idevilx"', fixed = TRUE)
   # Exactly two double quotes in the whole query: the pair around the symbol.
   # Any more means the payload opened a string of its own.
   expect_identical(lengths(regmatches(sent, gregexpr('"', sent))), 2L)
@@ -94,7 +96,7 @@ test_that("civic_gene returns an ok envelope carrying the table", {
   expect_equal(biohttp::body_or_null(res)$evidence_items, 56)
 })
 
-test_that("an untracked gene is no_data rather than an error", {
+test_that("an untracked gene is no_data instead of an error", {
   reset_transport()
   httr2::local_mocked_responses(function(req) {
     mock_json('{"data":{"gene":null}}')
@@ -108,4 +110,22 @@ test_that("a GraphQL errors array inside a 200 is a failure", {
     mock_json('{"errors":[{"message":"bad"}]}')
   })
   expect_identical(civic_gene("NF1")$status, "error")
+})
+
+# --- The symbol's case -------------------------------------------------------
+
+test_that("the symbol is sent in the case it was given", {
+  # CIViC matches entrezSymbol by case. A live call found C9orf72 and gave
+  # gene = null for C9ORF72, so upper-casing lost every orf gene.
+  reset_transport()
+  sent <- NULL
+  httr2::local_mocked_responses(function(req) {
+    sent <<- req$body$data$query
+    mock_json('{"data":{"gene":null}}')
+  })
+
+  res <- civic_gene("C9orf72")
+
+  expect_match(sent, 'entrezSymbol: "C9orf72"', fixed = TRUE)
+  expect_match(res$detail, "C9orf72", fixed = TRUE)
 })

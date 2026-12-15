@@ -2,26 +2,44 @@
 % Please edit documentation in R/myvariant.R
 \name{myvariant_variants}
 \alias{myvariant_variants}
-\title{Annotate many variants in one request}
+\title{Annotate many variants in batch requests}
 \usage{
-myvariant_variants(ids, assembly = "hg38", fields = MYVARIANT_FIELDS, ...)
+myvariant_variants(
+  ids,
+  assembly = "hg38",
+  fields = MYVARIANT_FIELDS,
+  chunk_size = MYVARIANT_BATCH,
+  ...
+)
 }
 \arguments{
 \item{ids}{MyVariant ids. Build them with \code{\link[=myvariant_id]{myvariant_id()}}.}
 
 \item{assembly}{The genome assembly. Changing this from \code{"hg38"} only makes
-sense for genuinely GRCh37 coordinates.}
+sense for GRCh37 coordinates.}
 
 \item{fields}{The MyVariant fields to request.}
 
-\item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}, for example \code{throttle}.}
+\item{chunk_size}{Ids per request, from 1 to \code{MYVARIANT_BATCH}.}
+
+\item{...}{Passed to \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}, for example \code{throttle}.}
 }
 \value{
 A biohttp envelope whose \code{data} is a tibble with one row per entry in
-\code{ids}, in the same order. See \code{\link[=myvariant_parse_batch]{myvariant_parse_batch()}}.
+\code{ids}, in the same order: the columns of \code{\link[=myvariant_parse_batch]{myvariant_parse_batch()}} plus
+\code{status}.
 }
 \description{
-Annotate many variants in one request
+MyVariant takes at most 1000 ids per POST, see \code{MYVARIANT_BATCH}. A longer
+list is split into chunks, the chunks are sent through
+\code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}, and the records are matched back onto \code{ids} in
+input order. Only usable ids are sent. An \code{NA} or blank id, a variant
+MyVariant does not know, and an id from a chunk that failed all get a row of
+\code{NA}, so row \code{i} always answers \code{ids[i]}. The \code{status} column says which
+is which: \code{"ok"} for a row whose chunk was answered, the failing envelope's
+status for a row whose chunk failed, and \code{"no_data"} for a blank id, which
+is never sent. When some chunks failed, the envelope's \code{detail} says how
+many. Only when every chunk failed is the failing envelope returned.
 }
 \section{assembly is not optional}{
 

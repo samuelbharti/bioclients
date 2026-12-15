@@ -44,7 +44,7 @@ civic_parse_gene <- function(body) {
       biohttp::pluck_at(gene, "entrezId", default = NA_character_)
     ),
     # A gene CIViC tracks but has curated nothing for is a real zero, so these
-    # default to 0 rather than NA. Absence of the gene entirely is the NULL above.
+    # default to 0 instead of NA. Absence of the gene entirely is the NULL above.
     evidence_items = as.numeric(
       biohttp::pluck_at(gene, "stats", "evidenceItemCount", default = 0)
     ),
@@ -61,14 +61,15 @@ civic_parse_gene <- function(body) {
 #' Curated clinical evidence counts for a gene
 #'
 #' @section On the interpolated query:
-#' CIViC's `gene` query takes the symbol as an inline string rather than a
+#' CIViC's `gene` query takes the symbol as an inline string instead of a
 #' GraphQL variable, so the symbol is substituted into the query text. It is run
 #' through this package's internal `clean_symbol()` first, which strips
 #' everything outside `[A-Za-z0-9._-]`. That is what stops a crafted symbol
 #' closing the string and appending its own query. Do not remove it, and do not
 #' switch to `paste0()` without it.
 #'
-#' @param symbol A HUGO gene symbol.
+#' @param symbol A HUGO gene symbol, in HGNC case. CIViC matches the case, so
+#'   `"C9orf72"` is found and `"C9ORF72"` is not.
 #' @param ... Passed to [biohttp::post_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is a one-row tibble. See
@@ -95,7 +96,8 @@ civic_gene <- function(symbol, ...) {
       detail = "no usable gene symbol was supplied"
     ))
   }
-  cleaned <- toupper(cleaned)
+  # Sent in the case it was given, not upper-cased. CIViC matches the case:
+  # C9orf72 is found and C9ORF72 is gene = null.
   query <- sprintf(
     paste0(
       "{ gene(entrezSymbol: \"%s\") { id name entrezId link ",

@@ -24,7 +24,7 @@ DISEASES scores each channel separately and does not publish a combined
 figure. Taking the maximum treats curated and mined evidence as
 interchangeable, which suits a screen looking for any support at all and
 suits nothing that cares where the support came from. Use
-\code{\link[=diseases_channel]{diseases_channel()}} and keep the channels apart if that distinction
+\code{\link[=diseases_channel]{diseases_channel()}} and keep the channels separate if that distinction
 matters.
 }
 

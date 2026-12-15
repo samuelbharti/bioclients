@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged --------------------------
+# --- The ported fixtures, which have to pass unchanged -----------------------
 
 test_that("the ported ProtVar function fixture parses to clean prose", {
   body <- read_fixture("protvar_function_p04637_175.json")

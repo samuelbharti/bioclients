@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported gnomAD constraint fixture parses to the expected values", {
   body <- read_fixture("gnomad_constraint_braf.json")
@@ -128,7 +128,7 @@ test_that("aliased results map back by index, in input order", {
   expect_equal(out$loeuf, c(0.23, 0.55))
 })
 
-test_that("a gene with no constraint keeps its row rather than shifting", {
+test_that("a gene with no constraint keeps its row instead of shifting", {
   body <- list(
     data = list(
       g1 = list(symbol = "BRAF", gnomad_constraint = list(oe_lof_upper = 0.23)),
@@ -173,7 +173,7 @@ test_that("gnomad_constraint returns an ok envelope carrying the table", {
 test_that("a GraphQL errors array inside a 200 is a failure", {
   # This is the trap GraphQL sets: the HTTP status says 200 and the body says
   # the query failed. Treating the 200 as success returns an empty result that
-  # looks like "no data" rather than "your query was wrong".
+  # looks like "no data" instead of "your query was wrong".
   reset_transport()
   httr2::local_mocked_responses(function(req) {
     mock_json('{"errors":[{"message":"Cannot query field"}]}')
@@ -189,6 +189,141 @@ test_that("a blank symbol is no_data and never reaches the network", {
   reset_transport()
   expect_identical(gnomad_constraint("")$status, "no_data")
   expect_identical(gnomad_frequency("")$status, "no_data")
+})
+
+test_that("an absent gene is no_data that names it, not an error", {
+  # gnomAD answers an unknown symbol with a 200, a null gene and
+  # "Gene not found" in errors. That is an answer, not a failed query.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json('{"errors":[{"message":"Gene not found"}],"data":{"gene":null}}')
+  })
+
+  res <- gnomad_constraint("NOSUCHGENE")
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "NOSUCHGENE", fixed = TRUE)
+})
+
+test_that("an absent rsID is no_data that names it, not an error", {
+  # The real reply for rs999999999999.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json(
+      '{"errors":[{"message":"Variant not found"}],"data":{"variant":null}}'
+    )
+  })
+
+  res <- gnomad_frequency("rs999999999999")
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "rs999999999999", fixed = TRUE)
+})
+
+# --- The batched constraint client -------------------------------------------
+
+test_that("an unknown gene in a batch is a row of NA, not a blank chunk", {
+  # gnomAD answers an unknown symbol in an aliased query with a 200, that
+  # alias null, and "Gene not found" in errors. The other genes in the chunk
+  # still answered, and one typo may not blank them.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste0(
+      '{"errors":[{"message":"Gene not found"}],',
+      '"data":{"g1":{"symbol":"BRAF",',
+      '"gnomad_constraint":{"pli":1,"oe_lof_upper":0.23}},',
+      '"g2":null}}'
+    ))
+  })
+
+  res <- gnomad_constraints(c("BRAF", "NOSUCHGENE"))
+
+  expect_true(res$ok)
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$symbol, c("BRAF", "NOSUCHGENE"))
+  expect_equal(out$loeuf[1], 0.23)
+  expect_true(is.na(out$loeuf[2]))
+  expect_identical(out$status, c("ok", "ok"))
+})
+
+test_that("a failed constraint chunk yields NA rows with its status", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    query <- req$body$data$query
+    if (grepl('"TP53"', query, fixed = TRUE)) {
+      return(httr2::response(status_code = 500))
+    }
+    symbol <- sub('.*gene_symbol: "([^"]+)".*', "\\1", query)
+    mock_json(sprintf(
+      paste0(
+        '{"data":{"g1":{"symbol":"%s",',
+        '"gnomad_constraint":{"oe_lof_upper":0.5}}}}'
+      ),
+      symbol
+    ))
+  })
+
+  res <- gnomad_constraints(c("BRAF", "TP53", "EGFR", ""), chunk_size = 1)
+
+  expect_true(res$ok)
+  out <- biohttp::body_or_null(res)
+  expect_identical(nrow(out), 4L)
+  expect_equal(out$loeuf, c(0.5, NA, 0.5, NA))
+  # The blank entry was never sent.
+  expect_identical(out$status, c("ok", "error", "ok", "no_data"))
+  reset_transport()
+})
+
+test_that("a gnomAD outage comes back as the failing envelope, not ok", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    httr2::response(status_code = 503)
+  })
+
+  constraints <- gnomad_constraints(c("BRAF", "TP53"))
+  reset_transport()
+  frequencies <- gnomad_frequencies(c("1-1-A-T", "2-2-C-G"))
+
+  for (res in list(constraints, frequencies)) {
+    expect_false(res$ok)
+    expect_identical(res$status, "error")
+    expect_identical(res$source, "gnomAD")
+  }
+  reset_transport()
+})
+
+test_that("a query error in every chunk comes back as the failing envelope", {
+  # A 200 with errors and no data at all is a failed chunk.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json('{"errors":[{"message":"Cannot query field"}]}')
+  })
+
+  expect_identical(gnomad_constraints(c("BRAF", "TP53"))$status, "error")
+  expect_identical(
+    gnomad_frequencies(c("1-1-A-T", "2-2-C-G"))$status,
+    "error"
+  )
+})
+
+test_that("a chunk size over gnomAD's cost cap is refused before any request", {
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json('{"data":{}}')
+  })
+
+  expect_error(
+    gnomad_constraints("BRAF", chunk_size = 26),
+    "chunk_size has to be between 1 and 25"
+  )
+  expect_error(gnomad_constraints("BRAF", chunk_size = 0), "chunk_size")
+  expect_error(
+    gnomad_frequencies("1-1-A-T", chunk_size = 26),
+    "chunk_size has to be between 1 and 25"
+  )
+  expect_false(called)
 })
 
 # --- Frequency by variant id -------------------------------------------------
@@ -377,6 +512,30 @@ test_that("Variant not found is an answer, anything else in errors is a failure"
   expect_identical(gnomad_variant_error(bad)$status, "error")
 })
 
+test_that("Gene not found is an answer too", {
+  not_found <- biohttp::status_ok(
+    data = list(errors = list(list(message = "Gene not found"))),
+    source = "gnomAD"
+  )
+  expect_null(gnomad_variant_error(not_found))
+})
+
+test_that("exac is on GRCh37, like the gnomad_r2 datasets", {
+  expect_identical(gnomad_dataset_genome("exac"), "GRCh37")
+  expect_identical(gnomad_dataset_genome("gnomad_r2_1"), "GRCh37")
+  expect_identical(gnomad_dataset_genome("gnomad_r4"), "GRCh38")
+
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json('{"data":{"variant":null}}')
+  })
+  res <- gnomad_frequency_by_id("17-7676154-G-C", dataset = "exac")
+  expect_identical(res$status, "no_data")
+  expect_false(called)
+})
+
 # --- The client half ---------------------------------------------------------
 
 test_that("gnomad_frequency_by_id returns an ok envelope carrying the row", {
@@ -433,14 +592,15 @@ test_that("a blank id is no_data and never reaches the network", {
   expect_identical(gnomad_frequencies(c("", NA))$status, "no_data")
 })
 
-test_that("gnomad_frequencies chunks, batches by alias and keeps input order", {
-  skip_if_not_installed("jsonlite")
-  reset_transport()
+# A mock gnomAD that answers an aliased variant query the way the live API
+# does: the recorded TP53 variant under its alias, and for any other id a null
+# alias plus a "Variant not found" entry in errors, all in one 200. Every
+# query it gets is kept in `seen$queries`.
+gnomad_variant_mock <- function(seen) {
   present <- read_fixture("gnomad_variant_present.json")$data$variant
-  queries <- character()
-  httr2::local_mocked_responses(function(req) {
+  function(req) {
     query <- req$body$data$query
-    queries <<- c(queries, query)
+    seen$queries <- c(seen$queries, query)
     ids <- regmatches(query, gregexpr('variantId: "[^"]+"', query))[[1]]
     ids <- sub('variantId: "([^"]+)"', "\\1", ids)
     data <- list()
@@ -459,28 +619,95 @@ test_that("gnomad_frequencies chunks, batches by alias and keeps input order", {
       body$errors <- errors
     }
     mock_json(jsonlite::toJSON(body, auto_unbox = TRUE, null = "null"))
-  })
+  }
+}
+
+test_that("gnomad_frequencies chunks, batches by alias and keeps input order", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  seen$queries <- character()
+  httr2::local_mocked_responses(gnomad_variant_mock(seen))
 
   ids <- c("1-1-A-T", "17-7676154-G-C", "2-2-C-G")
   res <- gnomad_frequencies(ids, chunk_size = 2)
 
   expect_true(res$ok)
-  expect_length(queries, 2)
+  expect_length(seen$queries, 2)
   out <- biohttp::body_or_null(res)
   expect_identical(out$variant_id, ids)
   expect_identical(out$rsid, c(NA, "rs1042522", NA))
+  expect_identical(out$status, rep("ok", 3))
 })
 
-test_that("a failed chunk yields NA rows rather than failing the call", {
+test_that("variant ids are trimmed and checked before they are sent", {
+  # An id with a leading space gets "Invalid variant ID" from gnomAD, and an
+  # id with a quote in it would be pasted into the query text as it stands.
+  skip_if_not_installed("jsonlite")
   reset_transport()
+  seen <- new.env()
+  seen$queries <- character()
+  httr2::local_mocked_responses(gnomad_variant_mock(seen))
+
+  ids <- c(
+    " 17-7676154-G-C ",
+    '1-1-A-T", dataset: gnomad_r2_1) { variant_id } x: variant(variantId: "',
+    "17-7676154-G",
+    "1-1-A-T"
+  )
+  res <- gnomad_frequencies(ids)
+
+  expect_true(res$ok)
+  expect_length(seen$queries, 1)
+  expect_match(seen$queries, 'variantId: "17-7676154-G-C"', fixed = TRUE)
+  expect_false(grepl("gnomad_r2_1", seen$queries, fixed = TRUE))
+  expect_false(grepl("17-7676154-G\"", seen$queries, fixed = TRUE))
+  out <- biohttp::body_or_null(res)
+  expect_identical(nrow(out), 4L)
+  expect_identical(out$rsid, c("rs1042522", NA, NA, NA))
+  expect_identical(out$status, c("ok", "no_data", "no_data", "ok"))
+})
+
+test_that("a variant batch with partial data keeps the variants that answered", {
+  # Any errors array beside partial data, not only "Variant not found", is a
+  # message about one alias. The chunk failed only when there is no data.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  present <- read_fixture("gnomad_variant_present.json")$data$variant
   httr2::local_mocked_responses(function(req) {
-    mock_json('{"errors":[{"message":"Cannot query field"}]}')
+    body <- list(
+      errors = list(list(message = "Invalid variant ID")),
+      data = list(v1 = present, v2 = NULL)
+    )
+    mock_json(jsonlite::toJSON(body, auto_unbox = TRUE, null = "null"))
   })
 
-  res <- gnomad_frequencies(c("1-1-A-T", "2-2-C-G"))
+  res <- gnomad_frequencies(c("17-7676154-G-C", "1-1-A-T"))
+
+  expect_true(res$ok)
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$rsid, c("rs1042522", NA))
+  expect_identical(out$status, c("ok", "ok"))
+})
+
+test_that("a failed variant chunk yields NA rows with its status", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  seen$queries <- character()
+  answer <- gnomad_variant_mock(seen)
+  httr2::local_mocked_responses(function(req) {
+    if (grepl("2-2-C-G", req$body$data$query, fixed = TRUE)) {
+      return(mock_json('{"errors":[{"message":"Cannot query field"}]}'))
+    }
+    answer(req)
+  })
+
+  res <- gnomad_frequencies(c("17-7676154-G-C", "2-2-C-G"), chunk_size = 1)
 
   expect_true(res$ok)
   out <- biohttp::body_or_null(res)
   expect_identical(nrow(out), 2L)
-  expect_true(all(is.na(out$exome_af)))
+  expect_identical(out$rsid, c("rs1042522", NA))
+  expect_identical(out$status, c("ok", "error"))
 })

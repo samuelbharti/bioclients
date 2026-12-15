@@ -7,7 +7,9 @@
 mygene_genes(symbols, species = "human", chunk_size = MYGENE_BATCH, ...)
 }
 \arguments{
-\item{symbols}{Gene symbols, Ensembl gene ids, or Entrez ids.}
+\item{symbols}{Gene symbols, Ensembl gene ids, or Entrez ids. A versioned
+Ensembl id such as \code{"ENSG00000141510.17"} is sent without its version,
+and its row still carries the id as written.}
 
 \item{species}{Passed through to MyGene.}
 
@@ -17,21 +19,33 @@ mygene_genes(symbols, species = "human", chunk_size = MYGENE_BATCH, ...)
 }
 \value{
 A biohttp envelope whose \code{data} is a tibble with one row per entry in
-\code{symbols}, in the same order.
+\code{symbols}, in the same order: the columns of \code{\link[=mygene_parse_batch]{mygene_parse_batch()}} plus
+\code{status}. \code{status} is \code{"ok"} for a row whose chunk was answered, the
+failing envelope's status for a row whose chunk failed, and \code{"no_data"}
+for a blank identifier, which is never sent.
 }
 \description{
-The batch POST, which is the reason this client is worth installing. An
-N-symbol list is one round trip rather than N, and the round trip is where
+The batch POST, and the main reason to use this client over a loop. An
+N-symbol list is one round trip instead of N, and the round trip is where
 essentially all the time goes.
 }
 \details{
 MyGene takes at most 1000 identifiers per POST, see \code{MYGENE_BATCH}. A
 longer list is chunked, the chunks are dispatched through
 \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}, and the hits are merged back onto \code{symbols}
-in input order. A chunk that failed yields a row of \code{NA} per identifier
-rather than taking the whole call down, following \code{\link[=gnomad_constraints]{gnomad_constraints()}};
-only when every chunk failed is the failing envelope returned.
+in input order.
 }
+\section{A failed chunk is rows of NA with a status}{
+
+Following \code{\link[=vep_variants_all]{vep_variants_all()}}. A chunk that failed yields a row of \code{NA} per
+identifier instead of taking the whole call down, and \code{status} on those rows
+carries the failing envelope's status, such as \code{"rate_limited"}. A gene
+MyGene does not know is also a row of \code{NA}, with \code{status} \code{"ok"}, so the
+column is what tells an outage from a miss. A blank identifier is never
+sent, and its row has \code{status} \code{"no_data"}. Only when every chunk failed is
+the first failing envelope returned, so an outage still reads as one.
+}
+
 \examples{
 \donttest{
 res <- mygene_genes(c("TP53", "BRCA1", "EGFR"))

@@ -13,7 +13,7 @@ cd pkg-r
 Rscript -e 'devtools::check()'
 ```
 
-## What belongs here
+## Scope
 
 bioclients is one client per service and nothing else. Before opening a pull
 request, check that the change fits inside these lines:
@@ -43,7 +43,7 @@ is the only client doing this today, because the Allele Registry takes a
 **What is never acceptable is calling `httr2::req_perform()`.** That bypasses
 the whole layer, and it is the line the rule is actually about. A test asserts
 the ClinGen client still trips biohttp's breaker, which is what proves it is
-performing through biohttp rather than around it.
+performing through biohttp, not around it.
 
 ## The client and parser split
 
@@ -65,20 +65,20 @@ every client needs.
 
 Everything a single service needs goes in `Suggests`, guarded at the call site
 with `requireNamespace()` and a message naming the missing package. This is an
-architectural requirement, not a tidiness rule. A caller that wants MyGene must
-not install the dependency closure of the other services.
+architectural requirement, not a tidiness rule. A caller that wants MyGene
+should not have to install the dependency closure of the other services.
 
 Two things enforce it: the `imports-only` CI job, which installs hard
 dependencies only and then runs the suite, and `tests/testthat/test-dependencies.R`,
 which is the fast local version of the same check. A test that needs a suggested
-package must call `skip_if_not_installed()` rather than assume it is there.
+package calls `skip_if_not_installed()` and never assumes it is there.
 
 ## No compiled code
 
 The package is pure R and stays that way. There is no `src/`, no C, no C++, and
 no Rust.
 
-This was measured rather than assumed, in `biohttp`. Against the live MyGene API
+This was measured in `biohttp`, not assumed. Against the live MyGene API
 a call spends about 210 ms on the network and 0.2 ms parsing the response, so
 parsing is roughly one tenth of one percent of the work. bioclients adds field
 extraction on top of that parse, which is smaller still. Every entry point here
@@ -98,11 +98,16 @@ or `vroom` for the bulk flat-file sources. All of them install everywhere today.
   `no-commit-to-branch` hook blocks it locally.
 - Name branches with a type prefix: `feat/<slug>`, `fix/<slug>`, or
   `chore/<slug>`.
+- Make the first commit on a branch a bump of the development version, from
+  `0.1.1.9001` to `0.1.1.9002` for example. `usethis::use_version("dev")`, run
+  in `pkg-r/`, does it. The version number on `dev` then shows the newest state
+  of the code between releases, alongside the commit log. A release replaces the
+  development number with the release number.
 - Use Conventional Commit messages, for example `feat: add the MyGene client`.
   Keep commits small and focused. The commit-msg hook checks the format.
 - The PR title also follows Conventional Commits. A CI check enforces it.
 
-## Where the checks run
+## Checks
 
 Everything is checked locally, on every commit, through the prek hooks. Open a
 pull request and GitHub checks it too, wherever you are aiming it: `R CMD check`
@@ -159,7 +164,7 @@ Two rules about fixtures:
    replaces and they should pass unchanged.
 2. **A ported fixture that needs editing is a signal, not a chore.** It means the
    parser changed behavior during the port, and that needs justifying in the pull
-   request rather than fixing by editing the fixture.
+   request instead of fixing by editing the fixture.
 
 Verified API behavior gets a comment at the call site and a test where it is
 testable. These cost real debugging time to establish and they are easy to lose
@@ -171,4 +176,4 @@ exactly why it needs a test.
 
 Never commit secrets. Put local values in `.env`, which is gitignored. For a file
 whose name is itself sensitive, add it to `.git/info/exclude`, which is never
-committed, rather than to `.gitignore`. See `SECURITY.md`.
+committed, and not to `.gitignore`. See `SECURITY.md`.

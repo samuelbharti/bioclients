@@ -1,14 +1,14 @@
 # The Suggests split is an architectural requirement, not a tidiness rule: a
-# caller that wants one service must not install the dependency closure of every
+# caller that wants one service should not have to install the closure of every
 # other one. See section 5.2 of the build plan.
 #
 # The Imports-only CI job is the primary enforcement, because it actually
 # installs nothing but Imports and then runs the suite. This test is the fast
 # local version of the same rule, so a guard that was forgotten shows up during
-# development rather than twenty minutes later in CI.
+# development instead of twenty minutes later in CI.
 
 # The package source is present under devtools::test() but not when the tests
-# run from a built tarball, so locate it and skip rather than fail.
+# run from a built tarball, so locate it and skip instead of failing.
 r_source_dir <- function() {
   candidates <- c(
     testthat::test_path("..", "..", "R"),
@@ -71,6 +71,6 @@ test_that("every namespaced call is either an Import or guarded", {
   }
 
   # One assertion either way, so a run with nothing to flag still counts as a
-  # test rather than reporting itself as empty.
+  # test instead of reporting itself as empty.
   expect_equal(violations, character())
 })

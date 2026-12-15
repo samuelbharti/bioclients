@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged --------------------------
+# --- The ported fixtures, which have to pass unchanged -----------------------
 
 test_that("the ported GTEx reference fixture parses to the versioned id", {
   body <- read_fixture("gtex_reference_tp53.json")
@@ -29,7 +29,7 @@ test_that("the second recorded expression fixture parses too", {
   expect_equal(out$median_tpm[1], 30.5)
 })
 
-test_that("a row with no median is dropped rather than carried as NA", {
+test_that("a row with no median is dropped, not carried as NA", {
   body <- list(
     data = list(
       list(median = 5, tissueSiteDetailId = "Liver"),

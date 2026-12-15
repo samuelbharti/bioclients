@@ -10,9 +10,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/bioclients/blob/main/LICENSE)
 <!-- badges: end -->
 
-Look up genes, variants and proteins from R. One consistent way to call gnomAD,
-ClinVar, UniProt, Ensembl and the other databases you already use, instead of
-writing a client for each one.
+bioclients looks up genes, variants and proteins from R. It calls gnomAD,
+ClinVar, UniProt, Ensembl and 25 other databases in the same way, so you do not
+have to write a client for each one.
 
 Documentation is at <https://www.samuelbharti.com/bioclients/>.
 
@@ -50,9 +50,9 @@ biohttp::body_or_null(res)
 #>   TP53   tumor protein p53 This g. 7157   ENSG00000141510 P04637  11998 protein-cod.
 ```
 
-Every client returns an envelope rather than raising, so you branch on
+Every client returns an envelope and never raises an error, so you branch on
 `res$status` and write no `tryCatch()` of your own. A source that has nothing to
-say answers `no_data`, which is an answer rather than a fault.
+say answers `no_data`, which is an answer, not a fault.
 
 Ask about many genes at once and the answer comes back one row per input, in the
 order you asked:
@@ -70,12 +70,33 @@ biohttp::body_or_null(res)
 A miss keeps its row, because a shorter table silently shifts every row after it
 onto the wrong gene.
 
+## Articles
+
+[Services by category](https://www.samuelbharti.com/bioclients/articles/services.html)
+lists the 29 services grouped by the question they answer, with the identifier
+each one takes. Worked examples, run against the live services:
+
+- [Get started](https://www.samuelbharti.com/bioclients/articles/bioclients.html):
+  the envelope, batch calls, identifiers and parsers.
+- [Annotate a list of variants](https://www.samuelbharti.com/bioclients/articles/annotate-variants.html):
+  Ensembl VEP, gnomAD and ClinVar in one table, one row per variant.
+- [Profile a list of candidate genes](https://www.samuelbharti.com/bioclients/articles/gene-list.html):
+  constraint, curated validity and disease association for each gene.
+- [From a disease to a gene list](https://www.samuelbharti.com/bioclients/articles/disease-genes.html):
+  what Open Targets, ClinGen and PanelApp each say about one disease.
+- [Place a missense variant on the protein](https://www.samuelbharti.com/bioclients/articles/protein-context.html):
+  domains, structures and other changes at one residue.
+- [Large jobs](https://www.samuelbharti.com/bioclients/articles/large-jobs.html):
+  failed requests, caching and rate limits.
+
 ## Motivation
 
-The same clients keep getting written across the app family, and the copies
-drift in ways that are hard to see from inside any one app. This package is the
-one copy, laid out the way `genescout` already lays them out: one file per
-service, with the client kept separate from the parser.
+Apps that annotate genes and variants tend to carry their own copy of each
+client, and the copies drift over time. Before this package, three apps each had
+a gnomAD client, and no two of them asked for the same fields. bioclients is the
+one shared copy. Each service has one file, the request is kept separate from
+the parser, and every service quirk that cost debugging time is written down
+next to the code that handles it.
 
 ## Scope
 
@@ -87,7 +108,7 @@ underneath. There is no Shiny code here.
 ## Services
 
 Each service below has a client. The tables group them by what you are looking
-up rather than alphabetically.
+up instead of alphabetically.
 
 ### Genes
 
@@ -96,7 +117,7 @@ up rather than alphabetically.
 | MyGene | `mygene_gene()` | `mygene_genes()` | `mygene_parse_hits()`, `mygene_parse_batch()` |
 
 Nearly every other lookup starts here, because the rest are keyed on an Entrez,
-Ensembl, UniProt or HGNC id rather than a symbol.
+Ensembl, UniProt or HGNC id instead of a symbol.
 
 ### Variants
 

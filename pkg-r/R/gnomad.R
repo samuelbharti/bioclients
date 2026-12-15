@@ -8,8 +8,8 @@
 #   a third app                       frequency in batch
 #
 # BOTH query types are exposed, as separate entry points. One function cannot
-# serve both, and constraint must not be dropped because two of the three
-# callers happen not to use it: the second app's whole ranking model is built on
+# serve both, and constraint stays even though two of the three callers
+# happen not to use it: the second app's whole ranking model is built on
 # LOEUF.
 #
 # Endpoint: https://gnomad.broadinstitute.org/api (GraphQL)
@@ -20,9 +20,9 @@ GNOMAD_DATASET <- "gnomad_r4"
 # gnomAD's real limit is a query COST cap, not a request count, and the verified
 # ceiling is exactly 25 aliases: a 26th returns "Query is too expensive". That
 # was established against the live API and is recorded in the source registry of
-# the app that verified it, as a hard limit rather than tuning.
+# the app that verified it, as a hard limit instead of tuning.
 #
-# 20 rather than 25 on purpose. Sitting on the exact ceiling is how a batch
+# 20 instead of 25 on purpose. Sitting on the exact ceiling is how a batch
 # starts failing for a reason that reads like rate limiting and is not, and
 # the headroom costs one request in twenty-five. Raising this needs a live
 # re-check, not a guess.
@@ -33,6 +33,21 @@ GNOMAD_DATASET <- "gnomad_r4"
 # cost is 25." So the cost is one per alias regardless of how many fields the
 # alias selects, and the same chunk size serves both batched queries.
 GNOMAD_CHUNK <- 20
+
+# The cost cap itself. A chunk_size above it is refused before any request,
+# because gnomAD would refuse the whole chunk.
+GNOMAD_COST_CAP <- 25L
+
+# The messages gnomAD sends for a lookup that found nothing. Each is an
+# answer, not a failed query: gnomAD replies 200, with the field null in
+# `data` and the message in `errors`.
+GNOMAD_NOT_FOUND <- c("Variant not found", "Gene not found")
+
+# The shape of a variant id the batched query will send: chromosome, position,
+# ref and alt joined by dashes, as gnomad_variant_id() builds it, matched
+# without regard to case. The id is pasted into the query text, so anything
+# else is never sent.
+GNOMAD_VARIANT_ID_PATTERN <- "^[0-9A-Z]+-[0-9]+-[ACGT]+-[ACGT]+$"
 
 # The groups gnomAD leaves out when it reports a group maximum frequency:
 # the bottlenecked ancestries, whose founder effects inflate the frequency of
@@ -71,7 +86,7 @@ GNOMAD_POP_LABELS <- c(
 #'
 #' @return A one-row tibble with `symbol`, `pli`, `loeuf`, `oe_lof`, `oe_mis`,
 #'   `mis_z`, `syn_z`, and `lof_z`. `NULL` when the gene has no constraint
-#'   block, which is common and is an answer rather than a fault.
+#'   block, which is common and is an answer, not a fault.
 #'
 #' @inherit gnomad_constraint references
 #'
@@ -115,7 +130,9 @@ gnomad_constraint_row <- function(constraint, symbol) {
 #' @param ... Passed to [biohttp::post_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is a one-row tibble. See
-#'   [gnomad_parse_constraint()].
+#'   [gnomad_parse_constraint()]. `no_data` when gnomAD has no gene by that
+#'   symbol, or has the gene but no constraint for it. Any other error from
+#'   gnomAD is an `error` envelope.
 #'
 #' @references
 #' Chen et al. (2024). A genomic mutational constraint map using variation
@@ -161,11 +178,18 @@ gnomad_constraint <- function(
     source = "gnomAD",
     ...
   )
-  # A GraphQL 200 carrying an errors array is a failure, and biohttp already
-  # knows how to say so.
-  bad <- biohttp::graphql_error(res, "gnomAD")
+  # A GraphQL 200 carrying an errors array is a failure, except for
+  # "Gene not found", which is how gnomAD answers for an unknown symbol.
+  bad <- gnomad_variant_error(res)
   if (!is.null(bad)) {
     return(bad)
+  }
+  if (is.null(biohttp::pluck_at(res$data, "data", "gene"))) {
+    return(biohttp::status_no_data(
+      source = "gnomAD",
+      http = res$http,
+      detail = paste0("gnomAD has no gene named ", cleaned)
+    ))
   }
   parsed <- gnomad_parse_constraint(res$data, cleaned)
   if (is.null(parsed)) {
@@ -203,15 +227,15 @@ gnomad_alias_query <- function(symbols, reference_genome) {
 #' Turn an aliased gnomAD constraint response into a table
 #'
 #' Pure. The batched query uses GraphQL aliases `g1`, `g2`, and so on, so the
-#' response is keyed by alias rather than by symbol. Rows are mapped back by
-#' alias index rather than by the echoed symbol, so the result stays aligned
+#' response is keyed by alias instead of by symbol. Rows are mapped back by
+#' alias index instead of by the echoed symbol, so the result stays aligned
 #' even for a gene gnomAD does not return a symbol for.
 #'
 #' @param body A parsed gnomAD GraphQL response body.
 #' @param symbols The gene symbols that were queried, in the order asked.
 #'
 #' @return A tibble with one row per entry in `symbols`, same order. A gene with
-#'   no constraint block gets a row of `NA` rather than being dropped.
+#'   no constraint block gets a row of `NA` instead of being dropped.
 #'
 #' @inherit gnomad_constraint references
 #'
@@ -252,15 +276,33 @@ gnomad_empty_constraint_row <- function(symbol) {
 #' Gene constraint for many genes
 #'
 #' Batched through GraphQL aliases, so a gene list costs a handful of requests
-#' rather than one per gene. Chunked at `chunk_size` to stay under gnomAD's
+#' instead of one per gene. Chunked at `chunk_size` to stay under gnomAD's
 #' query cost cap of 25. See `GNOMAD_CHUNK`.
 #'
+#' @section A failed chunk is rows of NA, not a failed call:
+#' Following [vep_variants_all()]. Each chunk's envelope is inspected on its
+#' own; a chunk that failed yields a row of `NA` per gene carrying the
+#' envelope status in `status`, while the chunks that succeeded are parsed as
+#' usual. Only when every chunk failed is the first failing envelope
+#' returned, so an outage still reads as one.
+#'
+#' A chunk counts as failed only when gnomAD sent no `data` at all. gnomAD
+#' answers an unknown symbol in a batch with a 200, that alias `null` in
+#' `data` and "Gene not found" in `errors`, while the other genes in the chunk
+#' still get their answer. That gene is a row of `NA` with status `"ok"`,
+#' because the chunk was answered.
+#'
 #' @param symbols Gene symbols.
-#' @param chunk_size Genes per request.
+#' @param chunk_size Genes per request, between 1 and 25. A larger value is
+#'   refused with an error, because gnomAD refuses a query over its cost cap.
 #' @inheritParams gnomad_constraint
 #'
 #' @return A biohttp envelope whose `data` is a tibble with one row per entry in
-#'   `symbols`, in the same order.
+#'   `symbols`, in the same order: the columns of [gnomad_parse_constraint()]
+#'   plus `status`. `status` is `"ok"` for a row whose chunk was answered, the
+#'   failing envelope's status for a row whose chunk failed, and `"no_data"`
+#'   for an entry with no usable symbol, which is never sent. When every chunk
+#'   failed, the first failing envelope comes back instead of a table.
 #'
 #' @inherit gnomad_constraint references
 #'
@@ -276,6 +318,7 @@ gnomad_constraints <- function(
   chunk_size = GNOMAD_CHUNK,
   ...
 ) {
+  gnomad_check_chunk_size(chunk_size)
   cleaned <- vapply(
     symbols,
     function(symbol) clean_symbol(symbol) %||% NA_character_,
@@ -304,28 +347,81 @@ gnomad_constraints <- function(
     source = "gnomAD",
     ...
   )
+  failures <- lapply(results, gnomad_chunk_error)
+  failed <- Filter(Negate(is.null), failures)
+  if (length(failed) == length(results)) {
+    return(failed[[1]])
+  }
   parsed <- lapply(seq_along(chunks), function(i) {
-    res <- results[[i]]
-    bad <- biohttp::graphql_error(res, "gnomAD")
+    bad <- failures[[i]]
     if (!is.null(bad)) {
-      # A failed chunk yields NA rows rather than taking the whole call down.
+      # A failed chunk yields NA rows instead of taking the whole call down.
       # Partial failure is the normal case across many genes.
-      return(do.call(rbind, lapply(chunks[[i]], gnomad_empty_constraint_row)))
+      rows <- do.call(rbind, lapply(chunks[[i]], gnomad_empty_constraint_row))
+      rows$status <- as.character(bad$status %||% "error")
+      return(rows)
     }
-    gnomad_parse_constraints(res$data, chunks[[i]])
+    rows <- gnomad_parse_constraints(results[[i]]$data, chunks[[i]])
+    rows$status <- "ok"
+    rows
   })
   table <- do.call(rbind, parsed)
   # Map back onto the caller's input, including the tokens that were unusable.
+  # Those were never sent, so they are no_data.
   out <- do.call(
     rbind,
     lapply(cleaned, function(symbol) {
       if (is.na(symbol)) {
-        return(gnomad_empty_constraint_row(NA_character_))
+        row <- gnomad_empty_constraint_row(NA_character_)
+        row$status <- "no_data"
+        return(row)
       }
       table[match(symbol, table$symbol), , drop = FALSE]
     })
   )
   biohttp::status_ok(data = out, source = "gnomAD")
+}
+
+# chunk_size has to stay inside gnomAD's cost cap. Checked before any request.
+gnomad_check_chunk_size <- function(chunk_size) {
+  usable <- is.numeric(chunk_size) &&
+    length(chunk_size) == 1 &&
+    !is.na(chunk_size) &&
+    chunk_size >= 1 &&
+    chunk_size <= GNOMAD_COST_CAP
+  if (!usable) {
+    stop(
+      "chunk_size has to be between 1 and ",
+      GNOMAD_COST_CAP,
+      ", gnomAD's query cost cap per request",
+      call. = FALSE
+    )
+  }
+  invisible(chunk_size)
+}
+
+# The failing envelope of one batched chunk, or NULL when it was answered.
+#
+# A chunk failed only when gnomAD sent no `data` at all. An aliased query
+# that names an unknown gene or variant still answers 200, with that alias
+# null in `data` and "Gene not found" or "Variant not found" in `errors`.
+# Reading any errors array as a failed chunk blanks every other entry in the
+# chunk over one typo, so a null alias is left for the parser to turn into a
+# row of NA.
+gnomad_chunk_error <- function(res) {
+  if (!isTRUE(res$ok)) {
+    return(res)
+  }
+  if (!is.null(biohttp::pluck_at(res$data, "data"))) {
+    return(NULL)
+  }
+  biohttp::graphql_error(res, "gnomAD") %||%
+    biohttp::status_error(
+      source = "gnomAD",
+      http = res$http,
+      error = "gnomAD returned no data.",
+      detail = "the response carries no data field"
+    )
 }
 
 # --- Variant frequency -------------------------------------------------------
@@ -336,7 +432,7 @@ gnomad_constraints <- function(
 #'
 #' Sex-split ids such as `nfe_XX` and the bare `XX`/`XY` breakdowns are dropped,
 #' by keeping only the known ancestry codes, so the result is one row per
-#' ancestry rather than a mix of ancestries and sexes.
+#' ancestry instead of a mix of ancestries and sexes.
 #'
 #' @param exome_pops,genome_pops The `populations` lists from each sample set.
 #'
@@ -355,7 +451,7 @@ gnomad_constraints <- function(
 gnomad_parse_populations <- function(exome_pops, genome_pops) {
   # Exome and genome counts for the same ancestry group add together, so both
   # lists fold into one accumulator. The accumulator is passed in and returned
-  # rather than reached for with `<<-`, because a closure quietly reassigning a
+  # instead of being set with `<<-`, because a closure silently reassigning a
   # variable in its parent is the kind of thing that reads fine and then
   # surprises whoever moves the function.
   add <- function(acc, pops) {
@@ -455,7 +551,7 @@ gnomad_parse_frequency <- function(body, dataset = GNOMAD_DATASET) {
 #' `(assembly, chromosome, position, ref, alt)`.
 #'
 #' This function is faithful to what gnomAD's variant query accepts, so the
-#' limitation is gnomAD's rather than this package's. Know about it before you
+#' limitation is gnomAD's, not this package's. Know about it before you
 #' rely on the answer for a multi-allelic site.
 #'
 #' @param rsid A dbSNP rsID.
@@ -463,7 +559,8 @@ gnomad_parse_frequency <- function(body, dataset = GNOMAD_DATASET) {
 #' @param ... Passed to [biohttp::post_json()].
 #'
 #' @return A biohttp envelope whose `data` is the list described in
-#'   [gnomad_parse_frequency()].
+#'   [gnomad_parse_frequency()]. `no_data` when gnomAD has no record of the
+#'   rsID. Any other error from gnomAD is an `error` envelope.
 #'
 #' @inherit gnomad_constraint references
 #'
@@ -499,7 +596,9 @@ gnomad_frequency <- function(rsid, dataset = GNOMAD_DATASET, ...) {
     source = "gnomAD",
     ...
   )
-  bad <- biohttp::graphql_error(res, "gnomAD")
+  # "Variant not found" is how gnomAD answers for an rsID it has no record
+  # of. That is no_data, not a failed query.
+  bad <- gnomad_variant_error(res)
   if (!is.null(bad)) {
     return(bad)
   }
@@ -555,9 +654,9 @@ gnomad_variant_id <- function(chrom, pos, ref, alt) {
 
 # The assembly a dataset's ids are on. The variant query is keyed by dataset
 # alone, so this is what lets a caller's reference_genome be checked against
-# it rather than silently ignored.
+# it, not silently ignored.
 gnomad_dataset_genome <- function(dataset) {
-  if (grepl("^gnomad_r2", dataset)) "GRCh37" else "GRCh38"
+  if (grepl("^(gnomad_r2|exac)", dataset)) "GRCh37" else "GRCh38"
 }
 
 # One variant object to one tibble row.
@@ -687,11 +786,12 @@ gnomad_parse_variant <- function(body, variant_id = NA_character_) {
   gnomad_variant_row(variant, variant_id)
 }
 
-# An errors array that only says "Variant not found" is not a failed query.
-# gnomAD answers an absent variant with a 200, `variant: null` in data, and
-# that message in errors, in both the single and the aliased form. Treating
-# it as biohttp::graphql_error() does would turn every rare variant into an
-# error envelope. Anything else in the array is a real failure.
+# An errors array that only says "Variant not found" or "Gene not found" is
+# not a failed query. gnomAD answers an absent variant or gene with a 200, the
+# field null in data, and that message in errors. Treating it as
+# biohttp::graphql_error() does would turn every rare variant and every
+# unknown symbol into an error envelope. Anything else in the array is a real
+# failure. Used by the single lookups; the batches use gnomad_chunk_error().
 gnomad_variant_error <- function(res) {
   if (!isTRUE(res$ok)) {
     return(res)
@@ -701,7 +801,7 @@ gnomad_variant_error <- function(res) {
     return(NULL)
   }
   messages <- vapply(errors, function(e) chr_at(e, "message"), character(1))
-  if (all(!is.na(messages) & messages == "Variant not found")) {
+  if (all(messages %in% GNOMAD_NOT_FOUND)) {
     return(NULL)
   }
   biohttp::graphql_error(res, "gnomAD")
@@ -715,10 +815,10 @@ gnomad_variant_error <- function(res) {
 #'
 #' @param variant_id A gnomAD variant id, see [gnomad_variant_id()].
 #' @param dataset The gnomAD dataset. `gnomad_r4` is GRCh38; the `gnomad_r2`
-#'   datasets are GRCh37.
+#'   datasets and `exac` are GRCh37.
 #' @param reference_genome The assembly the id is on. The variant query is
 #'   keyed by dataset alone, so this is checked against `dataset` and a
-#'   mismatch is refused rather than sent, because gnomAD would answer with
+#'   mismatch is refused, not sent, because gnomAD would answer with
 #'   whatever sits at those coordinates on the other assembly.
 #' @param ... Passed to [biohttp::post_json()].
 #'
@@ -806,7 +906,7 @@ gnomad_variant_alias_query <- function(variant_ids, dataset) {
 #' Turn an aliased gnomAD variant response into a table
 #'
 #' Pure. The batched query uses aliases `v1`, `v2`, and so on, so rows are
-#' mapped back by alias index rather than by the echoed id. A variant gnomAD
+#' mapped back by alias index instead of by the echoed id. A variant gnomAD
 #' has not seen comes back as `null` under its alias, with a
 #' "Variant not found" entry in `errors`, and becomes a row of `NA`.
 #'
@@ -845,17 +945,41 @@ gnomad_parse_variants <- function(body, variant_ids) {
 #' `GNOMAD_CHUNK`. Dispatched through [biohttp::post_json_many()], so only
 #' the chunks the cache is missing go over the wire.
 #'
-#' A failed chunk yields a row of `NA` per variant rather than taking the
-#' whole call down, following [gnomad_constraints()]. A variant gnomAD has no
-#' record of is a row of `NA` too, because that is an answer.
+#' @section A failed chunk is rows of NA, not a failed call:
+#' Following [vep_variants_all()]. Each chunk's envelope is inspected on its
+#' own; a chunk that failed yields a row of `NA` per variant carrying the
+#' envelope status in `status`, while the chunks that succeeded are parsed as
+#' usual. Only when every chunk failed is the first failing envelope
+#' returned, so an outage still reads as one.
+#'
+#' A chunk counts as failed only when gnomAD sent no `data` at all. A variant
+#' gnomAD has no record of comes back `null` under its alias, with
+#' "Variant not found" in `errors`, and the rest of the chunk still answers.
+#' That variant is a row of `NA` with status `"ok"`, because that is an
+#' answer.
+#'
+#' @section Ids are checked before they are sent:
+#' Each id is trimmed of surrounding spaces and then has to have the
+#' `chrom-pos-ref-alt` shape [gnomad_variant_id()] builds: letters or digits
+#' for the chromosome, digits for the position, and only A, C, G or T in each
+#' allele, in either case. An id of any other shape gets a row of `NA` with
+#' status `"no_data"` and is never sent, because the batched query carries
+#' each id in its text.
 #'
 #' @param variant_ids gnomAD variant ids, see [gnomad_variant_id()].
-#' @param chunk_size Variants per request.
+#' @param chunk_size Variants per request, between 1 and 25. A larger value is
+#'   refused with an error, because gnomAD refuses a query over its cost cap.
 #' @inheritParams gnomad_frequency_by_id
 #' @param ... Passed to [biohttp::post_json_many()].
 #'
 #' @return A biohttp envelope whose `data` is a tibble with one row per entry
-#'   in `variant_ids`, in the same order. See [gnomad_parse_variant()].
+#'   in `variant_ids`, in the same order: the columns of
+#'   [gnomad_parse_variant()] plus `status`. `status` is `"ok"` for a row
+#'   whose chunk was answered, the failing envelope's status for a row whose
+#'   chunk failed, and `"no_data"` for a blank or malformed id, which is never
+#'   sent. `variant_id` is the caller's id with surrounding spaces trimmed.
+#'   When every chunk failed, the first failing envelope comes back instead
+#'   of a table. `no_data` when no id has the right shape.
 #'
 #' @inherit gnomad_constraint references
 #'
@@ -874,12 +998,17 @@ gnomad_frequencies <- function(
   chunk_size = GNOMAD_CHUNK,
   ...
 ) {
-  ids <- as.character(variant_ids %||% character())
-  usable <- unique(ids[!is.na(ids) & nzchar(trimws(ids))])
+  gnomad_check_chunk_size(chunk_size)
+  # Trimmed before anything else: gnomAD answers " 1-1-A-T" with
+  # "Invalid variant ID". The shape check keeps a quote or a brace out of the
+  # query text, since each id is pasted into it. grepl() is FALSE for NA.
+  ids <- trimws(as.character(variant_ids %||% character()))
+  valid <- grepl(GNOMAD_VARIANT_ID_PATTERN, ids, ignore.case = TRUE)
+  usable <- unique(ids[valid])
   if (length(usable) == 0) {
     return(biohttp::status_no_data(
       source = "gnomAD",
-      detail = "no variant ids were supplied"
+      detail = "no usable variant ids were supplied"
     ))
   }
   if (!identical(gnomad_dataset_genome(dataset), reference_genome)) {
@@ -898,22 +1027,33 @@ gnomad_frequencies <- function(
     source = "gnomAD",
     ...
   )
+  failures <- lapply(results, gnomad_chunk_error)
+  failed <- Filter(Negate(is.null), failures)
+  if (length(failed) == length(results)) {
+    return(failed[[1]])
+  }
   parsed <- lapply(seq_along(chunks), function(i) {
-    res <- results[[i]]
-    bad <- gnomad_variant_error(res)
+    bad <- failures[[i]]
     if (!is.null(bad)) {
-      return(do.call(rbind, lapply(chunks[[i]], gnomad_empty_variant_row)))
+      rows <- do.call(rbind, lapply(chunks[[i]], gnomad_empty_variant_row))
+      rows$status <- as.character(bad$status %||% "error")
+      return(rows)
     }
-    gnomad_parse_variants(res$data, chunks[[i]])
+    rows <- gnomad_parse_variants(results[[i]]$data, chunks[[i]])
+    rows$status <- "ok"
+    rows
   })
   table <- do.call(rbind, parsed)
-  # Map back onto the caller's input, including blanks and repeats.
+  # Map back onto the caller's input, including repeats and the ids that
+  # were never sent, which are no_data.
   out <- do.call(
     rbind,
-    lapply(ids, function(id) {
-      hit <- match(id, table$variant_id)
+    lapply(seq_along(ids), function(i) {
+      hit <- if (valid[[i]]) match(ids[[i]], table$variant_id) else NA
       if (is.na(hit)) {
-        return(gnomad_empty_variant_row(id))
+        row <- gnomad_empty_variant_row(ids[[i]])
+        row$status <- "no_data"
+        return(row)
       }
       table[hit, , drop = FALSE]
     })

@@ -2,7 +2,7 @@
 #
 # Ported from genescout/R/tools/pathways.R.
 #
-# One GET to the HGNC mapping, which takes the gene symbol directly rather than
+# One GET to the HGNC mapping, which takes the gene symbol directly instead of
 # an accession, so no identifier resolution is needed first.
 #
 # THE RESPONSE IS A BARE ARRAY.
@@ -55,8 +55,12 @@ reactome_parse_pathways <- function(body) {
     return(NULL)
   }
   records <- body[keep]
+  # Subset once, outside tibble(). Inside it, `pathway_id` names the column
+  # just built, so pathway_id[keep] there would subset the kept ids a second
+  # time.
+  kept <- pathway_id[keep]
   tibble::tibble(
-    pathway_id = pathway_id[keep],
+    pathway_id = kept,
     name = trimws(col_chr(records, "displayName")),
     # Reactome's own flag for a pathway that represents disease biology. It is
     # a property of the pathway, not a judgement about this gene.
@@ -67,7 +71,7 @@ reactome_parse_pathways <- function(body) {
       },
       logical(1)
     ),
-    source_url = paste0(REACTOME_WEB, "/", pathway_id[keep])
+    source_url = paste0(REACTOME_WEB, "/", kept)
   )
 }
 
@@ -109,7 +113,7 @@ reactome_pathways <- function(symbol, species = 9606, ...) {
     ...
   )
   # Reactome answers 404 for a gene it maps but has no pathways for, which is
-  # the source saying it has nothing rather than the call failing.
+  # the source saying it has nothing instead of the call failing.
   if (identical(res$http, 404L)) {
     return(biohttp::status_no_data(
       source = "Reactome",

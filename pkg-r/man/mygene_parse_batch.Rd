@@ -25,8 +25,12 @@ first, and an unmatched one yields an element with \code{notfound = true}.
 Hits are grouped by the echoed query and resolved through \code{\link[=mygene_pick_hit]{mygene_pick_hit()}},
 then mapped back onto \code{symbols} \strong{in input order}, so a caller zips the
 result onto its input by position. An unmatched or invalid token yields a row
-of \code{NA} rather than being dropped, because a shorter table would silently
+of \code{NA} instead of being dropped, because a shorter table would silently
 shift every row after it.
+
+A versioned Ensembl id in \code{symbols}, such as \code{"ENSG00000141510.17"}, is
+matched against the hits for the bare id, which is what \code{\link[=mygene_genes]{mygene_genes()}}
+sends. An unmatched row still carries the id as the caller wrote it.
 }
 \examples{
 body <- list(

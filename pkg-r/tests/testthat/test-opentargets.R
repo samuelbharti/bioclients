@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged --------------------------
+# --- The ported fixtures, which have to pass unchanged -----------------------
 
 test_that("the ported target-to-disease fixture parses as expected", {
   body <- read_fixture("opentargets_tp53.json")
@@ -70,7 +70,7 @@ test_that("an empty search and an absent disease both parse to NULL", {
 
 # --- Id handling -------------------------------------------------------------
 
-test_that("ontology ids are told apart from free text", {
+test_that("an ontology id is not mistaken for free text", {
   expect_true(opentargets_is_id("MONDO:0018975"))
   expect_true(opentargets_is_id("EFO_0000508"))
   expect_true(opentargets_is_id("Orphanet_636"))
@@ -79,12 +79,36 @@ test_that("ontology ids are told apart from free text", {
   expect_false(opentargets_is_id(NULL))
 })
 
-test_that("only the colon separator is swapped, not the case", {
-  # Open Targets ids are underscore-separated, but some ontologies keep mixed
-  # case in the body of the id. Upcasing "Orphanet_636" stops it resolving.
+test_that("the colon separator is swapped and Orphanet keeps its case", {
+  # Open Targets ids are underscore-separated, and Orphanet is written in
+  # mixed case. Upcasing "Orphanet_636" stops it resolving.
   expect_identical(opentargets_normalize_id("MONDO:0018975"), "MONDO_0018975")
   expect_identical(opentargets_normalize_id("Orphanet:636"), "Orphanet_636")
   expect_identical(opentargets_normalize_id("Orphanet_636"), "Orphanet_636")
+})
+
+test_that("a lower-case prefix is upper-cased", {
+  # opentargets_is_id() ignores case, so "mondo:0018975" was looked up as an
+  # id, sent as "mondo_0018975", and found nothing.
+  expect_identical(opentargets_normalize_id("mondo:0018975"), "MONDO_0018975")
+  expect_identical(opentargets_normalize_id("efo_0000508"), "EFO_0000508")
+  expect_identical(opentargets_normalize_id("Hp:0001250"), "HP_0001250")
+  expect_identical(opentargets_normalize_id("orphanet:636"), "Orphanet_636")
+  expect_identical(opentargets_normalize_id("ORPHANET_636"), "Orphanet_636")
+})
+
+test_that("resolve_disease sends a lower-case id in Open Targets' form", {
+  reset_transport()
+  seen <- NULL
+  httr2::local_mocked_responses(function(req) {
+    seen <<- req$body$data
+    mock_json('{"data":{"disease":{"id":"MONDO_0018975","name":"NF1"}}}')
+  })
+
+  res <- opentargets_resolve_disease("mondo:0018975")
+
+  expect_identical(res$status, "ok")
+  expect_identical(seen$variables$efoId, "MONDO_0018975")
 })
 
 # --- The disease-to-target direction -----------------------------------------
@@ -335,4 +359,59 @@ test_that("a blank id never reaches the network for either", {
   reset_transport()
   expect_identical(opentargets_drugs("")$status, "no_data")
   expect_identical(opentargets_pgx(NULL)$status, "no_data")
+})
+
+# --- Versioned Ensembl gene ids ----------------------------------------------
+
+test_that("a versioned Ensembl id is sent without its version", {
+  # Ensembl and VEP write ENSG00000141510.17. Open Targets knows the bare id
+  # only, so the versioned one found no target and came back as no_data.
+  reset_transport()
+  fixture <- read_fixture_text("opentargets_tp53.json")
+  seen <- list()
+  httr2::local_mocked_responses(function(req) {
+    seen[[length(seen) + 1]] <<- req$body$data$variables$id
+    mock_json(fixture)
+  })
+
+  res <- opentargets_gene_diseases("ENSG00000141510.17")
+  opentargets_drugs("ENSG00000141510.17")
+  opentargets_pgx("ENSG00000141510.17")
+
+  expect_identical(res$status, "ok")
+  expect_identical(
+    unlist(seen),
+    rep("ENSG00000141510", 3)
+  )
+  expect_match(
+    biohttp::body_or_null(res)$source_url[1],
+    "/evidence/ENSG00000141510/",
+    fixed = TRUE
+  )
+})
+
+# --- One value, not a vector -------------------------------------------------
+
+test_that("more than one term or id is refused before any request", {
+  # resolve_disease used to stop with "the condition has length > 1".
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"data":{"target":null}}')
+  })
+
+  expect_error(
+    opentargets_resolve_disease(c("MONDO:0018975", "asthma")),
+    "one value"
+  )
+  expect_error(
+    opentargets_gene_diseases(c("ENSG00000141510", "ENSG00000157764")),
+    "one value"
+  )
+  expect_error(
+    opentargets_disease_targets(c("MONDO_0018975", "EFO_0000508")),
+    "one value"
+  )
+  expect_identical(calls, 0L)
 })

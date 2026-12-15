@@ -93,7 +93,7 @@ dgidb_parse_genes <- function(body, symbols) {
 #'
 #' @return A biohttp envelope whose `data` is a tibble with one row per entry in
 #'   `symbols`, in the same order. See [dgidb_parse_genes()] for the columns and
-#'   for why an unknown gene is `NA` rather than `0`.
+#'   for why an unknown gene is `NA` instead of `0`.
 #'
 #' @references
 #' Cannon et al. (2024). DGIdb 5.0: rebuilding the drug-gene interaction

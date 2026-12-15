@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported Pharos fixture parses to the TDL", {
   body <- read_fixture("pharos_nf1.json")
@@ -109,4 +109,93 @@ test_that("pharos_target returns an ok envelope carrying the table", {
 test_that("a blank symbol is no_data and never reaches the network", {
   reset_transport()
   expect_identical(pharos_target("")$status, "no_data")
+})
+
+# --- More than ten targets ---------------------------------------------------
+
+# A mock that answers like the live Pharos: `count` is every target the symbols
+# name, and the list holds only the first `top` of them, or 10 when `top` is not
+# sent. One symbol can name more than one target (CDKN2A names two), so the
+# list can be longer than the symbols.
+pharos_top_mock <- function(targets, seen) {
+  function(req) {
+    top <- req$body$data$variables$top %||% 10L
+    seen$tops <- c(seen$tops, top)
+    shown <- utils::head(targets, top)
+    body <- list(
+      data = list(
+        targets = list(
+          count = length(targets),
+          targets = lapply(shown, function(sym) list(sym = sym, tdl = "Tbio"))
+        )
+      )
+    )
+    mock_json(jsonlite::toJSON(body, auto_unbox = TRUE))
+  }
+}
+
+test_that("every symbol gets its TDL when there are more than ten", {
+  # Without `top`, Pharos sends its first 10 targets and drops the rest with no
+  # sign, so the last symbols came back NA. The target order is the one a live
+  # call gave for these 14 symbols.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  symbols <- c(
+    "NF1",
+    "BRAF",
+    "KRAS",
+    "PTEN",
+    "RB1",
+    "APC",
+    "BRCA1",
+    "BRCA2",
+    "ATM",
+    "CDKN2A",
+    "TP53",
+    "EGFR",
+    "MYC",
+    "ERBB2"
+  )
+  targets <- c(
+    "BRAF",
+    "APC",
+    "RB1",
+    "BRCA2",
+    "ATM",
+    "NF1",
+    "CDKN2A",
+    "CDKN2A",
+    "KRAS",
+    "PTEN",
+    "BRCA1",
+    "EGFR",
+    "MYC",
+    "ERBB2",
+    "TP53"
+  )
+  httr2::local_mocked_responses(pharos_top_mock(targets, seen))
+
+  res <- pharos_targets(symbols)
+
+  expect_true(res$ok)
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$symbol, symbols)
+  expect_false(anyNA(out$tdl))
+})
+
+test_that("a second request reads the rest when count says there are more", {
+  # Here one symbol names five targets, so twice the symbol count is not enough
+  # and B is cut off the first page.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    pharos_top_mock(c("A", "A", "A", "A", "A", "B"), seen)
+  )
+
+  out <- biohttp::body_or_null(pharos_targets(c("A", "B")))
+
+  expect_identical(seen$tops, c(4L, 6L))
+  expect_identical(out$tdl, c("Tbio", "Tbio"))
 })

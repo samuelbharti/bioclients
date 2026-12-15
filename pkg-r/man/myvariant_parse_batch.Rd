@@ -9,7 +9,8 @@ myvariant_parse_batch(body, ids)
 \arguments{
 \item{body}{A parsed MyVariant batch response, a flat array.}
 
-\item{ids}{The MyVariant ids that were requested, in order.}
+\item{ids}{The MyVariant ids that were requested, in order. An \code{NA} or
+blank id gets a row of \code{NA}.}
 }
 \value{
 A tibble with one row per entry in \code{ids}, plus an \code{id} column.
@@ -21,7 +22,7 @@ Pure. One row per requested id, in the order asked.
 
 MyVariant reports an unknown variant as HTTP 200 with \code{notfound: true}. That
 is the source saying it has nothing, which is different from the call
-failing. Such rows come back as \code{NA} rather than being dropped, so a caller
+failing. Such rows come back as \code{NA} instead of being dropped, so a caller
 zipping by position stays aligned.
 }
 

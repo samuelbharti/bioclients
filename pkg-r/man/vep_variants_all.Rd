@@ -16,7 +16,9 @@ vep_variants_all(
 )
 }
 \arguments{
-\item{chrom, pos, ref, alt}{Variant components, all the same length.}
+\item{chrom, pos, ref, alt}{Variant components, all the same length. Unequal
+lengths are refused with an error before any request, instead of being
+recycled into variants nobody asked for.}
 
 \item{chunk_size}{Variants per request, at most \code{VEP_BATCH} (200).}
 
@@ -40,7 +42,7 @@ failing envelope's status otherwise.
 \code{\link[=vep_variants]{vep_variants()}} refuses more than the 200 VEP accepts per POST. This
 chunks the input at \code{chunk_size} and dispatches the chunks through
 \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}, so a variant table of any length is a handful
-of requests rather than a loop written at every call site.
+of requests instead of a loop written at every call site.
 }
 \section{A failed chunk is rows of NA, not a failed call}{
 
@@ -57,7 +59,7 @@ outage still reads as one.
 
 The input is put in genome order and a repeated variant is sent once, not
 once per occurrence, before it is split into chunks. Neither changes the
-contract: the return is still one row per input, in input order, and a
+promise: the return is still one row per input, in input order, and a
 repeated variant's positions all carry the same answer (which they did
 not necessarily do before, when duplicates could land in different
 chunks and see different transient failures). What it does change is how

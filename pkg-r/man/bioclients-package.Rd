@@ -25,11 +25,11 @@ offline tests exercise. See \code{\link[=mygene_parse_hits]{mygene_parse_hits()}
 
 A caller that already has a response body can use a parser on its own.
 }
-\section{What comes back}{
+\section{Return value}{
 
-Every client returns a \code{biohttp} envelope rather than raising, so a caller
+Every client returns a \code{biohttp} envelope instead of raising, so a caller
 branches on \code{res$status} and writes no \code{tryCatch()} of its own. Reach for
-\code{biohttp::body_or_null()} when the reason for a failure is genuinely not
+\code{biohttp::body_or_null()} when the reason for a failure is not
 actionable.
 
 Reaching a source that has nothing for a query is \code{no_data}, not an error.
@@ -39,10 +39,10 @@ It is an answer.
 \section{Batching}{
 
 \code{\link[=mygene_genes]{mygene_genes()}} and \code{\link[=gnomad_constraints]{gnomad_constraints()}} ask about many genes in one or a
-few requests rather than one request per gene. The round trip is where
-essentially all the time in these calls goes, so this is the difference that
-matters. Both return rows in input order, one row per input, so a caller can
-zip results onto its inputs by position.
+few requests instead of one request per gene. The round trip is where
+essentially all the time in these calls goes. Both return rows in input
+order, one row per input, so a caller can zip results onto its inputs by
+position.
 }
 
 \seealso{

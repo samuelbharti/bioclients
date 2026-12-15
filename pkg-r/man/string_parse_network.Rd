@@ -12,7 +12,7 @@ string_parse_network(body)
 \value{
 A tibble of \code{gene_a}, \code{gene_b}, and \code{score}, upper-cased. A zero-row
 tibble when there are no edges, because "no high-confidence edges" is a real
-answer about a set rather than an absence of one.
+answer about a set instead of an absence of one.
 }
 \description{
 Pure. Edge endpoints come back in STRING's \code{preferredName} space; see

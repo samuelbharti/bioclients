@@ -19,7 +19,7 @@ A tibble of \code{symbol}, \code{tdl}, and \code{source_url}, one row per entry 
 Pure. Rows come back in \code{symbols} order, one per input.
 }
 \details{
-A TDL Pharos does not recognise is reported as \code{NA} rather than passed
+A TDL Pharos does not recognise is reported as \code{NA}, not passed
 through, so a caller never has to guess whether an unexpected string is a new
 level or a typo.
 }

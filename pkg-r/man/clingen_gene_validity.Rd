@@ -15,7 +15,7 @@ A biohttp envelope whose \code{data} is the tibble described in
 }
 \description{
 Fetches the whole published CSV. See the note in the file header on why this
-is one download rather than a request per gene, and use
+is one download instead of a request per gene, and use
 \code{\link[=clingen_validity_for]{clingen_validity_for()}} to narrow the result.
 }
 \examples{

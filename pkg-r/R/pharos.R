@@ -24,18 +24,35 @@ PHAROS_WEB <- "https://pharos.nih.gov/targets"
 PHAROS_TDL_LEVELS <- c("Tclin", "Tchem", "Tbio", "Tdark")
 
 # Batch-shaped already, like DGIdb's. Both source clients pass one symbol.
+#
+# The inner `targets` list holds Pharos's first 10 targets unless `top` asks
+# for more, and drops the rest with no sign. `count` is how many there are in
+# all, so a short list can be seen and asked for again.
 PHAROS_QUERY <- paste(
-  "query($syms: [String!]) {",
-  "  targets(targets: $syms) { targets { sym tdl } }",
+  "query($syms: [String!], $top: Int) {",
+  "  targets(targets: $syms) { count targets(top: $top) { sym tdl } }",
   "}",
   sep = "\n"
 )
+
+# One POST of the targets query, asking for up to `top` targets.
+pharos_post <- function(symbols, top, ...) {
+  biohttp::post_json(
+    PHAROS_URL,
+    body = list(
+      query = PHAROS_QUERY,
+      variables = list(syms = as.list(symbols), top = as.integer(top))
+    ),
+    source = "Pharos",
+    ...
+  )
+}
 
 #' Turn a Pharos targets response into a table
 #'
 #' Pure. Rows come back in `symbols` order, one per input.
 #'
-#' A TDL Pharos does not recognise is reported as `NA` rather than passed
+#' A TDL Pharos does not recognise is reported as `NA`, not passed
 #' through, so a caller never has to guess whether an unexpected string is a new
 #' level or a typo.
 #'
@@ -89,6 +106,12 @@ pharos_parse_targets <- function(body, symbols) {
 #' One request for the whole list, because Pharos's `targets` query already takes
 #' an array.
 #'
+#' Pharos sends 10 targets unless asked for more, and one symbol can name more
+#' than one target (CDKN2A names two). So the request asks for twice as many
+#' targets as symbols. When Pharos reports more targets than that, a second
+#' request asks for all of them, so no symbol is left `NA` because the list was
+#' cut short.
+#'
 #' @param symbols Gene symbols.
 #' @param ... Passed to [biohttp::post_json()], for example `throttle`.
 #'
@@ -122,15 +145,19 @@ pharos_targets <- function(symbols, ...) {
       detail = "no usable gene symbols were supplied"
     ))
   }
-  res <- biohttp::post_json(
-    PHAROS_URL,
-    body = list(query = PHAROS_QUERY, variables = list(syms = as.list(usable))),
-    source = "Pharos",
-    ...
-  )
+  top <- 2L * length(usable)
+  res <- pharos_post(usable, top, ...)
   bad <- biohttp::graphql_error(res, "Pharos")
   if (!is.null(bad)) {
     return(bad)
+  }
+  count <- num_at(biohttp::pluck_at(res$data, "data", "targets"), "count")
+  if (!is.na(count) && count > top) {
+    res <- pharos_post(usable, count, ...)
+    bad <- biohttp::graphql_error(res, "Pharos")
+    if (!is.null(bad)) {
+      return(bad)
+    }
   }
   biohttp::status_ok(
     data = pharos_parse_targets(res$data, toupper(cleaned)),

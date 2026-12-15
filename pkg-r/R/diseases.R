@@ -76,7 +76,7 @@ diseases_parse_channel <- function(body, channel = NA_character_) {
   }
   # The map is keyed by Ensembl protein id, which is the only grounding the
   # response carries for a row. vapply over a named list keeps those names on
-  # every column, so they are stripped here rather than in each caller.
+  # every column, so they are stripped here once, not in each caller.
   protein <- names(entries) %||% rep(NA_character_, length(entries))
   tibble::tibble(
     symbol = unname(symbol[keep]),
@@ -95,7 +95,7 @@ diseases_parse_channel <- function(body, channel = NA_character_) {
 #' figure. Taking the maximum treats curated and mined evidence as
 #' interchangeable, which suits a screen looking for any support at all and
 #' suits nothing that cares where the support came from. Use
-#' [diseases_channel()] and keep the channels apart if that distinction
+#' [diseases_channel()] and keep the channels separate if that distinction
 #' matters.
 #'
 #' @param tables A list of tibbles from [diseases_parse_channel()]. `NULL`
@@ -214,9 +214,9 @@ diseases_query <- function(doid, limit) {
 #' @inheritParams diseases_channel
 #'
 #' @section A failed channel fails the call:
-#' If either channel errors, its envelope is returned rather than a combined
+#' If either channel errors, its envelope is returned instead of a combined
 #' score built from the other one. A result that silently dropped the curated
-#' channel would look like a weaker association rather than a partial answer,
+#' channel would look like a weaker association instead of a partial answer,
 #' and the envelope has no status that says "half of this is missing". Call
 #' [diseases_channel()] per channel to handle the halves separately.
 #'

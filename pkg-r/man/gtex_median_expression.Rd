@@ -17,7 +17,7 @@ given.}
 
 \item{gencode_id}{A versioned GENCODE id, for example \code{"ENSG00000141510.16"}.}
 
-\item{dataset}{The GTEx dataset. Must match the reference the id came from.}
+\item{dataset}{The GTEx dataset. Use the one the reference id came from.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }

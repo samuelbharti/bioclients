@@ -1,8 +1,7 @@
 version: 2
 updates:
   # GitHub Actions used in workflows. There is no lockfile to update for the R
-  # package: CI resolves dependencies from CRAN at run time, and biohttp comes
-  # from the Remotes: line until it is on CRAN itself.
+  # package: CI resolves dependencies, biohttp included, from CRAN at run time.
   - package-ecosystem: github-actions
     directory: /
     schedule:

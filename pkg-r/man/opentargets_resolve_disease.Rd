@@ -7,7 +7,9 @@
 opentargets_resolve_disease(term, limit = 5, ...)
 }
 \arguments{
-\item{term}{Free text, or an EFO/MONDO/HP/Orphanet id.}
+\item{term}{Free text, or an EFO/MONDO/HP/Orphanet id. An id is matched in
+any case and sent in the form \code{\link[=opentargets_disease_targets]{opentargets_disease_targets()}} describes.
+More than one value is an error.}
 
 \item{limit}{How many candidates to return for a free-text search.}
 

@@ -20,7 +20,7 @@ Pure.
 
 A gene symbol is not unique across species in Monarch, and a search returns
 the orthologs alongside the human gene under the same name. \code{taxon} is the
-only column that tells them apart. It is \code{NA} for a disease or a phenotype,
+only column that separates them. It is \code{NA} for a disease or a phenotype,
 which are not species-scoped.
 }
 

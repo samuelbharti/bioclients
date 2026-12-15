@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged --------------------------
+# --- The ported fixtures, which have to pass unchanged -----------------------
 
 test_that("the ported interaction-partners fixture parses as expected", {
   body <- read_fixture("string_tp53.json")

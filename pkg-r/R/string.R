@@ -23,8 +23,8 @@ STRING_HUMAN <- 9606L
 STRING_MIN_SCORE <- 700L
 
 # Identifiers per network call, so the query URL stays bounded. A caller that
-# exceeds it gets `truncated = TRUE` and a count rather than a silently short
-# answer, because a gene that was never queried must not be mistaken for a gene
+# exceeds it gets `truncated = TRUE` and a count instead of a silently short
+# answer, because a gene that was never queried should never read as a gene
 # measured to have no partners.
 STRING_MAX_NODES <- 500L
 
@@ -72,7 +72,7 @@ string_parse_partners <- function(body) {
 #'
 #' @return A tibble of `gene_a`, `gene_b`, and `score`, upper-cased. A zero-row
 #'   tibble when there are no edges, because "no high-confidence edges" is a real
-#'   answer about a set rather than an absence of one.
+#'   answer about a set instead of an absence of one.
 #'
 #' @inherit string_partners references
 #'
@@ -197,7 +197,7 @@ string_symbols <- function(symbols) {
 #' Interaction partners for one gene
 #'
 #' @section On STRING's content type:
-#' STRING serves JSON as `text/json` rather than `application/json`. A client
+#' STRING serves JSON as `text/json` instead of `application/json`. A client
 #' that trusts the content-type header rejects a perfectly good body. `biohttp`
 #' parses with `check_type = FALSE`, so this works, but it is the reason not to
 #' "tidy" that up.
@@ -372,7 +372,7 @@ string_network <- function(
     return(res)
   }
   edges <- string_parse_network(res$data)
-  # Only worth a second request when there is something to translate.
+  # A second request only when there is something to translate.
   if (isTRUE(reconcile) && nrow(edges) > 0) {
     mapped <- string_map_ids(syms, species, ...)
     if (isTRUE(mapped$ok)) {

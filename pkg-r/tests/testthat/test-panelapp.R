@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported PanelApp fixture parses as expected", {
   body <- read_fixture("panelapp_panel.json")
@@ -13,8 +13,8 @@ test_that("the ported PanelApp fixture parses as expected", {
 # --- The confidence level is returned, not converted -------------------------
 
 test_that("every gene comes back, red included", {
-  # genescout keeps green and amber and drops red. Deciding red is not worth
-  # seeing is the caller's call, so all four genes are returned here.
+  # genescout keeps green and amber and drops red. Deciding to hide red is
+  # the caller's call, so all four genes are returned here.
   body <- read_fixture("panelapp_panel.json")
   out <- panelapp_parse_panel(body)
 
@@ -33,7 +33,7 @@ test_that("the traffic-light level is named, not weighted", {
   expect_type(out$level, "character")
 })
 
-test_that("an unknown confidence level is NA rather than a guess", {
+test_that("an unknown confidence level is NA instead of a guess", {
   body <- list(
     id = 1,
     genes = list(
@@ -89,6 +89,24 @@ test_that("an index page parses, and a bare list of panels does too", {
   expect_identical(out$id, "255")
   expect_identical(out$disorders[[1]], c("Neurofibromatosis type 1", "NF1"))
   expect_identical(panelapp_parse_index(page$results)$id, "255")
+})
+
+test_that("each panel's source_url carries its own id", {
+  # tibble() evaluates columns in order, so a URL built from `id[keep]` after
+  # the `id` column exists subsets the ids twice. That only shows once a
+  # record without an id has been dropped.
+  page <- list(
+    results = list(
+      list(id = 1, name = "A"),
+      list(name = "no id"),
+      list(id = 2, name = "B"),
+      list(id = 3, name = "C")
+    )
+  )
+  out <- panelapp_parse_index(page)
+
+  expect_identical(out$id, c("1", "2", "3"))
+  expect_identical(basename(out$source_url), out$id)
 })
 
 test_that("a panel with no relevant disorders gets an empty vector", {
@@ -157,7 +175,7 @@ test_that("a failure on the first page is returned, not swallowed", {
 
 # --- The detail client -------------------------------------------------------
 
-test_that("a non-numeric panel id is refused rather than pasted into the path", {
+test_that("a non-numeric panel id is refused, not pasted into the path", {
   reset_transport()
   res <- panelapp_panel("255/../../admin")
 

@@ -7,7 +7,9 @@
 vep_variants(chrom, pos, ref, alt, options = vep_default_options(), ...)
 }
 \arguments{
-\item{chrom, pos, ref, alt}{Variant components, all the same length.}
+\item{chrom, pos, ref, alt}{Variant components, all the same length. Unequal
+lengths are refused with an error before any request, instead of being
+recycled into variants nobody asked for.}
 
 \item{options}{A named list of VEP request flags. See
 \code{\link[=vep_default_options]{vep_default_options()}} for the supported flags and what each one adds to

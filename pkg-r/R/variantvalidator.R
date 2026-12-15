@@ -3,11 +3,11 @@
 # Ported from a sibling app's api_variantvalidator.R.
 #
 # Used as an independent second opinion on an HGVS string. Its validation
-# warnings are the real rejection reasons, so they are returned rather than
+# warnings are the real rejection reasons, so they are returned instead of
 # collapsed into a pass/fail.
 #
 # Single-variant endpoint, throttled to the documented 4 per second, so this is a
-# targeted check on the rows that need one rather than a bulk pass.
+# targeted check on the rows that need one instead of a bulk pass.
 #
 # Endpoint: https://rest.variantvalidator.org
 
@@ -23,8 +23,14 @@ VARIANTVALIDATOR_THROTTLE <- list(capacity = 4, fill_time_s = 1)
 #' @section The response is keyed by the answer, not by a fixed name:
 #' VariantValidator returns an object whose key is the **normalized** variant,
 #' which is not known before the call. `flag` and `metadata` are the only fixed
-#' keys, so the record is found by removing those rather than by looking up a
+#' keys, so the record is found by removing those instead of by looking up a
 #' name. A parser expecting a fixed key finds nothing.
+#'
+#' @section A rejected variant is not resolved:
+#' When VariantValidator rejects a variant, for example for a wrong reference
+#' base, it answers HTTP 200 with `flag` set to `"warning"` or `"error"`, and
+#' keys the record `validation_warning_1` instead of a variant. That row has
+#' `resolved = FALSE` and `normalized = NA`, and `warnings` says why.
 #'
 #' @param body A parsed VariantValidator response.
 #' @param submitted The HGVS string that was sent.
@@ -57,12 +63,16 @@ variantvalidator_parse <- function(body, submitted = NA_character_) {
     "vcf",
     default = list()
   )
+  # A rejection still comes back as HTTP 200, keyed validation_warning_1.
+  rejected <- chr_at(body, "flag") %in%
+    c("warning", "error") ||
+    grepl("^validation_warning", keys[1])
   tibble::tibble(
-    resolved = TRUE,
+    resolved = !rejected,
     submitted = as.character(
       submitted %||% record$submitted_variant %||% keys[1]
     ),
-    normalized = keys[1],
+    normalized = if (rejected) NA_character_ else keys[1],
     gene = as.character(record$gene_symbol %||% NA_character_),
     protein = as.character(
       biohttp::pluck_at(
@@ -91,7 +101,10 @@ variantvalidator_parse <- function(body, submitted = NA_character_) {
 
 #' Validate and normalize one HGVS variant
 #'
-#' @param hgvs An HGVS transcript variant.
+#' The HGVS string is percent-encoded before it goes into the URL path, so
+#' characters like `?`, `(` and `*` reach VariantValidator intact.
+#'
+#' @param hgvs One HGVS transcript variant. More than one value is an error.
 #' @param build A genome build.
 #' @param throttle A throttle spec. Defaults to the documented 4 per second.
 #' @param ... Passed to [biohttp::get_json()].
@@ -118,6 +131,7 @@ variantvalidator_normalize <- function(
   throttle = VARIANTVALIDATOR_THROTTLE,
   ...
 ) {
+  check_one_value(hgvs, quote(hgvs), "hgvs", "Call this once per variant.")
   if (biohttp::is_blank(hgvs)) {
     return(biohttp::status_no_data(
       source = "VariantValidator",
@@ -126,11 +140,14 @@ variantvalidator_normalize <- function(
   }
   res <- biohttp::get_json(
     VARIANTVALIDATOR_URL,
+    # The HGVS string is percent-encoded, because it goes into the path. Sent
+    # as is, the ? in an uncertain range like c.(?_-1)_(*1_?)del ends the path
+    # there, and the rest is read as a query string.
     path = paste(
       "VariantValidator",
       "variantvalidator",
       build,
-      as.character(hgvs),
+      utils::URLencode(as.character(hgvs), reserved = TRUE),
       "all",
       sep = "/"
     ),

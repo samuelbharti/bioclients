@@ -7,7 +7,8 @@
 hpo_term(id, ...)
 }
 \arguments{
-\item{id}{An HP id, for example \code{"HP:0001250"}.}
+\item{id}{An HP id, for example \code{"HP:0001250"}. One value: more than one is
+an error.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }

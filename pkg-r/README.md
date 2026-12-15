@@ -10,9 +10,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/bioclients/blob/main/LICENSE)
 <!-- badges: end -->
 
-Look up genes, variants and proteins from R. One consistent way to call gnomAD,
-ClinVar, UniProt, Ensembl and the other databases you already use, instead of
-writing a client for each one.
+bioclients looks up genes, variants and proteins from R. It calls gnomAD,
+ClinVar, UniProt, Ensembl and 25 other databases in the same way, so you do not
+have to write a client for each one.
 
 Each database gets one client, split in two. One half makes the request. The
 other turns the answer into a table, and that half needs no network at all, so
@@ -41,7 +41,7 @@ install.packages("bioclients", repos = "https://samuelbharti.r-universe.dev")
 
 ## Usage
 
-Every call returns a `biohttp` envelope rather than raising, so you branch on
+Every call returns a `biohttp` envelope instead of raising, so you branch on
 `res$status` and write no `tryCatch()` of your own.
 
 ```r
@@ -81,7 +81,7 @@ biohttp::body_or_null(res)
 #>   BRAF       673
 ```
 
-A miss is a row of `NA` rather than a missing row, because a shorter table
+A miss is a row of `NA` instead of a missing row, because a shorter table
 silently shifts every row after it onto the wrong gene.
 
 ### The parser runs without a network
@@ -98,9 +98,28 @@ mygene_parse_hits(body, symbol = "TP53")
 
 Every client exports its parser separately, so a caller that already holds a
 response body never has to make the request again, and every parser is tested
-against a stored body rather than a live service.
+against a stored body instead of a live service.
 
-## Where the traps are written down
+## Articles
+
+[Services by category](https://www.samuelbharti.com/bioclients/articles/services.html)
+lists the 29 services grouped by the question they answer, with the identifier
+each one takes. Worked examples, run against the live services:
+
+- [Get started](https://www.samuelbharti.com/bioclients/articles/bioclients.html):
+  the envelope, batch calls, identifiers and parsers.
+- [Annotate a list of variants](https://www.samuelbharti.com/bioclients/articles/annotate-variants.html):
+  Ensembl VEP, gnomAD and ClinVar in one table, one row per variant.
+- [Profile a list of candidate genes](https://www.samuelbharti.com/bioclients/articles/gene-list.html):
+  constraint, curated validity and disease association for each gene.
+- [From a disease to a gene list](https://www.samuelbharti.com/bioclients/articles/disease-genes.html):
+  what Open Targets, ClinGen and PanelApp each say about one disease.
+- [Place a missense variant on the protein](https://www.samuelbharti.com/bioclients/articles/protein-context.html):
+  domains, structures and other changes at one residue.
+- [Large jobs](https://www.samuelbharti.com/bioclients/articles/large-jobs.html):
+  failed requests, caching and rate limits.
+
+## Known service quirks
 
 Behaviour that cost real debugging time to establish is recorded as a comment at
 the call site, pinned by a test, and collected in the

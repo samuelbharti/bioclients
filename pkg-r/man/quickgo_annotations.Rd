@@ -7,7 +7,8 @@
 quickgo_annotations(
   accession,
   aspect = c("biological_process", "molecular_function", "cellular_component"),
-  limit = 100,
+  limit = QUICKGO_PAGE_MAX,
+  max_pages = 10,
   ...
 )
 }
@@ -17,17 +18,25 @@ quickgo_annotations(
 \item{aspect}{One of \code{"biological_process"}, \code{"molecular_function"}, or
 \code{"cellular_component"}.}
 
-\item{limit}{Maximum annotation rows to ask for. Remember these are evidence
-lines rather than terms, so this is not a term count.}
+\item{limit}{Annotation lines per page, from 1 to 200, QuickGO's maximum.
+These are evidence lines, not terms, so this is not a term count.}
 
-\item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
+\item{max_pages}{The most pages to read. A cap on the number of requests.}
+
+\item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}} and \code{\link[biohttp:get_json_many]{biohttp::get_json_many()}},
+for example \code{throttle}.}
 }
 \value{
 A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=quickgo_parse_annotations]{quickgo_parse_annotations()}}.
 }
 \description{
-GO annotations for a UniProt accession
+QuickGO sends its annotation lines in pages of at most 200. Every page is
+read, up to \code{max_pages}, and the lines from all pages are collapsed to one
+row per term. When \code{max_pages} stops the paging before the last page, the
+result is still \code{ok}, and the envelope's \code{detail} says how many lines were
+read out of how many. If a later page fails, that failing envelope is
+returned instead of a table that is silently short.
 }
 \examples{
 \donttest{

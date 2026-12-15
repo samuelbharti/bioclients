@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged ---------------------------
+# --- The ported fixtures, which have to pass unchanged ------------------------
 
 test_that("the ported genescout fixture parses as expected", {
   body <- read_fixture("europepmc_nf1.json")
@@ -92,7 +92,7 @@ test_that("a quote inside a term cannot close the phrase early", {
   expect_identical(europepmc_query("BRAF\" OR x:\""), "\"BRAF OR x:\"")
 })
 
-test_that("blank terms are dropped rather than quoted empty", {
+test_that("blank terms are dropped, not quoted empty", {
   expect_identical(europepmc_query("BRAF", NA, ""), "\"BRAF\"")
   expect_null(europepmc_query(""))
   expect_null(europepmc_query())
@@ -108,7 +108,7 @@ test_that("the zero fixture is a real count, not a missing one", {
 })
 
 test_that("a count of zero comes back ok, not no_data", {
-  # A gene with no literature must not be indistinguishable from an outage. A
+  # A gene with no literature has to look different from an outage. A
   # caller treating absence as evidence would otherwise read an outage as
   # evidence.
   reset_transport()
@@ -175,4 +175,21 @@ test_that("a blank query never reaches the network", {
   reset_transport()
   expect_identical(europepmc_search("")$status, "no_data")
   expect_identical(europepmc_count(NULL)$status, "no_data")
+})
+
+# --- One query per call ------------------------------------------------------
+
+test_that("more than one query is refused before any request", {
+  # These used to fail inside httr2 with an error that did not say what was
+  # wrong.
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json("{}")
+  })
+
+  expect_error(europepmc_search(c("NF1", "TP53")), "`query` expects one value")
+  expect_error(europepmc_count(c("NF1", "TP53")), "`query` expects one value")
+  expect_identical(calls, 0L)
 })

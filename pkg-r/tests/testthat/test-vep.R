@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported VEP fixture parses as expected", {
   body <- read_fixture("vep_region.json")
@@ -15,7 +15,7 @@ test_that("the ported VEP fixture parses as expected", {
 test_that("AlphaMissense is read from inside the transcript", {
   # It lives at transcript_consequences[].alphamissense, never at the top level.
   # Reading it from the top finds nothing, which reads as "VEP does not serve
-  # AlphaMissense" rather than as a bug.
+  # AlphaMissense" instead of as a bug.
   element <- list(
     most_severe_consequence = "missense_variant",
     transcript_consequences = list(list(
@@ -42,7 +42,7 @@ test_that("a top-level AlphaMissense is not where it is looked for", {
   expect_true(is.na(vep_parse_element(element)$alphamissense))
 })
 
-# --- Trap: the body must be a JSON array -------------------------------------
+# --- Trap: the body has to be a JSON array -----------------------------------
 
 test_that("variants serialises as an array, not an object", {
   # A named R list becomes a JSON object and VEP answers 500. unname() is
@@ -63,7 +63,7 @@ test_that("variants serialises as an array, not an object", {
 
 # --- Trap: the verified batch cap --------------------------------------------
 
-test_that("more than 200 variants is refused rather than truncated", {
+test_that("more than 200 variants is refused, not truncated", {
   reset_transport()
   n <- VEP_BATCH + 1
   expect_error(
@@ -213,7 +213,7 @@ test_that("dbNSFP is refused", {
   )
 })
 
-test_that("unnamed options are refused rather than sent as garbage", {
+test_that("unnamed options are refused, not sent as garbage", {
   expect_error(vep_query_string(list(1, 2)), "named")
 })
 
@@ -291,7 +291,7 @@ test_that("the recorded frequency batch fills the predictor columns", {
   expect_equal(out$revel[1], 0.368)
   expect_equal(out$cadd_phred[3], 17.55)
   # SpliceAI reports four delta scores per transcript. All zero here, which is
-  # an answer rather than an absence.
+  # an answer, not an absence.
   expect_equal(out$spliceai_ds_ag[1], 0)
   expect_equal(out$spliceai_max[1], 0)
   expect_true(is.na(out$spliceai_max[2]))
@@ -458,6 +458,21 @@ test_that("clin_sig falls back to the union when there is no per-allele form", {
   )
 })
 
+test_that("an allele missing from clin_sig_allele gets NA, not the union", {
+  # Modelled on rs113488022: the site is A/C/G/T and clin_sig_allele lists
+  # only T and C. The union in clin_sig belongs to those two alleles, so
+  # handing it to G would give G a significance ClinVar never gave it.
+  element <- list(
+    allele_string = "A/G",
+    colocated_variants = list(list(
+      id = "rs1",
+      clin_sig_allele = "T:pathogenic;C:likely_pathogenic",
+      clin_sig = list("pathogenic", "likely_pathogenic")
+    ))
+  )
+  expect_true(is.na(vep_parse_colocated(element)$clin_sig))
+})
+
 test_that("the batch row carries both halves and the empty row matches", {
   body <- read_fixture("vep_region_indels_freq.json")
   out <- vep_parse_batch(body, c(vep_key("17", 7676154, "G", "C"), "9-1-A-T"))
@@ -569,6 +584,26 @@ test_that("no variants is no_data and never reaches the network", {
     vep_variants(character(), integer(), character(), character())$status,
     "no_data"
   )
+})
+
+test_that("components of unequal length are refused before any request", {
+  # R would recycle the shorter vectors into variants nobody asked for.
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json("[]")
+  })
+
+  expect_error(
+    vep_variants(c("1", "2"), 1, "A", "T"),
+    "chrom, pos, ref and alt have to be the same length"
+  )
+  expect_error(
+    vep_variants_all(c("1", "2"), c(1, 2), "A", "T"),
+    "chrom, pos, ref and alt have to be the same length"
+  )
+  expect_false(called)
 })
 
 # --- Chunking through post_json_many -----------------------------------------

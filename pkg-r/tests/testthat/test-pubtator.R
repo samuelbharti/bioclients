@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged ---------------------------
+# --- The ported fixtures, which have to pass unchanged ------------------------
 
 test_that("the ported PubTator fixture parses as expected", {
   body <- read_fixture("pubtator_search_tp53.json")
@@ -37,7 +37,7 @@ test_that("the zero fixture is a real count with no results", {
 test_that("a count of zero comes back ok, not no_data", {
   # PubTator has searched the whole corpus either way, so 0 is a measurement.
   # Contrast impc.R, where 0 is refused because "no phenotype found" cannot be
-  # told apart from "never phenotyped".
+  # told from "never phenotyped".
   reset_transport()
   httr2::local_mocked_responses(function(req) {
     mock_json('{"results":[],"count":0}')
@@ -72,7 +72,7 @@ test_that("the symbol is the fallback when there is no Entrez id", {
   expect_identical(pubtator_entity("TP53", NULL), "@GENE_TP53")
 })
 
-test_that("a non-numeric entrez falls back rather than being sent", {
+test_that("a non-numeric entrez falls back instead of being sent", {
   expect_identical(pubtator_entity("TP53", "not-an-id"), "@GENE_TP53")
 })
 
@@ -114,4 +114,27 @@ test_that("no usable gene never reaches the network", {
   reset_transport()
   expect_identical(pubtator_gene_literature("")$status, "no_data")
   expect_identical(pubtator_gene_literature(NULL, NULL)$status, "no_data")
+})
+
+# --- The year ----------------------------------------------------------------
+
+test_that("year is the four-digit year, not the full date", {
+  # PubTator3 sends `date` as an ISO time, "2022-12-15T00:00:00Z" in the
+  # fixture.
+  body <- read_fixture("pubtator_search_tp53.json")
+  out <- pubtator_parse_results(body)
+
+  expect_identical(body$results[[1]]$date, "2022-12-15T00:00:00Z")
+  expect_identical(out$year[1], "2022")
+  expect_true(all(is.na(out$year) | grepl("^[0-9]{4}$", out$year)))
+})
+
+test_that("a date with no year in front is NA", {
+  body <- list(
+    results = list(
+      list(pmid = 1, date = "unknown"),
+      list(pmid = 2)
+    )
+  )
+  expect_identical(pubtator_parse_results(body)$year, c(NA_character_, NA))
 })

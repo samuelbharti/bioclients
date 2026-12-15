@@ -17,7 +17,7 @@ A tibble with one row per entry in \code{variant_ids}, same order. See
 }
 \description{
 Pure. The batched query uses aliases \code{v1}, \code{v2}, and so on, so rows are
-mapped back by alias index rather than by the echoed id. A variant gnomAD
+mapped back by alias index instead of by the echoed id. A variant gnomAD
 has not seen comes back as \code{null} under its alias, with a
 "Variant not found" entry in \code{errors}, and becomes a row of \code{NA}.
 }

@@ -2,17 +2,17 @@
 #
 # Ported from a sibling app's api_vep.R.
 #
-# FOUR TRAPS, ALL ENCODED AS CODE RATHER THAN LEFT AS COMMENTS TO REDISCOVER.
+# FOUR TRAPS, ALL ENCODED AS CODE, NOT LEFT AS COMMENTS TO REDISCOVER.
 #
 # 1. The POST cap is exactly 200. A 201st returns an error body. Verified
 #    against the live API, not a tuning guess.
 #
 # 2. AlphaMissense lives at transcript_consequences[].alphamissense, never at the
 #    top level. Reading it from the top level finds nothing, which reads as "VEP
-#    does not serve AlphaMissense" rather than as a bug.
+#    does not serve AlphaMissense" instead of as a bug.
 #
-# 3. The `variants` body must serialise as a JSON ARRAY. A named R list becomes a
-#    JSON object and VEP answers 500. unname() is load-bearing.
+# 3. The `variants` body has to serialise as a JSON ARRAY. A named R list
+#    becomes a JSON object and VEP answers 500. unname() is load-bearing.
 #
 # 4. dbNSFP=<cols> is deliberately never requested. It returns comma-joined
 #    multi-transcript strings in dbNSFP's own order, which is NOT aligned to the
@@ -29,7 +29,7 @@
 #    neither.
 #
 # AND: VEP does not promise response order, so results are matched back by
-# variant identity rather than by array position.
+# variant identity instead of by array position.
 #
 # Endpoint: https://rest.ensembl.org/vep/homo_sapiens/region
 
@@ -77,7 +77,7 @@ vep_default_throttle <- function() {
 #' The request flags VEP is asked for by default
 #'
 #' Pure. The default for the `options` argument of [vep_variants()] and
-#' [vep_variants_all()]. Start from this and add to it rather than replacing
+#' [vep_variants_all()]. Start from this and add to it instead of replacing
 #' it, because `vcf_string` is one of the identities results are matched on
 #' and `mane` is what [vep_pick_transcript()] chooses by.
 #'
@@ -95,7 +95,7 @@ vep_default_throttle <- function() {
 #' * `hgvs`: `hgvsc` and `hgvsp` notation per transcript.
 #' * `canonical`: marks the canonical transcript.
 #' * `pick`, `pick_allele_gene`: ask VEP to return one transcript per variant
-#'   or per allele and gene, rather than all of them.
+#'   or per allele and gene, instead of all of them.
 #' * `protein`, `domains`, `variant_class`: extra transcript annotation, carried
 #'   through untouched in the response for a caller parsing it directly.
 #' * `LoF`: LOFTEE, read into the `lof` column.
@@ -124,7 +124,7 @@ vep_query_string <- function(options) {
   }
   labels <- names(options)
   if (is.null(labels) || any(is.na(labels) | !nzchar(labels))) {
-    stop("VEP options must be a named list of flags", call. = FALSE)
+    stop("VEP options have to be a named list of flags", call. = FALSE)
   }
   if ("dbNSFP" %in% labels) {
     stop(
@@ -152,6 +152,23 @@ vep_query_string <- function(options) {
     )
   }
   paste(parts, collapse = "&")
+}
+
+# The four variant components have to line up one to one. R would recycle a
+# shorter vector into variants nobody asked for, or order() would fail
+# halfway through, so unequal lengths are refused before anything is sent.
+vep_check_lengths <- function(chrom, pos, ref, alt) {
+  sizes <- c(length(chrom), length(pos), length(ref), length(alt))
+  if (length(unique(sizes)) > 1) {
+    stop(
+      "chrom, pos, ref and alt have to be the same length, not ",
+      paste(sizes[1:3], collapse = ", "),
+      " and ",
+      sizes[[4]],
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
 }
 
 #' Build a VEP region string from variant components
@@ -343,7 +360,7 @@ vep_pick_transcript <- function(element) {
 #'
 #' @export
 vep_parse_element <- function(element) {
-  # Named `picked` rather than `transcript` because tibble() exposes each
+  # Named `picked` instead of `transcript` because tibble() exposes each
   # column to the arguments after it, and a `transcript` column is defined
   # below. A local of the same name would be shadowed by the column halfway
   # through the call and every later field would read off a string.
@@ -446,7 +463,7 @@ vep_empty_row <- function() {
 # The alternate allele as VEP reports it after trimming: "C" for an SNV, "A"
 # for an insertion sent as T>TA, "-" for a deletion. This is the key VEP uses
 # for the per-allele frequencies and clinical significance on a colocated
-# variant, so it is read from the element rather than rebuilt from the input.
+# variant, so it is read from the element, not rebuilt from the input.
 vep_element_allele <- function(element) {
   alleles <- strsplit(
     biohttp::pluck_at(element, "allele_string", default = ""),
@@ -489,45 +506,47 @@ vep_max_population_af <- function(frequencies, prefix) {
 }
 
 # Clinical significance for the element's allele. `clin_sig_allele` is the
-# per-allele form, "C:pathogenic;T:benign", and is what tells the alleles of a
-# multi-allelic site apart. A deletion's allele is "-" and its prefix in that
-# string is empty. `clin_sig` is the union over all alleles and is the fallback
-# when the per-allele form is absent.
+# per-allele form, "C:pathogenic;T:benign", and is what separates the alleles
+# of a multi-allelic site. A deletion's allele is "-" and its prefix in that
+# string is empty. `clin_sig` is the union over all alleles and is read only
+# when the per-allele form is absent. When the per-allele form is there but
+# has no entry for this allele, the answer is NA: the union belongs to the
+# alleles that are listed, and reading it would hand their significance to
+# an allele ClinVar has no entry for.
 vep_clin_sig <- function(record, element) {
   per_allele <- chr_at(record, "clin_sig_allele")
-  if (!is.na(per_allele) && nzchar(per_allele)) {
-    allele <- vep_element_allele(element)
-    if (!is.na(allele)) {
-      prefix <- if (identical(allele, "-")) "" else allele
-      entries <- strsplit(per_allele, ";", fixed = TRUE)[[1]]
-      mine <- vapply(
-        entries,
-        function(entry) {
-          pair <- regmatches(
-            entry,
-            regexpr(":", entry, fixed = TRUE),
-            invert = TRUE
-          )[[1]]
-          if (length(pair) == 2 && identical(pair[[1]], prefix)) {
-            pair[[2]]
-          } else {
-            NA_character_
-          }
-        },
-        character(1),
-        USE.NAMES = FALSE
-      )
-      mine <- unique(mine[!is.na(mine)])
-      if (length(mine) > 0) {
-        return(paste(mine, collapse = ";"))
-      }
-    }
+  if (is.na(per_allele) || !nzchar(per_allele)) {
+    all <- unique(as.character(unlist(
+      biohttp::pluck_at(record, "clin_sig", default = list()),
+      use.names = FALSE
+    )))
+    return(if (length(all) == 0) NA_character_ else paste(all, collapse = ";"))
   }
-  all <- unique(as.character(unlist(
-    biohttp::pluck_at(record, "clin_sig", default = list()),
-    use.names = FALSE
-  )))
-  if (length(all) == 0) NA_character_ else paste(all, collapse = ";")
+  allele <- vep_element_allele(element)
+  if (is.na(allele)) {
+    return(NA_character_)
+  }
+  prefix <- if (identical(allele, "-")) "" else allele
+  entries <- strsplit(per_allele, ";", fixed = TRUE)[[1]]
+  mine <- vapply(
+    entries,
+    function(entry) {
+      pair <- regmatches(
+        entry,
+        regexpr(":", entry, fixed = TRUE),
+        invert = TRUE
+      )[[1]]
+      if (length(pair) == 2 && identical(pair[[1]], prefix)) {
+        pair[[2]]
+      } else {
+        NA_character_
+      }
+    },
+    character(1),
+    USE.NAMES = FALSE
+  )
+  mine <- unique(mine[!is.na(mine)])
+  if (length(mine) == 0) NA_character_ else paste(mine, collapse = ";")
 }
 
 #' Turn the colocated variants of a VEP element into a table row
@@ -541,10 +560,12 @@ vep_clin_sig <- function(record, element) {
 #' Frequencies are only present when `af`, `af_gnomade` or `af_gnomadg` was
 #' requested, see [vep_default_options()]. `gnomadg_af_max` and
 #' `gnomade_af_max` are the largest per-population frequency of that source,
-#' which is what a rarity filter wants rather than the overall frequency.
+#' which is what a rarity filter wants instead of the overall frequency.
 #' `clin_sig` is the significance of the element's own allele where VEP
 #' reports it per allele, so the alleles of a multi-allelic site do not share
-#' one answer.
+#' one answer. When the per-allele form lists other alleles but not this one,
+#' `clin_sig` is `NA`. VEP's `clin_sig` field, the union over all alleles, is
+#' read only when there is no per-allele form at all.
 #'
 #' @param element One parsed VEP result element.
 #'
@@ -655,7 +676,9 @@ vep_parse_batch <- function(body, keys) {
 
 #' Consequence predictions for many variants
 #'
-#' @param chrom,pos,ref,alt Variant components, all the same length.
+#' @param chrom,pos,ref,alt Variant components, all the same length. Unequal
+#'   lengths are refused with an error before any request, instead of being
+#'   recycled into variants nobody asked for.
 #' @param options A named list of VEP request flags. See
 #'   [vep_default_options()] for the supported flags and what each one adds to
 #'   the result.
@@ -688,6 +711,7 @@ vep_variants <- function(
   options = vep_default_options(),
   ...
 ) {
+  vep_check_lengths(chrom, pos, ref, alt)
   n <- length(chrom)
   if (n == 0) {
     return(biohttp::status_no_data(
@@ -712,7 +736,7 @@ vep_variants <- function(
     # matched on.
     paste0(VEP_URL, "?", vep_query_string(options)),
     # unname() is load-bearing: a named list serialises as a JSON object and VEP
-    # answers 500. The value must be a JSON array.
+    # answers 500. The value has to be a JSON array.
     body = list(variants = unname(as.list(regions))),
     source = "VEP",
     ...
@@ -732,7 +756,7 @@ vep_variants <- function(
 #' [vep_variants()] refuses more than the 200 VEP accepts per POST. This
 #' chunks the input at `chunk_size` and dispatches the chunks through
 #' [biohttp::post_json_many()], so a variant table of any length is a handful
-#' of requests rather than a loop written at every call site.
+#' of requests instead of a loop written at every call site.
 #'
 #' @section A failed chunk is rows of NA, not a failed call:
 #' Following [gnomad_constraints()]. Each chunk's envelope is inspected on its
@@ -746,7 +770,7 @@ vep_variants <- function(
 #' @section Sorted and deduplicated before chunking:
 #' The input is put in genome order and a repeated variant is sent once, not
 #' once per occurrence, before it is split into chunks. Neither changes the
-#' contract: the return is still one row per input, in input order, and a
+#' promise: the return is still one row per input, in input order, and a
 #' repeated variant's positions all carry the same answer (which they did
 #' not necessarily do before, when duplicates could land in different
 #' chunks and see different transient failures). What it does change is how
@@ -790,6 +814,7 @@ vep_variants_all <- function(
   throttle = vep_default_throttle(),
   ...
 ) {
+  vep_check_lengths(chrom, pos, ref, alt)
   n <- length(chrom)
   if (n == 0) {
     return(biohttp::status_no_data(
@@ -799,7 +824,7 @@ vep_variants_all <- function(
   }
   if (chunk_size < 1 || chunk_size > VEP_BATCH) {
     stop(
-      "chunk_size must be between 1 and ",
+      "chunk_size has to be between 1 and ",
       VEP_BATCH,
       ", the verified VEP limit per request",
       call. = FALSE

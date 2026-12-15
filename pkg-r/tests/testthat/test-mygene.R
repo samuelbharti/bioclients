@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported MyGene fixture parses to the expected gene", {
   body <- read_fixture("mygene_tp53.json")
@@ -45,7 +45,7 @@ test_that("a deliberate alias still falls back to the best-scored hit", {
   expect_identical(mygene_pick_hit(hits, "p53")$entrezgene, "7157")
 })
 
-test_that("picking from no hits is NULL rather than an error", {
+test_that("picking from no hits is NULL instead of an error", {
   expect_null(mygene_pick_hit(list(), "TP53"))
   expect_null(mygene_pick_hit(NULL, "TP53"))
 })
@@ -120,7 +120,7 @@ test_that("a blank identifier is no_data and never reaches the network", {
   expect_identical(res$status, "no_data")
 })
 
-test_that("an empty hit list is no_data rather than a wrong gene", {
+test_that("an empty hit list is no_data instead of a wrong gene", {
   reset_transport()
   httr2::local_mocked_responses(function(req) mock_json('{"hits":[]}'))
   expect_identical(mygene_gene("NOSUCHGENE")$status, "no_data")
@@ -144,7 +144,7 @@ test_that("a transport failure passes the envelope straight through", {
 test_that("HGNC is requested, and it is upper case", {
   # Every other field is lower case. MyGene names this one HGNC in both the
   # request and the response, so asking for `hgnc` returns nothing and reads as
-  # "this gene has no HGNC id" rather than as a mistake.
+  # "this gene has no HGNC id" instead of as a mistake.
   reset_transport()
   url <- NULL
   httr2::local_mocked_responses(function(req) {
@@ -160,7 +160,7 @@ test_that("HGNC is requested, and it is upper case", {
 
 test_that("the HGNC id is read off a hit", {
   # The stored response predates the field, so this is pinned against a record
-  # rather than against the fixture.
+  # and not against the fixture.
   body <- list(hits = list(list(symbol = "TP53", HGNC = "11998")))
   out <- mygene_parse_hits(body, "TP53")
 
@@ -365,13 +365,18 @@ test_that("genomic_pos is requested, both the chromosome and the id", {
 # --- The batch client and its chunking ---------------------------------------
 
 # A mock that answers each batch POST with one hit per query it was sent,
-# echoing the query the way MyGene does. `fail_when` makes a chunk fail.
-mygene_chunk_mock <- function(seen, fail_when = function(queries) FALSE) {
+# echoing the query the way MyGene does. `fail_when` makes a chunk fail with
+# `fail_status`.
+mygene_chunk_mock <- function(
+  seen,
+  fail_when = function(queries) FALSE,
+  fail_status = 503L
+) {
   function(req) {
     queries <- unlist(req$body$data$q, use.names = FALSE)
     seen$calls <- c(seen$calls, list(queries))
     if (isTRUE(fail_when(queries))) {
-      return(httr2::response(status_code = 503))
+      return(httr2::response(status_code = fail_status))
     }
     hits <- lapply(queries, function(query) {
       list(query = query, symbol = query, entrezgene = paste0("id_", query))
@@ -398,7 +403,7 @@ test_that("mygene_genes returns one row per input in input order", {
 
 test_that("the batch is chunked at the MyGene limit", {
   # 1001 identifiers is two requests: 1000 and 1. MyGene answers a body over
-  # the limit with an error rather than a truncated result.
+  # the limit with an error instead of a truncated result.
   skip_if_not_installed("jsonlite")
   reset_transport()
   seen <- new.env()
@@ -436,7 +441,7 @@ test_that("chunks merge in input order even when a later chunk answers first", {
   )
 })
 
-test_that("a failed chunk becomes NA rows rather than failing the call", {
+test_that("a failed chunk becomes NA rows instead of failing the call", {
   skip_if_not_installed("jsonlite")
   reset_transport()
   seen <- new.env()
@@ -490,4 +495,117 @@ test_that("duplicates and blanks are sent once and still fill every row", {
   out <- biohttp::body_or_null(res)
   expect_identical(nrow(out), 3L)
   expect_identical(out$entrez, c("id_TP53", NA, "id_TP53"))
+})
+
+# --- A failed chunk is not a miss --------------------------------------------
+
+test_that("a row from a failed chunk carries the failing status", {
+  # A failed chunk and a gene MyGene does not know both gave a row of NA under
+  # an ok envelope, so a caller could not tell an outage from a miss.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  withr::local_envvar(BIOHTTP_RATELIMIT_DEFAULT_PAUSE = "0")
+  withr::defer(reset_transport())
+  seen <- new.env()
+  seen$calls <- list()
+  httr2::local_mocked_responses(mygene_chunk_mock(
+    seen,
+    fail_when = function(queries) "C" %in% queries,
+    fail_status = 429L
+  ))
+
+  res <- mygene_genes(
+    c("A", "B", "C", "D", "E"),
+    chunk_size = 2,
+    max_tries = 1
+  )
+
+  expect_identical(res$status, "ok")
+  out <- biohttp::body_or_null(res)
+  expect_identical(
+    out$status,
+    c("ok", "ok", "rate_limited", "rate_limited", "ok")
+  )
+  expect_identical(out$entrez, c("id_A", "id_B", NA, NA, "id_E"))
+  reset_transport()
+})
+
+test_that("a miss keeps status ok and a blank is no_data", {
+  # Not found is an answer, so a miss in an answered chunk is ok. A blank is
+  # never sent, so it is no_data, as in gnomad_constraints().
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste0(
+      '[{"query":"TP53","symbol":"TP53","entrezgene":"7157"},',
+      '{"query":"NOPE","notfound":true}]'
+    ))
+  })
+
+  out <- biohttp::body_or_null(mygene_genes(c("TP53", "NOPE", "  ")))
+
+  expect_identical(out$status, c("ok", "ok", "no_data"))
+  expect_identical(out$entrez, c("7157", NA, NA))
+})
+
+# --- Versioned Ensembl gene ids ----------------------------------------------
+
+test_that("a versioned Ensembl id is looked up without its version", {
+  # Ensembl and VEP write ENSG00000141510.17. MyGene indexes the bare id, so
+  # the versioned one found nothing and came back as no_data.
+  reset_transport()
+  url <- NULL
+  httr2::local_mocked_responses(function(req) {
+    url <<- req$url
+    mock_json('{"hits":[{"symbol":"TP53","entrezgene":"7157"}]}')
+  })
+
+  res <- mygene_gene("ENSG00000141510.17")
+
+  expect_identical(res$status, "ok")
+  expect_match(url, "ensembl.gene%3AENSG00000141510&", fixed = TRUE)
+  expect_identical(
+    mygene_query_term("ENSG00000141510.17"),
+    "ensembl.gene:ENSG00000141510"
+  )
+})
+
+test_that("the batch sends the bare id and keeps the row in place", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  seen$calls <- list()
+  httr2::local_mocked_responses(mygene_chunk_mock(seen))
+
+  res <- mygene_genes(c("TP53", "ENSG00000141510.17", "EGFR"))
+
+  expect_identical(seen$calls[[1]], c("TP53", "ENSG00000141510", "EGFR"))
+  out <- biohttp::body_or_null(res)
+  expect_identical(
+    out$entrez,
+    c("id_TP53", "id_ENSG00000141510", "id_EGFR")
+  )
+})
+
+test_that("a versioned id MyGene does not know keeps the caller's id", {
+  body <- list(list(query = "ENSG00000999999", notfound = TRUE))
+  out <- mygene_parse_batch(body, "ENSG00000999999.3")
+
+  expect_identical(out$symbol, "ENSG00000999999.3")
+  expect_true(is.na(out$entrez))
+})
+
+# --- One gene, not a vector --------------------------------------------------
+
+test_that("more than one gene is refused before any request", {
+  # It used to stop with "the condition has length > 1", which does not say
+  # what went wrong.
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"hits":[]}')
+  })
+
+  expect_error(mygene_gene(c("TP53", "BRCA1")), "batch function")
+  expect_identical(calls, 0L)
 })

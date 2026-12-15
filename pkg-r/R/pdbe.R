@@ -56,12 +56,16 @@ pdbe_parse_structures <- function(body, accession = NA_character_) {
   if (!any(keep)) {
     return(NULL)
   }
+  # The kept ids go into a variable of their own. tibble() evaluates its
+  # columns in order, so `pdb_id[keep]` written after a `pdb_id` column would
+  # subset the column a second time and give each URL another row's id.
+  ids <- pdb_id[keep]
   tibble::tibble(
-    pdb_id = pdb_id[keep],
+    pdb_id = ids,
     method = col_chr(records, "experimental_method")[keep],
     resolution = col_num(records, "resolution")[keep],
     coverage = col_num(records, "coverage")[keep],
-    source_url = paste0(PDBE_WEB, "/", pdb_id[keep])
+    source_url = paste0(PDBE_WEB, "/", ids)
   )
 }
 

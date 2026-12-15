@@ -56,7 +56,7 @@ impc_parse_ortholog <- function(body) {
   }
   mgi <- chr_at(docs[[1]], "mgi_accession_id")
   # Everything downstream interpolates this into a Solr query, so a value that
-  # is not an accession is refused here rather than sent.
+  # is not an accession is refused here, not sent.
   if (is.na(mgi) || !grepl("^MGI:[0-9]+$", mgi)) {
     return(NULL)
   }
@@ -122,7 +122,8 @@ impc_parse_phenotypes <- function(body, mgi = NA_character_) {
 
 #' The mouse ortholog IMPC holds for a human gene
 #'
-#' @param symbol A human gene symbol, for example `"NF1"`.
+#' @param symbol A human gene symbol, for example `"NF1"`, in HGNC case. IMPC
+#'   matches the case, so `"C9orf72"` is found and `"C9ORF72"` is not.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the one-row tibble described in
@@ -156,8 +157,11 @@ impc_mouse_ortholog <- function(symbol, ...) {
     # The symbol goes into a Solr query expression, so it is stripped to
     # identifier characters first. A colon or a quote in it would otherwise
     # change which field is being searched.
+    #
+    # It is sent in the case it was given, not upper-cased. The field is
+    # case-sensitive: C9orf72 finds MGI:1920455 and C9ORF72 finds nothing.
     query = list(
-      q = paste0("human_gene_symbol:", toupper(cleaned)),
+      q = paste0("human_gene_symbol:", cleaned),
       fl = "mgi_accession_id,marker_symbol",
       rows = 1,
       wt = "json"

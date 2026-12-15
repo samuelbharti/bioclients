@@ -25,8 +25,8 @@ ENSEMBL_URL <- "https://rest.ensembl.org"
 #'
 #' Pure.
 #'
-#' Every consequence is returned, with its `biotype`, rather than only the
-#' protein-coding ones. Which biotypes are worth showing is the caller's call,
+#' Every consequence is returned, with its `biotype`, instead of only the
+#' protein-coding ones. Which biotypes to show is the caller's call,
 #' and a filter here would hide the non-coding rows from a caller that wanted
 #' them.
 #'
@@ -57,7 +57,7 @@ ensembl_parse_consequences <- function(consequences) {
     gene_id = col_chr(consequences, "gene_id"),
     transcript = col_chr(consequences, "transcript_id"),
     biotype = col_chr(consequences, "biotype"),
-    # A transcript can carry several terms; they are joined rather than reduced
+    # A transcript can carry several terms; they are joined, not reduced
     # to the first, which would drop the rest with no sign it had happened.
     consequence = vapply(
       consequences,
@@ -78,8 +78,8 @@ ensembl_parse_consequences <- function(consequences) {
 
 # The VEP id endpoint answers with an array of records. Taking [[1]] blindly
 # breaks on a body that is already a single record, because [[1]] then returns
-# the first FIELD of it, and a string parses to a row of NA rather than to an
-# error. Named fields are what tells the two apart.
+# the first FIELD of it, and a string parses to a row of NA, not to an
+# error. Only a record has named fields, so names separate the two.
 ensembl_first_record <- function(body) {
   if (is.null(body) || length(body) == 0) {
     return(NULL)
@@ -200,7 +200,8 @@ ensembl_parse_gene_model <- function(record) {
 #' answer for more than one allele. The first record is used. Post coordinates
 #' with [vep_variants()] when the allele matters.
 #'
-#' @param rsid A variant id, for example `"rs113488022"`.
+#' @param rsid A variant id, for example `"rs113488022"`. One value: more than
+#'   one is an error.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the list described in
@@ -219,10 +220,11 @@ ensembl_parse_gene_model <- function(record) {
 #'
 #' @export
 ensembl_vep_id <- function(rsid, ...) {
+  check_one_value(rsid, quote(rsid), "rsid", "Call this once per variant.")
   id <- trimws(as.character(rsid %||% ""))
-  # The id goes into the path, so anything that is not a variant id is refused
-  # rather than turned into a request for some other resource.
-  if (!grepl("^[A-Za-z0-9_.:-]+$", id)) {
+  # The id goes into the path, so anything that is not a variant id is refused,
+  # not turned into a request for some other resource.
+  if (length(id) == 0 || !grepl("^[A-Za-z0-9_.:-]+$", id)) {
     return(biohttp::status_no_data(
       source = "Ensembl VEP",
       detail = "a variant id is required, for example rs113488022"
@@ -255,7 +257,8 @@ ensembl_vep_id <- function(rsid, ...) {
 
 #' The exon model for a gene
 #'
-#' @param gene_id An Ensembl gene id, for example `"ENSG00000157764"`.
+#' @param gene_id An Ensembl gene id, for example `"ENSG00000157764"`. One
+#'   value: more than one is an error.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the list described in
@@ -270,8 +273,14 @@ ensembl_vep_id <- function(rsid, ...) {
 #'
 #' @export
 ensembl_gene_model <- function(gene_id, ...) {
+  check_one_value(
+    gene_id,
+    quote(gene_id),
+    "gene_id",
+    "Call this once per gene."
+  )
   id <- trimws(as.character(gene_id %||% ""))
-  if (!grepl("^ENS[A-Z]*[GT][0-9.]+$", id)) {
+  if (length(id) == 0 || !grepl("^ENS[A-Z]*[GT][0-9.]+$", id)) {
     return(biohttp::status_no_data(
       source = "Ensembl",
       detail = "an Ensembl gene id is required for the gene model"

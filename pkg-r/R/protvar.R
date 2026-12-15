@@ -4,7 +4,7 @@
 #
 # Two per-position endpoints, both keyed by UniProt accession plus protein
 # position: /function/{acc}/{pos} and /population/{acc}/{pos}. They are separate
-# entry points here rather than one combined call, because a caller often wants
+# entry points here instead of one combined call, because a caller often wants
 # only one of them and the combined version made two requests either way.
 #
 # Endpoint: https://www.ebi.ac.uk/ProtVar/api
