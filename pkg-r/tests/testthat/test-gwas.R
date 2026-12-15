@@ -536,6 +536,8 @@ test_that("caller errors stop before any request", {
   expect_error(gwas_associations("rs7412", page_size = 0), "page_size")
   expect_error(gwas_associations("rs7412", page_size = 2.5), "page_size")
   expect_error(gwas_associations("rs7412", max_pages = 0), "max_pages")
+  expect_error(gwas_associations("rs7412", max_pages = Inf), "max_pages")
+  expect_error(gwas_associations("rs7412", max_pages = 2.5), "max_pages")
   expect_null(seen$reqs)
 })
 
@@ -660,7 +662,8 @@ gwas_page_mock <- function(
   empty_page = NULL,
   release_page = NULL,
   repeat_page = NULL,
-  links_only = FALSE
+  links_only = FALSE,
+  total = 2L * pages
 ) {
   function(req) {
     page <- as.integer(httr2::url_parse(req$url)$query$page)
@@ -698,7 +701,7 @@ gwas_page_mock <- function(
     } else {
       body$page <- list(
         size = 2L,
-        totalElements = 2L * pages + identical(page, release_page),
+        totalElements = total + identical(page, release_page),
         totalPages = pages,
         number = page
       )
@@ -846,18 +849,53 @@ test_that("pages from two Catalog releases are an error", {
   expect_match(res$detail, "release", fixed = TRUE)
 })
 
-test_that("an association that comes back on two pages is listed once", {
+test_that("an association that comes back on two pages in place of another is an error", {
+  # Page 1 repeats association 2, so association 11 was never read.
   skip_if_not_installed("jsonlite")
   reset_transport()
   seen <- new.env()
   httr2::local_mocked_responses(gwas_page_mock(3L, seen, repeat_page = 1L))
 
   res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+  expect_match(res$detail, "two pages", fixed = TRUE)
+  expect_match(res$detail, "cache_reset", fixed = TRUE)
+})
+
+test_that("a repeat in a capped read is an error, since a row may be lost", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(gwas_page_mock(3L, seen, repeat_page = 1L))
+
+  res <- gwas_associations(
+    rsid = "rs7412",
+    page_size = 2,
+    max_pages = 2,
+    throttle = NULL
+  )
+
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+})
+
+test_that("an association the Catalog lists twice is kept once in a full read", {
+  # The Catalog counts 5, and the 5 distinct ids are all here.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    gwas_page_mock(3L, seen, repeat_page = 1L, total = 5L)
+  )
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
   ids <- biohttp::body_or_null(res)$association_id
 
   expect_true(res$ok)
   expect_identical(ids, c("1", "2", "12", "21", "22"))
-  expect_match(res$detail, "two pages", fixed = TRUE)
+  expect_match(res$detail, "twice", fixed = TRUE)
 })
 
 test_that("without a page count, each page's next link is followed", {
@@ -906,6 +944,22 @@ test_that("without a page count, an empty page that links on is an error", {
 
   expect_identical(res$status, "error")
   expect_match(res$detail, "page=1", fixed = TRUE)
+})
+
+test_that("without a page count, an empty last page is an error", {
+  # Page 1 linked to page 2, which answers {} as the Catalog does past the
+  # end, so the rows page 1 promised are missing.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    gwas_page_mock(3L, seen, links_only = TRUE, empty_page = 2L)
+  )
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
+  expect_identical(res$status, "error")
+  expect_match(res$detail, "page=2", fixed = TRUE)
 })
 
 test_that("max_active goes to get_json_many() and not to get_json()", {

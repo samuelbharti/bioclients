@@ -436,6 +436,28 @@ test_that("more entries than InterPro's count is an error", {
   expect_match(res$detail, "count of 2", fixed = TRUE)
 })
 
+test_that("fewer entries than InterPro's count is an error", {
+  # Page 1 links on and page 2 comes back empty, so one entry was lost.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    if (is.null(httr2::url_parse(req$url)$query$cursor)) {
+      return(mock_json(
+        '{"count":3,
+          "next":"https://www.ebi.ac.uk/interpro/api/x/?cursor=a",
+          "results":[{"metadata":{"accession":"IPR000001"}},
+                     {"metadata":{"accession":"IPR000002"}}]}'
+      ))
+    }
+    mock_json('{"count":3,"next":null,"results":[]}')
+  })
+
+  res <- interpro_entries("P15056")
+
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+  expect_match(res$detail, "fewer than its count of 3", fixed = TRUE)
+})
+
 # --- Quirk: a later page that fails is an error, even a 404 ------------------
 
 test_that("a 404 on a later page is an error, not no_data", {
@@ -567,5 +589,6 @@ test_that("several accessions or a bad max_pages stop before any request", {
   expect_error(interpro_entries("P15056", max_pages = TRUE), "max_pages")
   expect_error(interpro_entries("P15056", max_pages = c(1, 2)), "max_pages")
   expect_error(interpro_entries("P15056", max_pages = Inf), "max_pages")
+  expect_error(interpro_entries("P15056", max_pages = 2.5), "max_pages")
   expect_null(urls)
 })

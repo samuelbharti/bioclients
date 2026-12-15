@@ -25,7 +25,8 @@ request, because the Catalog answers a bare number with an empty page.}
 \item{page_size}{Associations per page, from 1 to 500, the API's maximum.
 A large page is slow: 100 records can take about 90 seconds.}
 
-\item{max_pages}{The most pages to read, which caps the number of requests.}
+\item{max_pages}{The most pages to read, a whole number of 1 or more, which
+caps the number of requests.}
 
 \item{throttle}{A throttle spec, see \code{\link[biohttp:req_defaults]{biohttp::req_defaults()}}. Defaults to
 a bucket that keeps to the documented limits. \code{NULL} turns it off.}
@@ -71,8 +72,11 @@ status and no table. A later page that answers HTTP 404 gives an \code{error},
 because the first page had associations. A page with fewer associations
 than the page count promises is an \code{error} too, and so is a page whose
 total differs from the first page's, which means a new Catalog release
-came out during the read. An association that comes back on two pages is
-listed once, and \code{detail} says how many were dropped.
+came out during the read. Every page after the first has to hold at least
+one association. An association that comes back on two pages is an \code{error}
+when it took the place of one that was never read. When a full read holds
+every association the Catalog counts, a repeat is kept once and \code{detail}
+says so.
 
 The Catalog takes a top association when its p-value is below 1e-5, so not
 every row reaches the usual genome-wide line of 5e-8. Nothing is filtered:

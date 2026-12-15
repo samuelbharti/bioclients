@@ -283,9 +283,10 @@ interpro_parse_entries <- function(body) {
 #' InterPro sends its entries in pages of 200, and every page is read in turn,
 #' up to `max_pages`, because each page names the next. When `max_pages` stops
 #' the paging early, the result stays `ok` and `detail` gives the number of
-#' entries read and the total. If a later page fails, names a page already
-#' read, or brings the entries past the count InterPro gave, the call returns
-#' an error envelope and no table.
+#' entries read and the total. If a later page fails, the call returns an
+#' envelope with that page's status and no table. A page that names a page
+#' already read, or a read whose number of entries does not match the count
+#' InterPro gave, returns an `error` and no table.
 #'
 #' @section Compared with uniprot_features():
 #' [uniprot_features()] returns the sequence features UniProtKB curates for
@@ -322,7 +323,7 @@ interpro_parse_entries <- function(body) {
 #'   entries for canonical sequences only. Any other punctuation makes the
 #'   accession unusable and gives `no_data`. More than one value is an error.
 #' @param max_pages The most pages to read, at 200 entries a page, which caps
-#'   the number of requests. One finite number, 1 or more.
+#'   the number of requests. A whole number, 1 or more.
 #' @param ... `timeout`, `max_tries`, `headers` or `throttle`, which mean
 #'   what they mean in [biohttp::get_json()].
 #'
@@ -350,9 +351,10 @@ interpro_entries <- function(accession, max_pages = 10, ...) {
     !is.numeric(max_pages) ||
       length(max_pages) != 1 ||
       !is.finite(max_pages) ||
-      max_pages < 1
+      max_pages < 1 ||
+      max_pages != round(max_pages)
   ) {
-    stop("max_pages has to be one finite number, 1 or more", call. = FALSE)
+    stop("max_pages has to be a whole number, 1 or more", call. = FALSE)
   }
   cleaned <- clean_accession(accession)
   if (is.null(cleaned)) {
@@ -478,6 +480,25 @@ interpro_entries <- function(accession, max_pages = 10, ...) {
       ))
     }
     used <- c(used, cursor)
+  }
+  # The last page came and the entries fall short of the count, so a page
+  # came back with fewer entries than it had.
+  count <- num_at(first$data, "count")
+  if (biohttp::is_blank(next_url) && !is.na(count) && length(records) < count) {
+    return(biohttp::status_error(
+      source = "InterPro",
+      http = res$http,
+      detail = paste0(
+        "InterPro sent ",
+        length(records),
+        " entries for ",
+        cleaned,
+        " over ",
+        page,
+        " page(s), fewer than its count of ",
+        count
+      )
+    ))
   }
   parsed <- interpro_parse_entries(list(results = records))
   if (is.null(parsed)) {

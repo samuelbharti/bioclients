@@ -239,7 +239,8 @@ gwas_check_pages <- function(bodies, not_last, size, label, http) {
         totals[[moved[[1]]]],
         " associations where page=0 counts ",
         total,
-        ". The pages come from different Catalog releases. Ask again."
+        ". The pages come from different Catalog releases. Run ",
+        "biohttp::cache_reset() and ask again."
       )
     ))
   }
@@ -248,6 +249,9 @@ gwas_check_pages <- function(bodies, not_last, size, label, http) {
     before <- (seq_along(bodies) - 1L) * size
     want <- pmax(want, pmin(size, pmax(0, total - before)))
   }
+  # A page after page 0 is only read because page 0 said more follow, so an
+  # empty one, such as the {} the Catalog sends past the end, is short too.
+  want[-1] <- pmax(want[-1], 1L)
   short <- which(counts < want)
   if (length(short) > 0) {
     page <- short[[1]]
@@ -437,8 +441,11 @@ gwas_parse_associations <- function(body) {
 #' because the first page had associations. A page with fewer associations
 #' than the page count promises is an `error` too, and so is a page whose
 #' total differs from the first page's, which means a new Catalog release
-#' came out during the read. An association that comes back on two pages is
-#' listed once, and `detail` says how many were dropped.
+#' came out during the read. Every page after the first has to hold at least
+#' one association. An association that comes back on two pages is an `error`
+#' when it took the place of one that was never read. When a full read holds
+#' every association the Catalog counts, a repeat is kept once and `detail`
+#' says so.
 #'
 #' The Catalog takes a top association when its p-value is below 1e-5, so not
 #' every row reaches the usual genome-wide line of 5e-8. Nothing is filtered:
@@ -462,7 +469,8 @@ gwas_parse_associations <- function(body) {
 #' @param symbol One gene symbol, for example `"NF1"`. Case does not matter.
 #' @param page_size Associations per page, from 1 to 500, the API's maximum.
 #'   A large page is slow: 100 records can take about 90 seconds.
-#' @param max_pages The most pages to read, which caps the number of requests.
+#' @param max_pages The most pages to read, a whole number of 1 or more, which
+#'   caps the number of requests.
 #' @param throttle A throttle spec, see [biohttp::req_defaults()]. Defaults to
 #'   a bucket that keeps to the documented limits. `NULL` turns it off.
 #' @param timeout Seconds to wait for one page. Defaults to 60, against 15 in
@@ -531,10 +539,11 @@ gwas_associations <- function(
   if (
     !is.numeric(max_pages) ||
       length(max_pages) != 1 ||
-      is.na(max_pages) ||
-      max_pages < 1
+      !is.finite(max_pages) ||
+      max_pages < 1 ||
+      max_pages != round(max_pages)
   ) {
-    stop("max_pages has to be 1 or more", call. = FALSE)
+    stop("max_pages has to be a whole number, 1 or more", call. = FALSE)
   }
 
   if (!biohttp::is_blank(rsid)) {
@@ -667,9 +676,28 @@ gwas_associations <- function(
     ))
   }
   # An association can come back on two pages, for example when equal
-  # p-values are listed in a different order by two requests. It is kept once.
+  # p-values are listed in a different order by two requests. Every page is
+  # full by now, so a repeat took the place of a row that was never read,
+  # unless a full read still holds every association the Catalog counts.
   repeated <- duplicated(parsed$association_id)
-  parsed <- parsed[!repeated, , drop = FALSE]
+  if (any(repeated)) {
+    total <- num_at(page_info, "totalElements")
+    if (capped || is.na(total) || sum(!repeated) < total) {
+      return(biohttp::status_error(
+        source = "GWAS Catalog",
+        http = res$http,
+        detail = paste0(
+          "the GWAS Catalog sent ",
+          sum(repeated),
+          " association(s) for ",
+          label,
+          " on two pages, so the order changed between requests and as many",
+          " others were not read. Run biohttp::cache_reset() and ask again."
+        )
+      ))
+    }
+    parsed <- parsed[!repeated, , drop = FALSE]
+  }
   notes <- character()
   # When max_pages stops the paging early, the result stays ok and `detail`
   # gives the number read.
@@ -691,9 +719,9 @@ gwas_associations <- function(
     notes <- c(
       notes,
       paste0(
+        "the Catalog listed ",
         sum(repeated),
-        " associations came back on two pages and are listed once. The ",
-        "order changed between pages, so the table can miss as many others."
+        " association(s) twice, and each is kept once."
       )
     )
   }
