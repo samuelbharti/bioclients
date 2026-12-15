@@ -1,25 +1,14 @@
 # IMPC: the phenotypes a whole-gene knockout produces in mouse.
 #
-# Ported from genescout/R/tools/impc.R.
+# The client makes two GETs against the public IMPC Solr, because they go to
+# two different cores and the second cannot be reached from a human symbol.
 #
-# Two GETs against the public IMPC Solr, because they are two different cores
-# and the second cannot be reached from a human symbol.
-#
-# THE PHENOTYPE CORE HAS NO HUMAN SYMBOL FIELD.
-#
-# The `genotype-phenotype` core is keyed by MGI marker accession and carries no
-# `human_gene_symbol` at all. Solr does not reject a query against a field it
-# does not have, so asking it for `human_gene_symbol:NF1` returns HTTP 200 with
-# zero documents. That reads exactly like "IMPC found no phenotype for this
-# gene", which is why [impc_gene_phenotypes()] always resolves the ortholog
-# through the `gene` core first.
-#
-# WHAT A MISS MEANS HERE.
-#
-# A gene IMPC never phenotyped and a gene phenotyped with no significant
-# abnormality both come back with zero associations, and the response does not
-# distinguish them. Both are `no_data`, never a count of 0, so an untested gene
-# is never mistaken for a tested one that came back clean.
+# The `genotype-phenotype` core is keyed by MGI marker accession and has no
+# `human_gene_symbol` field. Solr does not reject a query against a field it
+# does not have, so `human_gene_symbol:NF1` returns HTTP 200 with zero
+# documents, which looks the same as "IMPC found no phenotype for this gene".
+# So [impc_gene_phenotypes()] resolves the ortholog through the `gene` core
+# first.
 #
 # Endpoint: https://www.ebi.ac.uk/mi/impc/solr
 
@@ -32,7 +21,7 @@ IMPC_MAX_ROWS <- 500L
 
 #' Read the mouse ortholog out of an IMPC gene-core response
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @param body A parsed IMPC `gene/select` response.
 #'
@@ -56,7 +45,7 @@ impc_parse_ortholog <- function(body) {
   }
   mgi <- chr_at(docs[[1]], "mgi_accession_id")
   # Everything downstream interpolates this into a Solr query, so a value that
-  # is not an accession is refused here, not sent.
+  # is not an accession is refused here before it is sent.
   if (is.na(mgi) || !grepl("^MGI:[0-9]+$", mgi)) {
     return(NULL)
   }
@@ -68,9 +57,9 @@ impc_parse_ortholog <- function(body) {
 
 #' Turn an IMPC phenotype response into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
-#' @section One row per term, not per observation:
+#' @section One row per term:
 #' IMPC reports a document per phenotype, sex, zygosity, and parameter
 #' combination, so the same term recurs many times over. Rows are collapsed to
 #' distinct `mp_id`, keeping the first occurrence. Counting the raw documents
@@ -186,8 +175,11 @@ impc_mouse_ortholog <- function(symbol, ...) {
 #' Significant knockout phenotypes IMPC records for a human gene
 #'
 #' Resolves the mouse ortholog first, then queries the phenotype core by its MGI
-#' accession. See the note in the file header on why the second query cannot be
-#' made from the human symbol.
+#' accession, because the phenotype core has no human symbol field.
+#'
+#' A gene IMPC never phenotyped and a gene phenotyped with no significant
+#' abnormality both come back with zero associations, and the response does not
+#' distinguish them. Both are `no_data`, never a count of 0.
 #'
 #' @param symbol A human gene symbol, for example `"NF1"`.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.

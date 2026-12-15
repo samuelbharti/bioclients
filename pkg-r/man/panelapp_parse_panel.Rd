@@ -15,11 +15,10 @@ A tibble of \code{symbol}, \code{confidence} (the raw level PanelApp sent),
 \code{hgnc_id}, and \code{source_url}. \code{NULL} when the panel has no genes.
 }
 \description{
-Pure.
+Needs no network.
 }
 \details{
-Every gene on the panel is returned, red included. See the note in the file
-header on why the confidence level is not converted to a weight here.
+Every gene on the panel is returned, red included.
 }
 \examples{
 body <- list(id = 255, genes = list(

@@ -15,7 +15,7 @@ A one-row tibble of \code{id}, \code{symbol}, \code{entrez_id}, \code{evidence_i
 the gene, which it reports as \code{data.gene = null}.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 body <- list(data = list(gene = list(

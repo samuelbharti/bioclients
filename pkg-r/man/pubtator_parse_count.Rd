@@ -13,8 +13,8 @@ pubtator_parse_count(body)
 A single integer, or \code{NA_integer_}.
 }
 \description{
-Pure. \code{0} is a real count and comes back as \code{0L}; only an absent \code{count} is
-\code{NA}.
+Needs no network. \code{0} is a real count and comes back as \code{0L}; only an absent
+\code{count} is \code{NA}.
 }
 \examples{
 pubtator_parse_count(list(count = 4180))

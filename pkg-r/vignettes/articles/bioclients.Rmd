@@ -2,7 +2,7 @@
 title: "Get started"
 ---
 
-bioclients has one client for each of 29 biological web services. Every client
+bioclients has one client for each of 36 biological web services. Every client
 works the same way: you call it with an identifier, and it returns an envelope
 that says whether the service answered, and holds the answer as a tibble when
 it did. This article covers the four things every later article relies on: the

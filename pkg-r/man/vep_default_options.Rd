@@ -10,17 +10,17 @@ vep_default_options()
 A named list of flags.
 }
 \description{
-Pure. The default for the \code{options} argument of \code{\link[=vep_variants]{vep_variants()}} and
-\code{\link[=vep_variants_all]{vep_variants_all()}}. Start from this and add to it instead of replacing
-it, because \code{vcf_string} is one of the identities results are matched on
-and \code{mane} is what \code{\link[=vep_pick_transcript]{vep_pick_transcript()}} chooses by.
+Needs no network. The default for the \code{options} argument of \code{\link[=vep_variants]{vep_variants()}}
+and \code{\link[=vep_variants_all]{vep_variants_all()}}. Start from this and add to it instead of replacing
+it, because \code{vcf_string} is one of the identities results are matched on and
+\code{mane} is what \code{\link[=vep_pick_transcript]{vep_pick_transcript()}} chooses by.
 }
 \section{Supported flags}{
 
 Every entry is a VEP request parameter, sent as \code{name=value} on the query
 string. \code{TRUE} and \code{1} send \code{name=1}; \code{FALSE}, \code{0} and \code{NULL} omit the flag.
-Names are case sensitive, exactly as VEP spells them. The flags this package
-parses are:
+Names are case sensitive and spelled the way VEP spells them. The flags
+this package parses are:
 \itemize{
 \item \code{AlphaMissense}, \code{mane}, \code{numbers}, \code{vcf_string}: the defaults.
 \item \code{af}, \code{af_gnomade}, \code{af_gnomadg}: colocated variant frequencies, read by
@@ -38,7 +38,7 @@ through untouched in the response for a caller parsing it directly.
 
 \code{dbNSFP} is refused. It returns comma-joined multi-transcript strings in
 dbNSFP's own order, not aligned to the transcript being reported, so the
-values silently belong to a different transcript than the rest of the row.
+values would belong to a different transcript than the rest of the row.
 }
 
 \examples{

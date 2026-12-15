@@ -1,22 +1,9 @@
 # UniProt: curated disease involvement, and protein sequence features.
 #
-# Ported from genescout/R/tools/uniprot.R (curated diseases) and the two copies
-# of the features client in variant-reviewer/R/api_proteins.R and
-# a sibling app's api_proteins.R.
-#
-# TWO HOSTS, ON PURPOSE.
-#
 # The curated-disease data comes from rest.uniprot.org and the sequence features
 # from the EBI Proteins API at www.ebi.ac.uk. They are different services with
 # different availability, so they carry different `source` labels and land on
-# different circuit breakers. One being down should not take the other out.
-#
-# WHAT IS DELIBERATELY NOT HERE.
-#
-# genescout also matches disease names against a review's context, with a
-# stop-word list so two unrelated diseases do not match on a shared word like
-# "syndrome". That is relevance judgement for a particular review, and it stays
-# with the app doing the reviewing.
+# different circuit breakers. One being down does not take the other out.
 
 UNIPROT_URL <- "https://rest.uniprot.org/uniprotkb"
 UNIPROT_DISEASE_WEB <- "https://www.uniprot.org/diseases"
@@ -55,7 +42,7 @@ UNIPROT_FEATURE_LABELS <- c(
 
 #' Turn a UniProtKB entry into a curated-disease table
 #'
-#' Pure. Reads the `DISEASE` comments of an entry.
+#' Needs no network. Reads the `DISEASE` comments of an entry.
 #'
 #' @section The causal distinction:
 #' UniProt's disease notes separate two very different claims. "The disease is
@@ -145,7 +132,7 @@ uniprot_parse_diseases <- function(body) {
 
 #' Turn an EBI Proteins features response into a table
 #'
-#' Pure. Sorted by start position.
+#' Needs no network. Sorted by start position.
 #'
 #' @param body A parsed EBI Proteins `features` response.
 #'
@@ -178,8 +165,8 @@ uniprot_parse_features <- function(body) {
   labelled <- unname(UNIPROT_FEATURE_LABELS[type])
   out <- tibble::tibble(
     type = type,
-    # An unmapped code falls back to itself instead of becoming NA, so a new
-    # UniProt feature type still reads sensibly.
+    # An unmapped code falls back to itself, so a new UniProt feature type still
+    # gets a label.
     label = ifelse(is.na(labelled), type, labelled),
     description = col_chr(features, "description"),
     # begin and end arrive as strings.
@@ -191,8 +178,8 @@ uniprot_parse_features <- function(body) {
 
 #' The features spanning a residue position
 #'
-#' Pure. Which annotated domains, sites, or regions contain a given residue,
-#' which is the question a variant reviewer actually asks.
+#' Needs no network. Returns the annotated domains, sites, or regions that
+#' contain a given residue.
 #'
 #' @param features A feature tibble from [uniprot_parse_features()].
 #' @param position A residue position.

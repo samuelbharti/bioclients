@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- Constraint parser -------------------------------------------------------
 
-test_that("the ported gnomAD constraint fixture parses to the expected values", {
+test_that("the recorded gnomAD constraint fixture parses to the expected values", {
   body <- read_fixture("gnomad_constraint_braf.json")
   out <- gnomad_parse_constraint(body, "BRAF")
 
@@ -17,9 +17,8 @@ test_that("the ported gnomAD constraint fixture parses to the expected values", 
 })
 
 test_that("loeuf is gnomAD's oe_lof_upper", {
-  # A consuming app's entire ranking model reads this one number, under the name
-  # LOEUF, from the API field oe_lof_upper. Renaming it silently would break
-  # ranking in a way no test over there would catch.
+  # Callers know this number as LOEUF, and the API serves it as oe_lof_upper.
+  # A rename of the column would break every caller that reads `loeuf`.
   body <- read_fixture("gnomad_constraint_braf.json")
   raw <- body$data$gene$gnomad_constraint$oe_lof_upper
   expect_equal(gnomad_parse_constraint(body, "BRAF")$loeuf, raw)
@@ -30,12 +29,11 @@ test_that("a gene with no constraint block parses to NULL", {
   expect_null(gnomad_parse_constraint(body, "NOSUCH"))
 })
 
-# --- Both query types exist, which is the reconciliation ---------------------
+# --- Query types -------------------------------------------------------------
 
 test_that("frequency and constraint are separate entry points", {
-  # The three copies this replaces disagreed because they answered different
-  # questions. Neither may be folded into the other, and constraint may not be
-  # dropped just because two of the three callers wanted frequency.
+  # Constraint and frequency answer different questions, so neither is folded
+  # into the other.
   expect_true(is.function(gnomad_constraint))
   expect_true(is.function(gnomad_frequency))
   expect_false(identical(gnomad_constraint, gnomad_frequency))
@@ -145,9 +143,9 @@ test_that("a gene with no constraint keeps its row instead of shifting", {
 })
 
 test_that("the chunk size stays under gnomAD's query cost cap", {
-  # gnomAD's real limit is a query COST cap of 25, not a request count, and each
-  # alias is charged. A chunk over the cap fails in a way that reads like rate
-  # limiting and is not.
+  # gnomAD caps the query cost of each request at 25, and each alias costs
+  # one. A chunk over the cap fails with an error that reads like rate
+  # limiting.
   expect_lte(GNOMAD_CHUNK, 25)
 })
 
@@ -349,9 +347,8 @@ test_that("a variant id is chrom-pos-ref-alt without a chr prefix", {
 })
 
 test_that("the recorded present variant parses to the expected row", {
-  # Recorded live from gnomad.broadinstitute.org on 2026-08-30 for TP53
-  # p.Pro72Arg, with the HGDP and 1000 Genomes subsets trimmed out of the
-  # population arrays.
+  # A gnomAD reply for TP53 p.Pro72Arg, with the HGDP and 1000 Genomes
+  # subsets trimmed out of the population arrays.
   body <- read_fixture("gnomad_variant_present.json")
   out <- gnomad_parse_variant(body, "17-7676154-G-C")
 
@@ -397,9 +394,9 @@ test_that("grpmax is the top eligible group over summed exome and genome counts"
 })
 
 test_that("a bottlenecked group never becomes grpmax", {
-  # Finnish and Ashkenazi founder effects are exactly what grpmax exists to
-  # leave out. A rarity filter reading a Finnish-only frequency as the group
-  # maximum would call a globally rare variant common.
+  # grpmax exists to leave out Finnish and Ashkenazi founder effects. A rarity
+  # filter reading a Finnish-only frequency as the group maximum would call a
+  # globally rare variant common.
   variant <- list(
     exome = list(
       populations = list(

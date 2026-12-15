@@ -1,8 +1,8 @@
 # --- One value, not a vector -------------------------------------------------
 
 test_that("a vector is refused with a message that names the mistake", {
-  # A single-value client given two genes used to stop with "the condition has
-  # length > 1", which says nothing about what went wrong.
+  # Without the check, a single-value client given two genes stops with "the
+  # condition has length > 1", which says nothing about what went wrong.
   expect_error(clean_symbol(c("TP53", "BRCA1")), "one value, not 2")
   expect_error(clean_symbol(c("TP53", "BRCA1")), "batch function")
   expect_error(clean_accession(c("P04637", "P15056")), "one value, not 2")
@@ -18,15 +18,15 @@ test_that("NULL and a zero-length value are still blank, not an error", {
 # --- UniProt accessions ------------------------------------------------------
 
 test_that("an isoform suffix is kept", {
-  # P04637-2 is isoform 2 of p53. Deleting the hyphen made P046372, which
-  # UniProt answers with a 400.
+  # P04637-2 is isoform 2 of p53. Deleting the hyphen would make P046372,
+  # which UniProt answers with a 400.
   expect_identical(clean_accession("P04637-2"), "P04637-2")
   expect_identical(clean_accession(" p04637-2 "), "P04637-2")
 })
 
 test_that("a trailing version is dropped", {
   # VEP writes the accession with its entry version, P15056.255. Deleting the
-  # dot made P15056255, which UniProt answers with a 400.
+  # dot would make P15056255, which UniProt answers with a 400.
   expect_identical(clean_accession("P15056.255"), "P15056")
   expect_identical(clean_accession("P15056"), "P15056")
 })
@@ -45,7 +45,7 @@ test_that("characters are never joined across a removed one", {
 test_that("a version is dropped from an Ensembl gene id and nothing else", {
   expect_identical(strip_gene_version("ENSG00000141510.17"), "ENSG00000141510")
   expect_identical(strip_gene_version("ENSG00000141510"), "ENSG00000141510")
-  # Only an ENSG id. A symbol or another id keeps its dot.
+  # Only an ENSG id loses its version. A symbol or another id keeps its dot.
   expect_identical(strip_gene_version("C9orf72.1"), "C9orf72.1")
   expect_identical(strip_gene_version("P15056.255"), "P15056.255")
   expect_identical(

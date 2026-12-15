@@ -14,7 +14,7 @@ A tibble of \code{id}, \code{name}, \code{category}, \code{description}, \code{t
 \code{source_url}, one row per match. \code{NULL} when there are none.
 }
 \description{
-Pure.
+Needs no network.
 }
 \section{Read the taxon}{
 

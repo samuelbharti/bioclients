@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported CIViC fixture parses to the evidence counts", {
+test_that("the recorded CIViC fixture parses to the evidence counts", {
   body <- read_fixture("civic_nf1.json")
   out <- civic_parse_gene(body)
 
@@ -18,7 +18,7 @@ test_that("the ported CIViC fixture parses to the evidence counts", {
 test_that("a gene CIViC does not track parses to NULL", {
   # CIViC reports it as data.gene = null. That is an absence of curation, and it
   # should not be reported as zero curated evidence, which is a claim about a
-  # gene CIViC has actually looked at.
+  # gene CIViC has looked at.
   expect_null(civic_parse_gene(list(data = list(gene = NULL))))
 })
 
@@ -115,8 +115,8 @@ test_that("a GraphQL errors array inside a 200 is a failure", {
 # --- The symbol's case -------------------------------------------------------
 
 test_that("the symbol is sent in the case it was given", {
-  # CIViC matches entrezSymbol by case. A live call found C9orf72 and gave
-  # gene = null for C9ORF72, so upper-casing lost every orf gene.
+  # CIViC matches entrezSymbol by case. C9orf72 is found and C9ORF72 gives
+  # gene = null, so upper-casing would lose every orf gene.
   reset_transport()
   sent <- NULL
   httr2::local_mocked_responses(function(req) {

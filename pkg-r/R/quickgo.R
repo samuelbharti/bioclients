@@ -1,28 +1,20 @@
 # QuickGO: Gene Ontology annotations for a gene product.
 #
-# Ported from genescout/R/tools/quickgo.R.
-#
-# One GET to annotation/search, keyed by UniProt accession as
+# One GET to annotation/search per page, keyed by UniProt accession as
 # `geneProductId=UniProtKB:<acc>`. Resolve a symbol first with [mygene_gene()]
 # and read its `uniprot` column.
 #
-# ONE ROW PER EVIDENCE LINE, NOT PER TERM.
+# QuickGO sends one line per piece of evidence, so a term comes back once for
+# each piece that supports it, and a gene with 20 distinct functions can
+# arrive as 100 lines. Counting the raw lines overstates how many things a
+# gene is annotated to. The lines are collapsed to distinct `go_id`, keeping
+# the first evidence line for each.
 #
-# GO repeats a term once for every piece of evidence supporting it, so a gene
-# with 20 distinct functions can arrive as 100 rows. Counting the raw rows
-# overstates how many things a gene is annotated to. Rows are collapsed to
-# distinct `go_id`, keeping the first evidence line for each.
-#
-# `includeFields=goName` is not optional in practice. Without it QuickGO returns
-# the GO id and no label, which is enough to count terms and not enough to read
-# them.
-#
-# THE RESULTS COME IN PAGES.
+# Without `includeFields=goName` QuickGO returns the GO id and no label, which
+# is enough to count terms and not enough to read them.
 #
 # QuickGO sends at most 200 lines per page and answers HTTP 400 to a larger
-# limit. One page used to be all that was read, so TP53's 155 biological
-# process lines gave 44 terms out of 100 lines, with no sign that more existed.
-# Every page is now read, up to `max_pages`.
+# limit.
 #
 # Endpoint: https://www.ebi.ac.uk/QuickGO/services
 
@@ -42,7 +34,7 @@ QUICKGO_ASPECTS <- c(
 
 #' Turn a QuickGO annotation response into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @param body A parsed QuickGO `annotation/search` response.
 #'
@@ -67,7 +59,7 @@ quickgo_parse_annotations <- function(body) {
     return(NULL)
   }
   go_id <- col_chr(records, "goId")
-  # A row whose goId is not a GO id is not an annotation, whatever else it is.
+  # A row whose goId is not a GO id is not an annotation, so it is dropped.
   keep <- !is.na(go_id) & grepl("^GO:", go_id) & !duplicated(go_id)
   if (!any(keep)) {
     return(NULL)
@@ -89,17 +81,17 @@ quickgo_parse_annotations <- function(body) {
 #'
 #' QuickGO sends its annotation lines in pages of at most 200. Every page is
 #' read, up to `max_pages`, and the lines from all pages are collapsed to one
-#' row per term. When `max_pages` stops the paging before the last page, the
-#' result is still `ok`, and the envelope's `detail` says how many lines were
-#' read out of how many. If a later page fails, that failing envelope is
-#' returned instead of a table that is silently short.
+#' row per term. Pages left unread after `max_pages` do not fail the call:
+#' the result stays `ok`, and `detail` gives the number of lines read and the
+#' number QuickGO holds. A page after the first that fails makes the whole
+#' call fail, with that page's envelope.
 #'
 #' @param accession A UniProt accession, for example `"P21359"`.
 #' @param aspect One of `"biological_process"`, `"molecular_function"`, or
 #'   `"cellular_component"`.
 #' @param limit Annotation lines per page, from 1 to 200, QuickGO's maximum.
-#'   These are evidence lines, not terms, so this is not a term count.
-#' @param max_pages The most pages to read. A cap on the number of requests.
+#'   A line is one piece of evidence, and one term can have several.
+#' @param max_pages The most pages to read, which caps the number of requests.
 #' @param ... Passed to [biohttp::get_json()] and [biohttp::get_json_many()],
 #'   for example `throttle`.
 #'
@@ -207,8 +199,8 @@ quickgo_annotations <- function(
       detail = paste0("QuickGO has no ", aspect, " annotations for ", cleaned)
     ))
   }
-  # Stopping at max_pages is a cap the caller set, so the table is still ok,
-  # but it is short, and the envelope has to say so.
+  # Pages left unread after max_pages do not fail the call. `detail` gives how
+  # many lines were read and how many QuickGO holds.
   detail <- NULL
   if (pages > last) {
     hits <- num_at(res$data, "numberOfHits")

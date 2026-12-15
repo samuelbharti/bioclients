@@ -14,7 +14,7 @@ A tibble of \code{pathway_id}, \code{name}, \code{in_disease}, and \code{source_
 row per pathway. \code{NULL} when the gene has none.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 body <- list(list(

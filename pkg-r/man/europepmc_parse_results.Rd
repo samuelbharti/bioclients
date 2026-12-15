@@ -15,7 +15,7 @@ A tibble of \code{title}, \code{authors}, \code{year}, \code{journal}, \code{pmi
 the order Europe PMC returns. \code{NULL} when nothing matched.
 }
 \description{
-Pure.
+Needs no network.
 }
 \details{
 \code{source_id} is the citable identifier: \verb{PMID:<n>} where there is a PMID, and

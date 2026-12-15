@@ -1,26 +1,23 @@
 # Live service checks.
 #
-# Every parser in this package is pinned by a stored response, but those
-# responses were ported out of the apps, not fetched. A fixture cannot
-# tell you that a service changed its mind. This is the only file that asks a
-# real server, and it is the only file that can answer that question.
+# Every parser in this package is pinned by a stored response, and a stored
+# response cannot show that a service has changed. This is the only file that
+# asks a real server.
 #
 # It never runs on its own:
 #
 #   BIOCLIENTS_LIVE=true Rscript -e 'devtools::test("pkg-r", filter = "live")'
 #
-# Three separate gates, because they fail for different reasons and a reader
-# should be able to tell which one stopped the run. CRAN forbids network access
-# outright, a laptop with no network is not a regression, and even with a
-# network this should never run by accident. No CI job sets the variable, so the
-# file skips on every runner regardless of what else changes.
+# There are three separate gates, because they fail for different reasons and a
+# reader should be able to tell which one stopped the run. CRAN forbids network
+# access, a laptop with no network is not a regression, and even with a network
+# this should never run by accident. No CI job sets the variable, so the file
+# skips on every runner.
 #
-# READING A FAILURE.
-#
-# A 5xx means the service is down. That says nothing about whether the port is
-# correct, so treat it as an outage and run again later. What matters here is a
-# column that comes back entirely NA, because that is what a field renamed
-# upstream looks like from inside a parser that is still doing its job.
+# A 5xx means the service is down, so treat it as an outage and run again
+# later. The failure to look for is a column that comes back entirely NA,
+# because that is what a field renamed upstream looks like from inside a working
+# parser.
 
 skip_if_not(
   nzchar(Sys.getenv("BIOCLIENTS_LIVE")),
@@ -47,7 +44,7 @@ expect_answered <- function(res) {
 
 # The parsers build their tibbles field by field, so the column set cannot drift
 # no matter what a service returns. Asserting on column names would only be
-# testing this package against itself. What actually drifts is a field renamed
+# testing this package against itself. What does drift is a field renamed
 # at the source, which leaves the column in place and fills it with NA, so that
 # is what this looks for.
 expect_populated <- function(out, cols, source) {
@@ -141,7 +138,8 @@ test_that("live: the Ensembl VEP id route answers", {
   res <- ensembl_vep_id("rs113488022")
   expect_answered(res)
   out <- biohttp::body_or_null(res)
-  # Not a tibble. A list of the two scalars and the consequences table.
+  # The result is a list of the two scalars and the consequences table, not a
+  # tibble.
   expect_type(out, "list")
   expect_false(is.na(out$most_severe))
   expect_populated(out$consequences, c("gene", "consequence"), "Ensembl VEP id")
@@ -204,10 +202,9 @@ test_that("live: CIViC answers with a gene record", {
 })
 
 test_that("live: JensenLab DISEASES answers on the Knowledge channel", {
-  # DOID:1612, breast cancer. The fixture's own subject, DOID:0060293, now comes
-  # back empty on both channels: the service dropped those annotations, and a
-  # probe that cannot tell an empty answer from a broken one tells us
-  # nothing.
+  # The probe uses DOID:1612, breast cancer. The fixture's subject,
+  # DOID:0060293, comes back empty on both channels, and an empty answer cannot
+  # be told from a broken one.
   res <- diseases_channel("DOID:1612", "Knowledge")
   expect_answered(res)
   expect_populated(
@@ -245,7 +242,7 @@ test_that("live: ProtVar answers with a function description", {
   res <- protvar_function("P04637", 175)
   expect_answered(res)
   out <- biohttp::body_or_null(res)
-  # A single description string, not a table.
+  # The result is a single description string, not a table.
   expect_type(out, "character")
   expect_length(out, 1L)
   expect_true(nzchar(out))
@@ -286,8 +283,8 @@ test_that("live: GTEx answers with its own versioned GENCODE id", {
   expect_answered(res)
   out <- biohttp::body_or_null(res)
   expect_populated(out, c("symbol", "gencode_id"), "GTEx")
-  # The versioned form is the whole point of this lookup. An unversioned id
-  # would parse and then fail every expression call made with it.
+  # The lookup exists to get the versioned form. An unversioned id would parse
+  # and then fail every expression call made with it.
   expect_match(out$gencode_id[[1]], "^ENSG[0-9]+\\.[0-9]+$")
 })
 
@@ -333,8 +330,8 @@ test_that("live: Monarch answers a search", {
   out <- biohttp::body_or_null(res)
   expect_type(out, "list")
   expect_populated(out$matches, c("id", "name", "category"), "Monarch")
-  # Monarch's own count, so a caller can say what was left behind instead of
-  # presenting the first page as everything.
+  # `total` is Monarch's own count, so a caller can tell when the first page is
+  # not everything.
   expect_gte(out$total, nrow(out$matches))
 })
 
@@ -366,13 +363,84 @@ test_that("live: PubTator3 answers with a literature count and results", {
   expect_populated(out$results, c("pmid", "title"), "PubTator3")
 })
 
+test_that("live: GWAS Catalog answers with associations", {
+  res <- gwas_associations(rsid = "rs7903146", max_pages = 1)
+  expect_answered(res)
+  expect_populated(
+    biohttp::body_or_null(res),
+    c("rsid", "p_value", "neg_log10_p", "efo_id", "study_accession"),
+    "GWAS Catalog"
+  )
+})
+
+test_that("live: PubChem answers with compound properties", {
+  res <- pubchem_compounds("imatinib")
+  expect_answered(res)
+  expect_populated(
+    biohttp::body_or_null(res),
+    c("cid", "title", "molecular_weight", "connectivity_smiles", "inchikey"),
+    "PubChem"
+  )
+})
+
+test_that("live: ClinicalTrials.gov answers with studies for a condition and a drug", {
+  res <- clinicaltrials_studies(
+    "neurofibromatosis",
+    intervention = "selumetinib"
+  )
+  expect_answered(res)
+  expect_populated(
+    biohttp::body_or_null(res),
+    c("nct_id", "brief_title", "overall_status", "start_date"),
+    "ClinicalTrials.gov"
+  )
+})
+
+test_that("live: InterPro answers with protein entries", {
+  res <- interpro_entries("P15056")
+  expect_answered(res)
+  expect_populated(
+    biohttp::body_or_null(res),
+    c("interpro_id", "name", "type", "start", "end"),
+    "InterPro"
+  )
+})
+
+test_that("live: g:Profiler answers with enriched terms", {
+  res <- gprofiler_enrich(
+    c("NF1", "BRAF", "KRAS", "HRAS", "PTPN11"),
+    sources = c("GO:BP", "REAC"),
+    intersection = TRUE
+  )
+  expect_answered(res)
+  expect_populated(
+    biohttp::body_or_null(res),
+    c("term_id", "p_adjusted", "intersection", "data_version"),
+    "g:Profiler"
+  )
+})
+
+test_that("live: KEGG answers with pathways for a gene", {
+  res <- kegg_gene_pathways(4763)
+  expect_answered(res)
+  expect_populated(biohttp::body_or_null(res), c("pathway_id", "name"), "KEGG")
+})
+
+test_that("live: OmniPath answers with directed, signed edges", {
+  res <- omnipath_interactions(c("NF1", "CDKN2A", "C9orf72", "GRM1"))
+  expect_answered(res)
+  expect_populated(
+    biohttp::body_or_null(res),
+    c("source_uniprot", "target_symbol", "is_stimulation", "resources"),
+    "OmniPath"
+  )
+})
+
 # --- Behaviours only a live call can confirm --------------------------------
 #
-# Each of these is a claim written as a comment at a call site. Most came
-# across from an app during the port; the MyGene PTEN and ClinVar allele ones
-# came from issues #39 and #40. Where the claim is about the response body, this
-# asserts against the raw body instead of the parsed result, because a parser
-# that had silently adapted to a change would hide exactly what is being asked.
+# Each of these checks a claim made in a comment at a call site. Where the claim
+# is about the response body, the test asserts against the raw body and not the
+# parsed result, because a parser that has adapted to a change would hide it.
 
 test_that("live: MyGene names the HGNC id in upper case", {
   # Asking for `hgnc` returns nothing at all, and nothing reads as "this gene
@@ -397,8 +465,8 @@ test_that("live: MyGene names the HGNC id in upper case", {
 })
 
 test_that("live: MyGene lists two Ensembl ids for PTEN and the reference one is kept", {
-  # The raw field is checked as well as the column, so if MyGene ever changes
-  # the shape this says so instead of the parser hiding it. See the note above
+  # The raw field is checked as well as the column, so a change in MyGene's
+  # shape fails here and is not hidden by the parser. See the note above
   # mygene_ensembl_gene() in R/mygene.R.
   res <- biohttp::get_json(
     MYGENE_BASE,
@@ -431,7 +499,7 @@ test_that("live: Reactome answers 404 for a gene it maps with no pathways", {
   )
   expect_identical(raw$http, 404L)
 
-  # And the client turns that into an answer, not a fault.
+  # The client turns that 404 into no_data, not an error.
   res <- reactome_pathways("ZNF876P")
   expect_identical(res$status, "no_data")
   expect_identical(res$http, 404L)
@@ -439,8 +507,7 @@ test_that("live: Reactome answers 404 for a gene it maps with no pathways", {
 
 test_that("live: the PanelApp index search parameter does not filter", {
   # `panels/` accepts `search`, answers 200, and returns the unfiltered index.
-  # This is the whole reason panelapp_all_panels() exists. A day when this test
-  # fails is a day the client gets simpler.
+  # panelapp_all_panels() walks the whole index because of this.
   res <- biohttp::get_json(
     PANELAPP_URL,
     path = "panels/",
@@ -451,7 +518,7 @@ test_that("live: the PanelApp index search parameter does not filter", {
 
   names_returned <- vapply(res$data$results, function(p) p$name, character(1))
   expect_gt(length(names_returned), 0L)
-  # Not one of them matches, and the reported total is the whole index.
+  # None of them matches, and the reported total is the whole index.
   expect_false(any(grepl("Marfan", names_returned, ignore.case = TRUE)))
   expect_gt(res$data$count, length(names_returned))
 })
@@ -475,7 +542,7 @@ test_that("live: the Ensembl VEP id route answers with an array, not a record", 
 
 test_that("live: a ClinVar term can match several records, and allele picks one", {
   # See the note at the top of R/clinvar.R. The HGVS name of BRAF V600E matches
-  # more than one record. If ClinVar ever stops that, this says so.
+  # more than one record. If ClinVar stops doing that, this test fails.
   search <- biohttp::get_json(
     EUTILS_BASE,
     path = "esearch.fcgi",
@@ -498,7 +565,8 @@ test_that("live: a ClinVar term can match several records, and allele picks one"
 })
 
 test_that("live: every Monarch route answers on the one host", {
-  # This is what let the second host go. See the note at the top of R/monarch.R.
+  # The client uses one host for every route. See the note at the top of
+  # R/monarch.R.
   routes <- list(
     search = list(
       path = "search",

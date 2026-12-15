@@ -16,9 +16,9 @@ A tibble with one row per entry in \code{keys}: a \code{key} column, the
 columns of \code{\link[=vep_parse_element]{vep_parse_element()}}, then those of \code{\link[=vep_parse_colocated]{vep_parse_colocated()}}.
 }
 \description{
-Pure. One row per requested variant, in the order asked.
+Needs no network. One row per requested variant, in the order asked.
 }
-\section{Matched by identity, not by position}{
+\section{Matching results to inputs}{
 
 VEP does not promise that results come back in the order they were sent.
 Zipping the response onto the input by index therefore assigns consequences

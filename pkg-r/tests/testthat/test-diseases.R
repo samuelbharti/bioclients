@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported DISEASES fixture parses as expected", {
+test_that("the recorded DISEASES fixture parses as expected", {
   body <- read_fixture("diseases_nf1.json")
   out <- diseases_parse_channel(body, "Knowledge")
 
@@ -42,8 +42,8 @@ test_that("an empty first element is NULL", {
 
 test_that("the columns carry no names from the protein-keyed map", {
   # The map is keyed by ENSP, so vapply over it names every column. A named
-  # numeric breaks equality against a plain one, silently, in whatever joins
-  # the result later.
+  # numeric breaks equality against a plain one in whatever joins the result
+  # later.
   body <- read_fixture("diseases_nf1.json")
   out <- diseases_parse_channel(body, "Knowledge")
 
@@ -109,7 +109,7 @@ test_that("the result is ordered by score, highest first", {
 test_that("the query carries the Disease Ontology and human type codes", {
   # type1 = -26 selects a Disease Ontology term and type2 = 9606 selects human.
   # Both are positional magic numbers, so getting either wrong returns a
-  # perfectly well-formed answer about something else.
+  # well-formed answer about something else.
   reset_transport()
   url <- NULL
   httr2::local_mocked_responses(function(req) {
@@ -147,8 +147,8 @@ test_that("both channels are queried for a combined lookup", {
 })
 
 test_that("a failed channel fails the combined call", {
-  # A combined score silently missing the curated channel looks like a weaker
-  # association, not a partial answer.
+  # A combined score missing the curated channel would look like a weaker
+  # association.
   reset_transport()
   httr2::local_mocked_responses(function(req) {
     if (grepl("Textmining", req$url, fixed = TRUE)) {

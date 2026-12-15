@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- Recorded fixture --------------------------------------------------------
 
-test_that("the ported ClinVar fixture parses to the expected record", {
+test_that("the recorded ClinVar fixture parses to the expected record", {
   record <- read_fixture("clinvar_40389.json")
   out <- clinvar_parse_record(record, "40389")
 
@@ -33,7 +33,7 @@ test_that("an absent record parses to NULL", {
 
 test_that("a somatic-only record has NA significance, not an empty string", {
   # ClinVar sends an empty germline block for a record with only somatic
-  # classifications. Its description is "", which read as a value.
+  # classifications. Its description is "", which would read as a value.
   record <- list(
     accession = "VCV000000001",
     germline_classification = list(
@@ -50,9 +50,9 @@ test_that("a somatic-only record has NA significance, not an empty string", {
 })
 
 test_that("clinical impact and oncogenicity are read from esummary", {
-  # Recorded live on 2026-10-07, see clinvar_two_record_mock() below. BRAF
-  # V600E (13961) carries both somatic classifications. V600G (40389) sends
-  # both blocks with an empty description.
+  # The bodies come from clinvar_two_record_mock() below. BRAF V600E (13961)
+  # carries both somatic classifications. V600G (40389) sends both blocks
+  # with an empty description.
   body <- read_fixture("clinvar_esummary_rs113488022.json")
 
   v600e <- clinvar_parse_record(body$result[["13961"]], "13961")
@@ -118,8 +118,7 @@ test_that("no trait set is NA instead of an empty string", {
 test_that("conflicting is tested before pathogenic", {
   # A conflicting record almost always contains the word "pathogenic" too, so
   # checking pathogenic first would file every conflicting record as pathogenic.
-  # That turns a disputed call into a confident one, which is the wrong way to
-  # be wrong.
+  # That turns a disputed call into a confident one.
   expect_identical(
     clinvar_category("Conflicting interpretations of pathogenicity"),
     "Conflicting"
@@ -197,8 +196,8 @@ test_that("an empty idlist stops before esummary", {
   res <- clinvar_classification("rs000000000")
 
   expect_identical(res$status, "no_data")
-  # One request, not two. Asking esummary for a UID we do not have would be a
-  # second round trip that cannot succeed.
+  # Only esearch is called. With no UID to ask about, an esummary request
+  # would be a second round trip that cannot succeed.
   expect_identical(calls, 1L)
 })
 
@@ -222,9 +221,9 @@ test_that("a failed esearch passes its envelope straight through", {
 # --- A term that matches several records -------------------------------------
 
 # Answers from the two recorded rs113488022 bodies and keeps every URL asked
-# for. Both were recorded live on 2026-10-07 with the client's own requests:
-# esearch with term=rs113488022 and retmax=20, then esummary with
-# id=40389,13961. ClinVar lists V600G (40389) before V600E (13961).
+# for. Both are replies to the client's own requests: esearch with
+# term=rs113488022 and retmax=20, then esummary with id=40389,13961. ClinVar
+# lists V600G (40389) before V600E (13961).
 clinvar_two_record_mock <- function(seen) {
   esearch <- read_fixture_text("clinvar_esearch_rs113488022.json")
   esummary <- read_fixture_text("clinvar_esummary_rs113488022.json")
@@ -238,8 +237,9 @@ clinvar_two_record_mock <- function(seen) {
 }
 
 test_that("an rsID that matches two records returns the first and says so", {
-  # This is the behaviour issue #40 found: the row is V600G, not V600E. It stays
-  # the default so existing code keeps working, and n_matches now shows it.
+  # Without `allele` the row is V600G, not V600E. That stays the default so
+  # existing code keeps working, and n_matches shows that the term matched
+  # two records.
   reset_transport()
   seen <- new.env()
   httr2::local_mocked_responses(clinvar_two_record_mock(seen))
@@ -284,8 +284,8 @@ test_that("allele takes the three-letter form too", {
 })
 
 test_that("an allele no record has is no_data, not the first record", {
-  # Falling back to the first record here would bring back the bug: the caller
-  # asked for one variant and would get another.
+  # A fallback to the first record here would give the caller a different
+  # variant from the one asked for.
   reset_transport()
   seen <- new.env()
   httr2::local_mocked_responses(clinvar_two_record_mock(seen))
@@ -326,8 +326,8 @@ test_that("more than one allele is refused before any request", {
 })
 
 test_that("more than one term is refused before any request", {
-  # It used to stop inside httr2 with an error about vector lengths that does
-  # not name the argument.
+  # Without the check, httr2 stops with an error about vector lengths that
+  # does not name the argument.
   reset_transport()
   calls <- 0L
   httr2::local_mocked_responses(function(req) {
@@ -425,8 +425,8 @@ test_that("a frameshift with its new residue is brought into that form", {
 })
 
 test_that("a deletion or duplication is brought into ClinVar's form", {
-  # "del" was read as a three-letter residue, so p.Phe508del came back as
-  # Phe508del and matched nothing.
+  # "del" fits the three-letter residue pattern. Read as a residue, it would
+  # turn p.Phe508del into Phe508del, which matches nothing.
   expect_identical(clinvar_protein_change("p.Phe508del"), "F508del")
   expect_identical(clinvar_protein_change("F508del"), "F508del")
   expect_identical(
@@ -475,7 +475,7 @@ test_that("allele finds a frameshift record from the full HGVS form", {
 })
 
 test_that("a form that is not a protein change is passed through", {
-  # It then matches no record, which is the honest answer.
+  # It then matches no record.
   expect_identical(clinvar_protein_change("c.1799T>A"), "c.1799T>A")
 })
 
@@ -525,7 +525,7 @@ test_that("no key configured sends no api_key at all", {
 test_that("the key does not partition the cache", {
   # A rate-limit credential does not change the answer, so a call made with one
   # has to be served from an entry warmed without one. Otherwise configuring or
-  # rotating a key silently discards everything already fetched.
+  # rotating a key discards everything already fetched.
   reset_transport()
   calls <- 0L
   httr2::local_mocked_responses(function(req) {

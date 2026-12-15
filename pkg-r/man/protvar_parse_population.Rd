@@ -15,14 +15,13 @@ comma-separated list of distinct source names. \code{NULL} when there are no
 variants.
 }
 \description{
-Pure. Known variants at the residue.
+Needs no network. Lists the known variants at the residue.
 }
 \section{Sources are deduplicated}{
 
 A variant carries one cross-reference per supporting record, so the same
-source name recurs many times: the TP53 175 fixture lists \code{NCI-TCGA} four
-times for a single change. Reporting them raw makes a single database look
-like corroboration from several.
+source name can recur many times for a single change. Reporting them raw
+makes a single database look like corroboration from several.
 }
 
 \examples{

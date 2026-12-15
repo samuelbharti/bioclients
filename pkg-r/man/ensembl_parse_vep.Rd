@@ -14,7 +14,7 @@ A list of \code{most_severe}, \code{assembly}, and \code{consequences} (the tibb
 from \code{\link[=ensembl_parse_consequences]{ensembl_parse_consequences()}}). \code{NULL} when the record is empty.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 ensembl_parse_vep(list(

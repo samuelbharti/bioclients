@@ -57,7 +57,7 @@ biohttp::body_or_null(res)
 #>   TP53   tumor protein p53 This g. 7157   ENSG00000141510 P04637  11998 protein-cod.
 ```
 
-### Nothing found is an answer, not a fault
+### Empty results
 
 ```r
 mygene_gene("NOT_A_REAL_GENE")$status
@@ -65,9 +65,8 @@ mygene_gene("NOT_A_REAL_GENE")$status
 ```
 
 `no_data` means the source answered and had nothing. `error`, `timeout` and
-`rate_limited` mean the source did not answer. Collapsing the two loses the
-difference between "this gene has no published literature" and "Europe PMC is
-down", which is the distinction the envelope exists to keep.
+`rate_limited` mean the source did not answer. Without that split, "this gene
+has no published literature" and "Europe PMC is down" would look the same.
 
 ### A batch returns one row per input, in input order
 
@@ -77,12 +76,12 @@ biohttp::body_or_null(res)
 #> # A tibble: 3 x 8
 #>   symbol     entrez ...
 #>   TP53       7157
-#>   NOT_A_GENE NA        <- a row of NA, not a dropped row
+#>   NOT_A_GENE NA        <- kept as a row of NA
 #>   BRAF       673
 ```
 
-A miss is a row of `NA` instead of a missing row, because a shorter table
-silently shifts every row after it onto the wrong gene.
+A miss keeps its row as `NA`, because dropping it would shift every later row
+onto the wrong gene.
 
 ### The parser runs without a network
 
@@ -97,13 +96,13 @@ mygene_parse_hits(body, symbol = "TP53")
 ```
 
 Every client exports its parser separately, so a caller that already holds a
-response body never has to make the request again, and every parser is tested
-against a stored body instead of a live service.
+response body can parse it without a second request. Each parser is tested
+against a stored response.
 
 ## Articles
 
 [Services by category](https://www.samuelbharti.com/bioclients/articles/services.html)
-lists the 29 services grouped by the question they answer, with the identifier
+lists the 36 services grouped by the question they answer, with the identifier
 each one takes. Worked examples, run against the live services:
 
 - [Get started](https://www.samuelbharti.com/bioclients/articles/bioclients.html):
@@ -121,8 +120,8 @@ each one takes. Worked examples, run against the live services:
 
 ## Known service quirks
 
-Behaviour that cost real debugging time to establish is recorded as a comment at
-the call site, pinned by a test, and collected in the
+Service behaviour that took debugging to find is written as a comment next to
+the code that handles it, checked by a test, and listed in the
 [changelog](https://www.samuelbharti.com/bioclients/news/).
 
 ## Contributing

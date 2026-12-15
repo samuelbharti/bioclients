@@ -15,7 +15,7 @@ pharos_target(symbol, ...)
 A biohttp envelope whose \code{data} is a one-row tibble.
 }
 \description{
-A thin wrapper over \code{\link[=pharos_targets]{pharos_targets()}}.
+Calls \code{\link[=pharos_targets]{pharos_targets()}} with one symbol.
 }
 \examples{
 \donttest{

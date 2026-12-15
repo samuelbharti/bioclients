@@ -1,6 +1,6 @@
-# --- The ported fixtures, which have to pass unchanged ------------------------
+# --- The recorded fixtures --------------------------------------------------
 
-test_that("the ported Reactome fixture parses as expected", {
+test_that("the recorded Reactome fixture parses as expected", {
   body <- read_fixture("reactome_nf1.json")
   out <- reactome_parse_pathways(body)
 
@@ -10,7 +10,7 @@ test_that("the ported Reactome fixture parses as expected", {
   expect_match(out$source_url[1], "R-HSA-5658442", fixed = TRUE)
 })
 
-test_that("the second ported fixture parses too", {
+test_that("the second recorded fixture parses too", {
   out <- reactome_parse_pathways(read_fixture("reactome_ttn.json"))
 
   expect_s3_class(out, "tbl_df")
@@ -47,8 +47,8 @@ test_that("a record with no stable id is dropped", {
 # --- The disease flag --------------------------------------------------------
 
 test_that("isInDisease is carried through as a logical", {
-  # It is Reactome's flag on the pathway. Which pathways matter to a review is
-  # the review's call, so the flag is reported, not used to filter.
+  # It is Reactome's flag on the pathway. The flag is reported, and no pathway
+  # is filtered out.
   body <- list(
     list(stId = "R-HSA-1", displayName = "a", isInDisease = TRUE),
     list(stId = "R-HSA-2", displayName = "b", isInDisease = FALSE),
@@ -104,8 +104,8 @@ test_that("no usable symbol never reaches the network", {
 
 test_that("source_url names the pathway on its own row", {
   # tibble() sees an earlier column, not the local variable of the same name,
-  # so pathway_id[keep] inside it subset the kept ids a second time. After a
-  # record with no stable id, the links were shifted or NA.
+  # so pathway_id[keep] inside it would subset the kept ids a second time.
+  # After a record with no stable id, the links would be shifted or NA.
   body <- list(
     list(stId = "R-HSA-1", displayName = "a"),
     list(stId = "", displayName = "no id"),

@@ -17,7 +17,7 @@ four-digit year as a string, taken from the front of PubTator3's ISO
 are no results.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 body <- list(results = list(list(

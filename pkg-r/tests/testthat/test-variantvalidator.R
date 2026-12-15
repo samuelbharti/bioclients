@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported VariantValidator fixture parses as expected", {
+test_that("the recorded VariantValidator fixture parses as expected", {
   body <- read_fixture("variantvalidator_tp53.json")
   out <- variantvalidator_parse(body, "NM_000546.6:c.215C>G")
 
@@ -13,7 +13,7 @@ test_that("the ported VariantValidator fixture parses as expected", {
 # --- The response is keyed by the answer -------------------------------------
 
 test_that("the record is found by excluding the fixed keys", {
-  # VariantValidator keys the object by the NORMALIZED variant, which is not
+  # VariantValidator keys the object by the normalized variant, which is not
   # known before the call. flag and metadata are the only fixed keys. A parser
   # expecting a fixed name finds nothing.
   body <- list(
@@ -36,8 +36,8 @@ test_that("a response with only the fixed keys parses to NULL", {
 # --- Warnings are the rejection reasons --------------------------------------
 
 test_that("validation warnings are kept, not collapsed to a pass or fail", {
-  # They are VariantValidator's real rejection reasons, and a bare FALSE throws
-  # away the only thing that tells a user what to fix.
+  # They are VariantValidator's rejection reasons, and a bare FALSE throws away
+  # the only thing that tells a user what to fix.
   body <- list(
     flag = "warning",
     `NM_1:c.1A>T` = list(
@@ -99,7 +99,7 @@ test_that("a blank HGVS is no_data and never reaches the network", {
 # --- A rejected variant is not resolved --------------------------------------
 
 test_that("a variant VariantValidator rejected is not reported as resolved", {
-  # Recorded live with variantvalidator_normalize("NM_000546.6:c.215A>G"). The
+  # The response to variantvalidator_normalize("NM_000546.6:c.215A>G"). The
   # reference base is wrong, so VariantValidator answers flag "warning" and
   # keys the record validation_warning_1. That key is not a variant.
   body <- read_fixture("variantvalidator_tp53_ref_mismatch.json")

@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- Recorded fixture --------------------------------------------------------
 
-test_that("the ported MyVariant batch fixture parses as expected", {
+test_that("the recorded MyVariant batch fixture parses as expected", {
   body <- read_fixture("myvariant_batch.json")
   ids <- vapply(body, function(record) record$query, character(1))
   out <- myvariant_parse_batch(body, ids)
@@ -16,7 +16,7 @@ test_that("the ported MyVariant batch fixture parses as expected", {
 test_that("CADD is read from raw_rankscore, which is the only key there is", {
   # Every other dbNSFP predictor is <name>.rankscore. CADD is
   # cadd.raw_rankscore, and there is no plain cadd.rankscore. Following the
-  # pattern gives NA for CADD on every variant, forever, with no error.
+  # pattern gives NA for CADD on every variant, with no error.
   body <- read_fixture("myvariant_batch.json")
   raw <- body[[1]]$dbnsfp$cadd
 
@@ -29,7 +29,7 @@ test_that("CADD is read from raw_rankscore, which is the only key there is", {
 })
 
 test_that("the other predictors do use plain rankscore", {
-  # The asymmetry is real, not a mistake in the parser.
+  # The asymmetry comes from dbNSFP itself.
   record <- list(
     dbnsfp = list(
       clinpred = list(rankscore = 0.5),
@@ -50,7 +50,7 @@ test_that("the other predictors do use plain rankscore", {
 
 test_that("assembly=hg38 is always sent", {
   # Omit it and MyVariant answers 200 with notfound for every GRCh38 variant.
-  # Nothing errors and nothing warns; a whole cohort simply disappears.
+  # Nothing errors and nothing warns; a whole cohort disappears.
   reset_transport()
   urls <- character()
   httr2::local_mocked_responses(function(req) {
@@ -86,9 +86,9 @@ test_that("a variant absent from the response keeps its row", {
   expect_true(is.na(out$gene[1]))
 })
 
-# --- The verified batch cap --------------------------------------------------
+# --- The batch cap -----------------------------------------------------------
 
-test_that("the cap matches the verified limit", {
+test_that("the cap matches the service limit", {
   expect_identical(MYVARIANT_BATCH, 1000L)
 })
 
@@ -172,7 +172,7 @@ test_that("chunk_size outside 1 to 1000 is refused", {
 })
 
 test_that("a blank id keeps its row, so later rows stay aligned", {
-  # Dropping the NA and the "" used to give 2 rows for 4 inputs.
+  # Dropping the NA and the "" would give 2 rows for 4 inputs.
   skip_if_not_installed("jsonlite")
   reset_transport()
   seen <- new.env()
@@ -210,8 +210,9 @@ test_that("a deletion and an insertion get their own forms", {
 })
 
 test_that("a 1-bp deletion is written the way MyVariant indexes it", {
-  # A live call found chr13:g.32340301del and gave notfound for
-  # chr13:g.32340301_32340301del, so the range form lost every 1-bp deletion.
+  # MyVariant finds chr13:g.32340301del and answers notfound for
+  # chr13:g.32340301_32340301del, so the range form would lose every 1-bp
+  # deletion.
   expect_identical(
     myvariant_id("13", 32340300, "GT", "G"),
     "chr13:g.32340301del"

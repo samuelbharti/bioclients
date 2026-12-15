@@ -15,7 +15,7 @@ panel carries any number), and \code{source_url}, one row per panel. \code{NULL}
 the page is empty.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 body <- list(results = list(

@@ -1,24 +1,11 @@
 # Reactome: the curated pathways a gene participates in.
 #
-# Ported from genescout/R/tools/pathways.R.
-#
-# One GET to the HGNC mapping, which takes the gene symbol directly instead of
-# an accession, so no identifier resolution is needed first.
-#
-# THE RESPONSE IS A BARE ARRAY.
+# The client makes one GET to the HGNC mapping, which takes the gene symbol
+# directly, so no identifier resolution is needed first.
 #
 # Reactome answers with a top-level JSON array, not an object wrapping one. A
 # parser reaching for a `results` or `pathways` key finds nothing and reports
 # every gene as having no pathways.
-#
-# WHAT IS DELIBERATELY NOT HERE.
-#
-# genescout narrows the list to the pathways that count toward disease
-# relevance: those Reactome flags as disease-associated, plus any whose name
-# shares a token with the pathways the review already cares about. Deciding that
-# "Regulation of RAS by GAPs" answers a question about "RAS/MAPK" is the
-# review's judgement, so `in_disease` is returned as the flag Reactome sets and
-# the narrowing stays in the app.
 #
 # Endpoint: https://reactome.org/ContentService
 
@@ -27,7 +14,7 @@ REACTOME_WEB <- "https://reactome.org/content/detail"
 
 #' Turn a Reactome pathway array into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @param body A parsed Reactome pathways response, which is a bare array.
 #'
@@ -112,8 +99,8 @@ reactome_pathways <- function(symbol, species = 9606, ...) {
     source = "Reactome",
     ...
   )
-  # Reactome answers 404 for a gene it maps but has no pathways for, which is
-  # the source saying it has nothing instead of the call failing.
+  # Reactome answers 404 for a gene it maps but has no pathways for. That 404
+  # means the source has nothing, so it is no_data and not an error.
   if (identical(res$http, 404L)) {
     return(biohttp::status_no_data(
       source = "Reactome",

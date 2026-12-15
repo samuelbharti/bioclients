@@ -1,40 +1,19 @@
 # ClinGen gene-disease validity: how strong the curated evidence is that a gene
 # causes a disease.
 #
-# Ported from genescout/R/tools/clingen.R.
+# This service is separate from the Allele Registry in clingen.R and runs on a
+# different host, so biohttp gives each its own breaker.
 #
-# A different service from the Allele Registry in clingen.R, on a different
-# host, so the two are kept separate and biohttp gives each its own breaker.
-#
-# THERE IS NO PER-GENE API.
-#
-# ClinGen publishes this as one public CC0 bulk CSV and nothing else, so the
+# ClinGen has no per-gene API. It publishes one public CC0 bulk CSV, so the
 # client fetches the whole file and the caller filters it. biohttp caches on the
-# URL, so the download happens once per process and every later lookup is served
-# in memory. That is why this is one fetch plus a pure filter instead of a
-# request per gene.
+# URL, so the download happens once per process and later lookups are served
+# from memory.
 #
-# THE HEADER IS NOT THE FIRST ROW, AND THERE ARE TWO DECORATION ROWS.
-#
-# The file opens with a three-line banner, then a row of "++++" separators, then
-# the real header, then ANOTHER row of "++++", and only then the data. Reading
-# it with any ordinary CSV reader gives a table whose column names are
+# The header is not the first row. The file opens with a three-line banner, a
+# row of "++++" separators, the real header, another row of "++++", and only
+# then the data. An ordinary CSV read gives a table whose column names are
 # "CLINGEN GENE DISEASE VALIDITY CURATIONS" and whose first two data rows are
-# rows of plus signs. So the header is found by looking for it, and the
-# decoration rows are dropped.
-#
-# WHAT IS DELIBERATELY NOT HERE.
-#
-# genescout maps the classification to an ordinal strength, Definitive 4 through
-# Limited 1, with Disputed and Refuted at 0. That is a weight, and turning a
-# curation verdict into a number is scoring. The classification string is
-# returned as ClinGen wrote it.
-#
-# ON NOT ADDING A DEPENDENCY.
-#
-# utils::read.csv reads this in well under the time the download takes, so
-# neither data.table nor vroom earns a place in Suggests for it. If a real
-# bottleneck ever shows up here, CONTRIBUTING says which to reach for.
+# plus signs. So the parser looks for the header and drops the separator rows.
 #
 # Endpoint: https://search.clinicalgenome.org/kb/gene-validity/download
 
@@ -46,8 +25,8 @@ CLINGEN_HEADER_MARKER <- "\"GENE SYMBOL\""
 
 #' Parse the ClinGen gene-validity CSV
 #'
-#' Pure. Takes the file as a single string, the way [biohttp::get_text()]
-#' returns it.
+#' Needs no network. Takes the file as a single string, the way
+#' [biohttp::get_text()] returns it.
 #'
 #' @param text The CSV file contents.
 #'
@@ -120,7 +99,7 @@ clingen_parse_validity <- function(text) {
 
 #' Filter a parsed validity table to one or more genes
 #'
-#' Pure. Matching is case-insensitive on the symbol.
+#' Needs no network. Matching is case-insensitive on the symbol.
 #'
 #' @param table A tibble from [clingen_parse_validity()].
 #' @param symbols Gene symbols.
@@ -155,8 +134,8 @@ clingen_validity_for <- function(table, symbols) {
 
 #' The ClinGen gene-disease validity table
 #'
-#' Fetches the whole published CSV. See the note in the file header on why this
-#' is one download instead of a request per gene, and use
+#' Fetches the whole published CSV. ClinGen has no per-gene endpoint, and the
+#' download is cached, so it happens once per session. Use
 #' [clingen_validity_for()] to narrow the result.
 #'
 #' @param ... Passed to [biohttp::get_text()], for example `timeout`.

@@ -1,28 +1,14 @@
 # PubTator3: how many articles have a gene tagged as an entity.
 #
-# Ported from genescout/R/tools/pubtator.R.
+# Europe PMC matches the raw text, so a symbol count for "MET", "PIGS" or "SET"
+# there returns every paper that uses the English word. PubTator3 counts
+# articles where its pipeline has tagged the gene as an entity, so an ambiguous
+# symbol does not inflate its own count.
 #
-# ENTITY TAGGING, NOT STRING MATCHING.
-#
-# This is the point of using PubTator over a Europe PMC symbol count. Europe PMC
-# matches the raw text, so counting "MET" or "PIGS" or "SET" returns every paper
-# using the English word. PubTator3 counts articles where its pipeline has
-# tagged the actual gene, so an ambiguous symbol stops inflating its own count.
-#
-# PREFER THE ENTREZ ID OVER THE SYMBOL.
-#
-# `@GENE_7157` names TP53 exactly. `@GENE_TP53` relies on PubTator resolving the
-# symbol, which is the thing that goes wrong for an alias. Pass `entrez` when
-# there is one; [mygene_gene()] returns it.
-#
-# A COUNT OF ZERO IS AN ANSWER.
-#
-# Same rule as europepmc.R: a gene PubTator knows and has tagged nowhere is
-# `ok` with a count of 0. Only a missing count is a failure. Note that this is
-# the opposite call from impc.R, where 0 is refused, and the difference is
-# whether the source can tell "nothing found" from "never looked".
-# PubTator has searched the whole corpus either way; IMPC may never have
-# phenotyped the gene.
+# A gene PubTator knows and has tagged nowhere is `ok` with a count of 0, as in
+# europepmc.R. Only a missing count is a failure. impc.R treats an empty answer
+# as `no_data`, because IMPC may never have phenotyped the gene; PubTator has
+# searched the whole corpus either way.
 #
 # Endpoint: https://www.ncbi.nlm.nih.gov/research/pubtator3-api
 
@@ -31,9 +17,9 @@ PUBTATOR_WEB <- "https://www.ncbi.nlm.nih.gov/research/pubtator3"
 
 #' Build the PubTator3 entity token for a gene
 #'
-#' Prefers the Entrez id, which names the gene exactly, and falls back to the
-#' symbol. Exported because the token is what appears in `source_id`, so a
-#' caller reconstructing a citation needs the same rule.
+#' Prefers the Entrez id, which names the gene without ambiguity, and falls
+#' back to the symbol. Exported because the token is what appears in
+#' `source_id`, so a caller reconstructing a citation needs the same rule.
 #'
 #' @param symbol A gene symbol.
 #' @param entrez An NCBI Gene id. Used in preference to `symbol` when present.
@@ -62,8 +48,8 @@ pubtator_entity <- function(symbol = NULL, entrez = NULL) {
 
 #' Read the article count off a PubTator3 search response
 #'
-#' Pure. `0` is a real count and comes back as `0L`; only an absent `count` is
-#' `NA`.
+#' Needs no network. `0` is a real count and comes back as `0L`; only an absent
+#' `count` is `NA`.
 #'
 #' @param body A parsed PubTator3 `search/` response.
 #'
@@ -86,7 +72,7 @@ pubtator_parse_count <- function(body) {
 
 #' Turn PubTator3 search results into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @param body A parsed PubTator3 `search/` response.
 #'
@@ -134,8 +120,9 @@ pubtator_parse_results <- function(body) {
 #' Articles PubTator3 has tagged with a gene
 #'
 #' @param symbol A gene symbol.
-#' @param entrez An NCBI Gene id, preferred over `symbol`. See the note in the
-#'   file header.
+#' @param entrez An NCBI Gene id, preferred over `symbol`. `@GENE_7157` names
+#'   TP53 by its Entrez id, while `@GENE_TP53` relies on PubTator resolving the
+#'   symbol, which can go wrong for an alias. [mygene_gene()] returns the id.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is a list of `count`, `entity`,
@@ -165,8 +152,8 @@ pubtator_gene_literature <- function(symbol = NULL, entrez = NULL, ...) {
   }
   res <- biohttp::get_json(
     PUBTATOR_URL,
-    # The trailing slash is load-bearing: without it NCBI redirects, which costs
-    # a round trip on every lookup.
+    # The trailing slash matters: without it NCBI redirects, which costs a round
+    # trip on every lookup.
     path = "search/",
     query = list(text = entity),
     source = "PubTator3",

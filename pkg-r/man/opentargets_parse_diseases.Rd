@@ -17,7 +17,8 @@ A tibble of \code{disease}, \code{disease_id}, \code{score}, and \code{source_ur
 \code{NULL} when the target is absent or has no associations.
 }
 \description{
-Pure. Rows arrive already sorted by score, best first, and that order is kept.
+Needs no network. Rows arrive already sorted by score, best first, and that
+order is kept.
 }
 \examples{
 body <- list(data = list(target = list(

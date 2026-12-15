@@ -1,6 +1,6 @@
-# --- The ported fixtures, which have to pass unchanged ------------------------
+# --- The recorded fixtures --------------------------------------------------
 
-test_that("the ported PubTator fixture parses as expected", {
+test_that("the recorded PubTator fixture parses as expected", {
   body <- read_fixture("pubtator_search_tp53.json")
   out <- pubtator_parse_results(body)
 
@@ -20,7 +20,7 @@ test_that("authors is a list column", {
   expect_true(length(out$authors[[1]]) > 1)
 })
 
-test_that("the count comes off the ported fixture", {
+test_that("the count comes off the recorded fixture", {
   body <- read_fixture("pubtator_search_tp53.json")
   expect_false(is.na(pubtator_parse_count(body)))
 })
@@ -60,8 +60,8 @@ test_that("an absent count is no_data, unlike a zero one", {
 # --- The entity token --------------------------------------------------------
 
 test_that("the Entrez id is preferred over the symbol", {
-  # @GENE_7157 names TP53 exactly. @GENE_TP53 relies on PubTator resolving the
-  # symbol, which is what goes wrong for an alias.
+  # @GENE_7157 names TP53 by its Entrez id. @GENE_TP53 relies on PubTator resolving the
+  # symbol, which can go wrong for an alias.
   expect_identical(pubtator_entity("TP53", 7157), "@GENE_7157")
   expect_identical(pubtator_entity("TP53", "7157"), "@GENE_7157")
 })

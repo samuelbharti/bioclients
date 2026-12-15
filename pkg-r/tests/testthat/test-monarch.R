@@ -1,6 +1,6 @@
-# --- The ported fixtures, which have to pass unchanged ------------------------
+# --- Recorded fixtures -------------------------------------------------------
 
-test_that("the ported Monarch disease search fixture parses as expected", {
+test_that("the recorded Monarch disease search fixture parses as expected", {
   body <- read_fixture("monarch_search_marfan.json")
   out <- monarch_parse_search(body)
 
@@ -10,7 +10,7 @@ test_that("the ported Monarch disease search fixture parses as expected", {
   expect_identical(out$category[1], "biolink:Disease")
 })
 
-test_that("the ported Monarch association fixture parses as expected", {
+test_that("the recorded Monarch association fixture parses as expected", {
   body <- read_fixture("monarch_disease_phenotype.json")
   out <- monarch_parse_associations(body)
 
@@ -84,8 +84,8 @@ test_that("no items is NULL for both parsers", {
 })
 
 test_that("items null or absent is no rows, not a row per top-level key", {
-  # A body with "items": null used to fall back to the whole body, and each
-  # top-level key, such as total, became a row of NA.
+  # If a body with "items": null fell back to the whole body, each top-level
+  # key, such as total, would become a row of NA.
   skip_if_not_installed("jsonlite")
   null_items <- jsonlite::fromJSON(
     '{"total":0,"limit":20,"offset":0,"items":null}',
@@ -125,7 +125,7 @@ test_that("anything that is not an HGNC id is refused", {
 })
 
 test_that("more than one HGNC id is refused before any request", {
-  # It used to stop with "the condition has length > 1".
+  # Without the check it stops with "the condition has length > 1".
   reset_transport()
   calls <- 0L
   httr2::local_mocked_responses(function(req) {
@@ -139,8 +139,8 @@ test_that("more than one HGNC id is refused before any request", {
 })
 
 test_that("more than one search text or entity is refused before any request", {
-  # Both used to stop inside httr2 with an error about vector lengths that
-  # does not name the argument.
+  # Without the check, both stop inside httr2 with an error about vector
+  # lengths that does not name the argument.
   reset_transport()
   calls <- 0L
   httr2::local_mocked_responses(function(req) {

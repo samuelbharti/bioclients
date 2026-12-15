@@ -30,7 +30,7 @@ A biohttp envelope whose \code{data} is the one-row tibble described in
 variant.
 }
 \description{
-Looked up by \code{chrom-pos-ref-alt}, which names one allele exactly. This is
+Looked up by \code{chrom-pos-ref-alt}, which names one allele. This is
 the lookup \code{\link[=gnomad_frequency]{gnomad_frequency()}} cannot do, because an rsID is shared by
 every allele at a site.
 }

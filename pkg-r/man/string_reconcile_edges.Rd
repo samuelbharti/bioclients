@@ -15,14 +15,14 @@ string_reconcile_edges(edges, id_map)
 The edge tibble, with endpoints translated where a mapping existed.
 }
 \description{
-Pure, and it exists because of a real and quiet failure.
+Needs no network.
 }
 \details{
 STRING's canonical \code{preferredName} lags HGNC. Query \code{SEPTIN9} and the edges
-come back naming \code{SEPT9}, and the \code{network} endpoint does \strong{not} echo the
-query term. A caller matching edges against the symbols it asked about
-therefore finds nothing for that gene and records it as having no partners,
-which is indistinguishable from a real isolate.
+come back naming \code{SEPT9}, and the \code{network} endpoint does not echo the query
+term. A caller matching edges against the symbols it asked about finds
+nothing for that gene and records it as having no partners, which looks the
+same as a real isolate.
 
 Passing the map from \code{\link[=string_map_ids]{string_map_ids()}} through here translates the endpoints
 back. An endpoint with no mapping is left alone, and an empty map leaves the

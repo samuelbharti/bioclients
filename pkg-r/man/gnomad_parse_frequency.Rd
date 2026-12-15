@@ -16,7 +16,7 @@ A list of \code{variant_id}, \code{dataset}, \code{exome}, \code{genome}, and
 \code{populations}, or \code{NULL} when the body carries no variant.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 body <- list(data = list(variant = list(

@@ -9,8 +9,9 @@ pubtator_gene_literature(symbol = NULL, entrez = NULL, ...)
 \arguments{
 \item{symbol}{A gene symbol.}
 
-\item{entrez}{An NCBI Gene id, preferred over \code{symbol}. See the note in the
-file header.}
+\item{entrez}{An NCBI Gene id, preferred over \code{symbol}. \verb{@GENE_7157} names
+TP53 by its Entrez id, while \verb{@GENE_TP53} relies on PubTator resolving the
+symbol, which can go wrong for an alias. \code{\link[=mygene_gene]{mygene_gene()}} returns the id.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }

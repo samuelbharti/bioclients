@@ -1,43 +1,29 @@
 # ClinVar: clinical significance, via NCBI E-utilities.
 #
-# Ported from variant-reviewer/R/api_clinvar.R.
-#
-# Two requests, not one: esearch resolves a term to UIDs, esummary turns them
-# into records. There is no single-call endpoint, so the client makes both and
-# the caller sees one envelope. esummary takes every UID in one call, so a term
-# that matches several records still costs two requests.
-#
-# A TERM CAN MATCH SEVERAL RECORDS, AND THE FIRST IS OFTEN THE WRONG ONE.
-#
-# esearch is a text search. rs113488022 matches BRAF V600G and V600E, and lists
-# V600G first. NM_004333.6:c.1799T>A, the HGVS name of V600E, lists BRAF I208V
-# first, a different variant at a different position. rs121913343 lists TP53
-# R273G before R273C. Keeping the first UID returned the wrong record in all
-# three. That was issue #40.
-#
-# An SPDI or a VCV accession matches one record. For any other term the caller
-# can pass `allele`, a protein change, and the client keeps the record whose own
-# `protein_change` field has it. That field lists the change once per transcript
-# ("V600E, V512E, ..."), so it is split and matched as a list. Where the field
-# is empty, as for an in-frame deletion, the change in brackets at the end of
-# the title is compared whole, never searched for as a substring. Without
-# `allele` the first record is still returned, and `n_matches` says how many
-# records the term matched.
-#
-# THE NCBI KEY GOES IN THE QUERY STRING, NOT A HEADER.
-#
-# E-utilities raises a caller from 3 to 10 requests a second with an `api_key`
-# parameter, and offers no header form. A query-string credential needs handling
-# a header one does not: it would land in the cache key, it would print with the
-# request, and it would ride along in the URL inside a transport error message.
-#
-# The `secret_query` argument biohttp's wrappers take handles all three. It
-# attaches the key at dispatch, so nothing built from the request beforehand
-# carries it, and redacts its value from any message built from a failure, in
-# both the raw and the percent-encoded form a URL carries. Ported from
-# genescout's fix/secret-redaction-and-ncbi-key.
-#
 # Docs: https://www.ncbi.nlm.nih.gov/books/NBK25500/
+#
+# Each lookup makes two requests: esearch resolves a term to UIDs, and
+# esummary turns them into records. E-utilities has no single-call endpoint,
+# so the client makes both and the caller sees one envelope. esummary takes
+# every UID in one call, so a term that matches several records still costs
+# two requests.
+#
+# esearch is a text search, and the first record it lists is often a
+# different variant. The help page of clinvar_classification() gives
+# examples. With `allele`, the client keeps the record whose own
+# `protein_change` field has the change. That field lists the change once per
+# transcript ("V600E, V512E, ..."), so it is split and matched as a list.
+# Where the field is empty, as for an in-frame deletion, the change in
+# brackets at the end of the title is compared whole, never searched for as a
+# substring.
+#
+# The NCBI key goes in the query string, because E-utilities takes `api_key`
+# as a parameter and has no header form. A credential in the query string
+# would land in the cache key, print with the request, and ride along in the
+# URL inside a transport error message. biohttp's `secret_query` argument
+# handles all three. It attaches the key at dispatch, so nothing built from
+# the request beforehand carries it, and it redacts the value from any
+# message built from a failure, in both the raw and the percent-encoded form.
 
 EUTILS_BASE <- "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
@@ -50,9 +36,9 @@ clinvar_secret_query <- function() {
 
 # The documented E-utilities rate: 3 requests a second without a key, 10 with
 # one. Supplied as the default throttle so a caller gets it right without
-# reading the docs, the way CLINGEN_THROTTLE does for the Allele Registry. A
-# function instead of a constant because the rate follows the key, and the
-# key is read at call time.
+# reading the docs, the way CLINGEN_THROTTLE does for the Allele Registry. It
+# is a function, since the rate follows the key and the key is read at call
+# time.
 clinvar_throttle <- function() {
   per_second <- if (nzchar(Sys.getenv("NCBI_API_KEY"))) 10 else 3
   list(capacity = per_second, fill_time_s = 1)
@@ -111,14 +97,13 @@ CLINVAR_AMINO_ACIDS <- c(
 # Bring a protein change into the form ClinVar writes: "p.Val600Glu",
 # "p.(Val600Glu)" and "v600e" all become "V600E", and any frameshift ends in a
 # bare "fs", as in "Q1756fs". A form this does not recognise is returned
-# trimmed, and then simply matches no record.
+# trimmed, and then matches no record.
 #
-# A FRAMESHIFT CAN NAME ITS NEW RESIDUE.
-#
-# VEP and VariantValidator write the full HGVS form, p.Gln1756ProfsTer74, with
-# the new residue (Pro) before "fs" and the stop after it. ClinVar writes
-# Q1756fs. So both patterns take an optional residue before "fs" and anything
-# after it, and the residue is dropped.
+# A frameshift can name its new residue. VEP and VariantValidator write the
+# full HGVS form, p.Gln1756ProfsTer74, with the new residue (Pro) before "fs"
+# and the stop after it. ClinVar writes Q1756fs. So both patterns take an
+# optional residue before "fs" and anything after it, and the residue is
+# dropped.
 #
 # A deletion or a duplication of one residue or a range, p.Phe508del or
 # p.Ile507_Phe508del, becomes F508del or I507_F508del.
@@ -197,13 +182,12 @@ clinvar_protein_indel <- function(x) {
 
 # TRUE when an esummary record has `change` as its protein change.
 #
-# CLINVAR LEAVES protein_change EMPTY FOR AN IN-FRAME DELETION.
-#
-# BRAF V600E lists "V600E, V512E, ..." in `protein_change`, one entry per
-# transcript. CFTR F508del (VCV000007105) has "" there, and its change is only
-# in the title, "NM_000492.3(CFTR):c.1521_1523del (p.Phe508del)". So the
-# protein change in brackets at the end of the title is read too, brought into
-# the same form, and compared whole.
+# ClinVar leaves `protein_change` empty for an in-frame deletion. BRAF V600E
+# lists "V600E, V512E, ..." there, one entry per transcript, but CFTR F508del
+# (VCV000007105) has "", and its change is only in the title,
+# "NM_000492.3(CFTR):c.1521_1523del (p.Phe508del)". So the protein change in
+# brackets at the end of the title is read too, brought into the same form,
+# and compared whole.
 clinvar_has_protein_change <- function(record, change) {
   listed <- chr_at(record, "protein_change")
   if (!is.na(listed) && nzchar(listed)) {
@@ -221,7 +205,7 @@ clinvar_has_protein_change <- function(record, change) {
 
 #' Collapse a ClinVar trait set into one condition string
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @param germline The `germline_classification` block of an esummary record.
 #'
@@ -245,9 +229,9 @@ clinvar_conditions <- function(germline) {
 
 #' Turn a ClinVar esummary record into a table
 #'
-#' Pure. Takes one record from the `result` block of an esummary response, not
-#' the whole response, because the record is keyed by UID and the caller already
-#' knows which UID it asked for.
+#' Needs no network. Takes one record from the `result` block of an esummary
+#' response, not the whole response, because the record is keyed by UID and the
+#' caller already knows which UID it asked for.
 #'
 #' @section Somatic classifications:
 #' A record can carry up to three classifications. `significance` is the
@@ -313,8 +297,8 @@ clinvar_description <- function(block) {
 
 #' Bucket a ClinVar significance string into a coarse category
 #'
-#' Pure. For colouring and grouping, where the full free-text significance is
-#' too granular to plot.
+#' Needs no network. For colouring and grouping, where the full free-text
+#' significance is too granular to plot.
 #'
 #' The order of the checks matters. A conflicting record usually contains the
 #' word "pathogenic" too, so conflicting has to win over pathogenic or every

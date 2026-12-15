@@ -17,8 +17,9 @@ vep_key(chrom, pos, ref, alt)
 A single string, \code{chrom-pos-ref-alt}.
 }
 \description{
-Pure. \code{vep_variants()} returns a \code{key} column built this way, so this is what
-a caller uses to join the result back onto its own variant table.
+Needs no network. \code{vep_variants()} returns a \code{key} column built this way, so
+this is what a caller uses to join the result back onto its own variant
+table.
 }
 \examples{
 vep_key("7", 140753336, "A", "T")

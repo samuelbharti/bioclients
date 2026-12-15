@@ -13,7 +13,7 @@ protvar_strip_citations(text)
 The text with citation groups removed.
 }
 \description{
-Pure.
+Needs no network.
 }
 \details{
 UniProt FUNCTION comments carry their evidence inline, as

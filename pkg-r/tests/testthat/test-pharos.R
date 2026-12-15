@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported Pharos fixture parses to the TDL", {
+test_that("the recorded Pharos fixture parses to the TDL", {
   body <- read_fixture("pharos_nf1.json")
   out <- pharos_parse_targets(body, "NF1")
 
@@ -11,12 +11,9 @@ test_that("the ported Pharos fixture parses to the TDL", {
   expect_identical(out$source_url, "https://pharos.nih.gov/targets/NF1")
 })
 
-# --- Scoring is not this package's job ---------------------------------------
+# --- The TDL stays a category -----------------------------------------------
 
 test_that("no numeric score column is returned", {
-  # Both source clients carried a TDL -> 0-1 map. Turning a category into a
-  # weight is scoring, and scoring belongs to the consuming app. Adding a score
-  # column here would put that ranking model in two places.
   body <- read_fixture("pharos_nf1.json")
   out <- pharos_parse_targets(body, "NF1")
 
@@ -136,8 +133,8 @@ pharos_top_mock <- function(targets, seen) {
 
 test_that("every symbol gets its TDL when there are more than ten", {
   # Without `top`, Pharos sends its first 10 targets and drops the rest with no
-  # sign, so the last symbols came back NA. The target order is the one a live
-  # call gave for these 14 symbols.
+  # sign, so the last symbols would come back NA. The target order is the one
+  # Pharos returns for these 14 symbols.
   skip_if_not_installed("jsonlite")
   reset_transport()
   seen <- new.env()

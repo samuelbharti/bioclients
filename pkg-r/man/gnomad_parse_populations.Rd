@@ -14,7 +14,7 @@ A tibble of \code{pop}, \code{label}, \code{ac}, \code{an}, \code{af}, sorted by
 descending. \code{NULL} when there is nothing to report.
 }
 \description{
-Pure. Sums the exome and genome sample sets per ancestry group.
+Needs no network. Sums the exome and genome sample sets per ancestry group.
 }
 \details{
 Sex-split ids such as \code{nfe_XX} and the bare \code{XX}/\code{XY} breakdowns are dropped,

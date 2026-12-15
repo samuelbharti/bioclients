@@ -1,6 +1,6 @@
-# --- The ported fixtures, which have to pass unchanged -----------------------
+# --- The recorded fixtures --------------------------------------------------
 
-test_that("the ported UniProt disease fixture parses as expected", {
+test_that("the recorded UniProt disease fixture parses as expected", {
   body <- read_fixture("uniprot_disease_nf1.json")
   out <- uniprot_parse_diseases(body)
 
@@ -15,7 +15,7 @@ test_that("the ported UniProt disease fixture parses as expected", {
   )
 })
 
-test_that("the ported Proteins features fixture parses as expected", {
+test_that("the recorded Proteins features fixture parses as expected", {
   body <- read_fixture("proteins_features_p15056.json")
   out <- uniprot_parse_features(body)
 
@@ -63,8 +63,7 @@ test_that("caused-by and may-be-involved stay separate", {
 
 test_that("may be caused by is not read as causal", {
   # UniProt writes "may be caused by" when the link is not settled. The phrase
-  # holds "caused by", so a plain search for that marked it causal. A live
-  # call for Q96FG2 returned two diseases like this.
+  # holds "caused by", so a plain search for that would mark it causal.
   note <- function(text) {
     list(
       comments = list(list(
@@ -102,7 +101,7 @@ test_that("non-disease comments are ignored", {
 })
 
 test_that("a disease comment naming nothing is dropped", {
-  # Nothing a caller could ground a claim on.
+  # It gives a caller nothing to ground a claim on.
   body <- list(
     comments = list(list(
       commentType = "DISEASE",
@@ -141,7 +140,7 @@ test_that("no features is a zero-row tibble, not NULL", {
 })
 
 test_that("an unmapped feature type falls back to its own code", {
-  # A new UniProt type should still read sensibly instead of becoming NA.
+  # A new UniProt type is labelled with its own code, not NA.
   body <- list(
     features = list(
       list(type = "SOMETHING_NEW", description = "x", begin = "1", end = "2")
@@ -181,8 +180,8 @@ test_that("features spanning a residue are selected", {
 
 test_that("the two endpoints are labelled as the different services they are", {
   # rest.uniprot.org and the EBI Proteins API are separate services with
-  # separate availability. One being down should not take the other out, which
-  # means separate source labels and separate circuit breakers.
+  # separate availability, so they get separate source labels and separate
+  # circuit breakers.
   reset_transport()
   httr2::local_mocked_responses(function(req) mock_json('{"comments":[]}'))
   expect_identical(uniprot_diseases("P04637")$source, "UniProt")
@@ -216,8 +215,8 @@ test_that("blank accessions are no_data and never reach the network", {
 })
 
 test_that("an isoform and a versioned accession reach UniProt intact", {
-  # P04637-2 used to go out as P046372, and P15056.255 (the form VEP writes)
-  # as P15056255. UniProt answered both with a 400.
+  # Stripping all punctuation would send P04637-2 as P046372 and P15056.255
+  # (the form VEP writes) as P15056255, and UniProt answers both with a 400.
   reset_transport()
   urls <- character()
   httr2::local_mocked_responses(function(req) {

@@ -1,29 +1,20 @@
 # MyVariant.info: dbNSFP predictors and ClinVar significance.
 #
-# Ported from a sibling app's api_myvariant.R, which is the better of the two
-# copies. variant-reviewer/R/api_myvariant.R is the other.
-#
-# THIS FILE HAS TWO TRAPS THAT FAIL SILENTLY. Both are in the tests.
-#
-# 1. assembly = "hg38" is load-bearing. Omit it and MyVariant answers HTTP 200
-#    with {notfound: true} for every GRCh38 variant. Nothing errors, nothing
-#    warns, the variants simply vanish.
-#
-# 2. dbNSFP exposes CADD's rankscore as `raw_rankscore`. There is no plain
-#    `cadd.rankscore` key, so a reader that follows the pattern of every other
-#    predictor gets NA for CADD on every variant, forever, with no error.
-#
-# AND ONE THING NOT TO DO.
-#
-# Do not read gnomAD frequencies from here. MyVariant's snapshot is gnomAD 2.1.1
-# from 2019. Query gnomAD directly with gnomad_frequency().
-#
 # Endpoint: https://myvariant.info/v1
+#
+# Two mistakes here fail with no error, and the tests cover both. Leaving out
+# assembly = "hg38" makes MyVariant answer 200 with notfound for every GRCh38
+# variant. CADD's rankscore is `raw_rankscore`, so a parser that reads
+# `rankscore` as it does for the other predictors gets NA for CADD. The help
+# pages of myvariant_variants() and myvariant_parse_record() describe both.
+#
+# MyVariant's gnomAD data is a snapshot of gnomAD 2.1.1 from 2019, so gnomAD
+# frequencies are not read from here. gnomad_frequency() queries gnomAD
+# directly.
 
 MYVARIANT_URL <- "https://myvariant.info/v1"
 
-# The verified batch limit, recorded in a sibling app's source registry as a
-# hard limit instead of tuning.
+# MyVariant's hard limit on ids per batch POST.
 MYVARIANT_BATCH <- 1000L
 
 MYVARIANT_FIELDS <- paste(
@@ -38,14 +29,14 @@ MYVARIANT_FIELDS <- paste(
 
 #' Build a MyVariant identifier from variant components
 #'
-#' Pure. MyVariant indexes variants by an HGVS `g.` string, so a caller holding
-#' chromosome, position, ref and alt needs this to ask about one.
+#' Needs no network. MyVariant indexes variants by an HGVS `g.` string, so a
+#' caller holding chromosome, position, ref and alt needs this to ask about one.
 #'
-#' @section This is not variant identity:
+#' @section Variant identity:
 #' This formats a variant the way one service wants it written. It is not a
 #' canonical variant key and it does not normalize anything. The canonical key
-#' is `(assembly, chromosome, position, ref, alt)`, and turning arbitrary input
-#' into one is `vcfcanon`'s job, not this package's.
+#' is `(assembly, chromosome, position, ref, alt)`, and this package does not
+#' build one from arbitrary input.
 #'
 #' Vectorised: give one value per variant in each argument, or a single value
 #' to use for every variant, and get one id per variant back. This is the way
@@ -87,8 +78,8 @@ myvariant_id <- function(chrom, pos, ref, alt) {
   n_ref <- nchar(ref)
   n_alt <- nchar(alt)
 
-  # The substitution form is the default. A delins also gets it: if MyVariant
-  # does not index it, the answer is no_data, which is honest.
+  # The substitution form is the default. A delins also gets it, and if
+  # MyVariant does not index it, the answer is no_data.
   out <- sprintf("chr%s:g.%d%s>%s", chrom, pos, ref, alt)
 
   # A deletion drops the anchor base, so it starts one base after `pos`.
@@ -149,9 +140,9 @@ myvariant_gene <- function(record) {
 
 #' Turn one MyVariant record into a table row
 #'
-#' Pure.
+#' Needs no network.
 #'
-#' @section CADD's key is not what you would guess:
+#' @section The CADD field name:
 #' Every other dbNSFP predictor exposes `<name>.rankscore`. CADD does not: it is
 #' `cadd.raw_rankscore`, and there is no plain `cadd.rankscore`. Following the
 #' pattern gives `NA` for CADD on every variant with nothing to indicate it.
@@ -176,7 +167,7 @@ myvariant_parse_record <- function(record) {
   tibble::tibble(
     gene = myvariant_gene(record),
     revel = num_at(biohttp::pluck_at(record, "dbnsfp", "revel"), "rankscore"),
-    # raw_rankscore, NOT rankscore. See the section above.
+    # CADD's key is raw_rankscore, not rankscore. See the section above.
     cadd = num_at(
       biohttp::pluck_at(record, "dbnsfp", "cadd"),
       "raw_rankscore"
@@ -195,9 +186,9 @@ myvariant_parse_record <- function(record) {
 
 #' Turn a MyVariant batch response into a table
 #'
-#' Pure. One row per requested id, in the order asked.
+#' Needs no network. One row per requested id, in the order asked.
 #'
-#' @section notfound is an answer, not an error:
+#' @section The notfound flag:
 #' MyVariant reports an unknown variant as HTTP 200 with `notfound: true`. That
 #' is the source saying it has nothing, which is different from the call
 #' failing. Such rows come back as `NA` instead of being dropped, so a caller
@@ -261,16 +252,17 @@ myvariant_empty_row <- function() {
 #' input order. Only usable ids are sent. An `NA` or blank id, a variant
 #' MyVariant does not know, and an id from a chunk that failed all get a row of
 #' `NA`, so row `i` always answers `ids[i]`. The `status` column says which
-#' is which: `"ok"` for a row whose chunk was answered, the failing envelope's
-#' status for a row whose chunk failed, and `"no_data"` for a blank id, which
-#' is never sent. When some chunks failed, the envelope's `detail` says how
-#' many. Only when every chunk failed is the failing envelope returned.
+#' one a row is: `"ok"` for a row whose chunk was answered, the failing
+#' envelope's status for a row whose chunk failed, and `"no_data"` for a blank
+#' id, which is never sent. When some chunks failed, the envelope's `detail`
+#' gives the number of failed requests. The failing envelope comes back only
+#' when every chunk failed.
 #'
-#' @section assembly is not optional:
-#' `assembly = "hg38"` is always sent. Without it MyVariant answers 200 with
-#' `notfound` for every GRCh38 variant, so a whole cohort disappears with no
-#' error anywhere. There is no way to omit it through this function, and that is
-#' deliberate.
+#' @section The assembly argument:
+#' `assembly` is always sent, `"hg38"` by default. Without it MyVariant
+#' answers 200 with `notfound` for every GRCh38 variant, so a whole cohort
+#' disappears with no error anywhere. This function has no way to leave it
+#' out.
 #'
 #' @param ids MyVariant ids. Build them with [myvariant_id()].
 #' @param assembly The genome assembly. Changing this from `"hg38"` only makes
@@ -356,8 +348,8 @@ myvariant_variants <- function(
   failed <- length(results) - length(answered)
   out <- myvariant_parse_batch(records, ids)
   # A failed chunk and an unknown variant both give a row of NA, so `status`
-  # says which. Each row looks up the chunk its id went out in. A blank id
-  # went out in none, so it is "no_data", as in mygene_genes().
+  # says which one a row is. Each row looks up the chunk its id went out in. A
+  # blank id went out in none, so it is "no_data", as in mygene_genes().
   chunk_status <- vapply(
     results,
     function(res) {

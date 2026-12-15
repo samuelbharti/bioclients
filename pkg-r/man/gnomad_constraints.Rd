@@ -30,17 +30,17 @@ for an entry with no usable symbol, which is never sent. When every chunk
 failed, the first failing envelope comes back instead of a table.
 }
 \description{
-Batched through GraphQL aliases, so a gene list costs a handful of requests
-instead of one per gene. Chunked at \code{chunk_size} to stay under gnomAD's
-query cost cap of 25. See \code{GNOMAD_CHUNK}.
+The genes go out in batches through GraphQL aliases, so a gene list costs a
+handful of requests and not one per gene. Each request carries at most
+\code{chunk_size} genes, which keeps it under gnomAD's query cost cap of 25. The
+default of 20 leaves some headroom under the cap.
 }
-\section{A failed chunk is rows of NA, not a failed call}{
+\section{Failed chunks}{
 
-Following \code{\link[=vep_variants_all]{vep_variants_all()}}. Each chunk's envelope is inspected on its
-own; a chunk that failed yields a row of \code{NA} per gene carrying the
-envelope status in \code{status}, while the chunks that succeeded are parsed as
-usual. Only when every chunk failed is the first failing envelope
-returned, so an outage still reads as one.
+Each chunk's envelope is checked on its own. A chunk that failed gives a row
+of \code{NA} per gene, with the envelope status in \code{status}, and the chunks that
+succeeded are parsed as usual. The first failing envelope comes back only
+when every chunk failed, so an outage still reads as one.
 
 A chunk counts as failed only when gnomAD sent no \code{data} at all. gnomAD
 answers an unknown symbol in a batch with a 200, that alias \code{null} in

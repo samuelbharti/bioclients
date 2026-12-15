@@ -14,7 +14,7 @@ A tibble of \code{id}, \code{name}, \code{definition}, and \code{descendant_coun
 match first, which is the order JAX returns. \code{NULL} when nothing matched.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 body <- list(terms = list(list(id = "HP:0001250", name = "Seizure")))

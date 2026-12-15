@@ -15,7 +15,7 @@ A one-row tibble of \code{id}, \code{name}, \code{definition}, \code{comment},
 when the body carries no term.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 body <- list(id = "HP:0001250", name = "Seizure", synonyms = list("Seizures"))

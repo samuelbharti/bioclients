@@ -15,10 +15,10 @@ best match first, or \code{NULL} when nothing matched. \code{score} is \code{NA}
 direct lookup, which has no relevance score to report.
 }
 \description{
-Pure, and it reads \strong{both} response shapes on purpose: the \code{search} query
-returns a \code{hits} array, the direct \code{disease} lookup returns a single record.
-A caller resolving a term does not know in advance which query ran, so one
-parser reads either and the difference stops mattering downstream.
+Needs no network. Reads both response shapes: the \code{search} query returns a
+\code{hits} array, and the direct \code{disease} lookup returns a single record. A
+caller resolving a term does not know in advance which query ran, so one
+parser reads either.
 }
 \examples{
 hits <- list(data = list(search = list(hits = list(

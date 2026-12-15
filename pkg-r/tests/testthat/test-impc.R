@@ -1,6 +1,6 @@
-# --- The ported fixtures, which have to pass unchanged ------------------------
+# --- The recorded fixtures --------------------------------------------------
 
-test_that("the ported IMPC gene fixture resolves the mouse ortholog", {
+test_that("the recorded IMPC gene fixture resolves the mouse ortholog", {
   body <- read_fixture("impc_gene_nf1.json")
   out <- impc_parse_ortholog(body)
 
@@ -9,7 +9,7 @@ test_that("the ported IMPC gene fixture resolves the mouse ortholog", {
   expect_identical(out$marker_symbol, "Nf1")
 })
 
-test_that("the ported IMPC phenotype fixture parses as expected", {
+test_that("the recorded IMPC phenotype fixture parses as expected", {
   body <- read_fixture("impc_pheno_nf1.json")
   out <- impc_parse_phenotypes(body, "MGI:97306")
 
@@ -33,7 +33,7 @@ test_that("repeated observations of a term collapse to one row", {
 
 test_that("MP and MPATH terms both count", {
   # mp_term_id carries MP terms for most phenotypes and MPATH terms for
-  # pathology findings. Filtering to MP: would drop the second silently.
+  # pathology findings. Filtering to MP: would drop the pathology findings.
   body <- read_fixture("impc_pheno_nf1.json")
   out <- impc_parse_phenotypes(body, "MGI:97306")
 
@@ -81,8 +81,8 @@ test_that("a document with no usable accession is not an ortholog", {
 test_that("the phenotype core is queried by MGI accession, never by symbol", {
   # The genotype-phenotype core carries no human_gene_symbol field. Solr does
   # not reject a query against a field it lacks, so asking it for
-  # human_gene_symbol:NF1 returns 200 with zero documents, which reads exactly
-  # like "IMPC found no phenotype for this gene".
+  # human_gene_symbol:NF1 returns 200 with zero documents, which looks the same
+  # as "IMPC found no phenotype for this gene".
   reset_transport()
   urls <- character()
   httr2::local_mocked_responses(function(req) {
@@ -162,9 +162,8 @@ test_that("a symbol is stripped before it goes into a Solr expression", {
 })
 
 test_that("the symbol is sent in the case it was given", {
-  # IMPC's human_gene_symbol field is case-sensitive. A live call found
-  # MGI:1920455 for C9orf72 and nothing for C9ORF72, so upper-casing lost every
-  # orf gene.
+  # IMPC's human_gene_symbol field is case-sensitive. C9orf72 finds MGI:1920455
+  # and C9ORF72 finds nothing, so upper-casing would lose every orf gene.
   reset_transport()
   url <- NULL
   httr2::local_mocked_responses(function(req) {

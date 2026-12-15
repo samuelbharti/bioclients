@@ -16,9 +16,9 @@ A single string such as \code{"@GENE_7157"}, or \code{NULL} when neither
 argument is usable.
 }
 \description{
-Prefers the Entrez id, which names the gene exactly, and falls back to the
-symbol. Exported because the token is what appears in \code{source_id}, so a
-caller reconstructing a citation needs the same rule.
+Prefers the Entrez id, which names the gene without ambiguity, and falls
+back to the symbol. Exported because the token is what appears in
+\code{source_id}, so a caller reconstructing a citation needs the same rule.
 }
 \examples{
 pubtator_entity("TP53", 7157)

@@ -1,0 +1,1879 @@
+{
+ "Sparser_ProtMapper": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "PhosphoSite_MIMP": {
+  "license": {
+   "name": "CC BY-NC-SA 3.0",
+   "full_name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 International",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://creativecommons.org/licenses/by-nc-sa/3.0/"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "PhosphoSite": {
+  "license": {
+   "name": "CC BY-NC-SA 3.0",
+   "full_name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 International",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://creativecommons.org/licenses/by-nc-sa/3.0/"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "pathwayextra"
+  ]
+ },
+ "phosphoELM_MIMP": {
+  "license": {
+   "name": "ELM",
+   "full_name": "ELM Software License Agreement",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "http://elm.eu.org/media/Elm_academic_license.pdf"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "PhosphoNetworks": {
+  "license": {
+   "name": "PhosphoNetworks",
+   "full_name": "PhosphoNetworks License",
+   "purpose": "non_profit",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://phosphonetworks.org/about.html"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "pathwayextra"
+  ]
+ },
+ "HPRD": {
+  "license": {
+   "name": "HPRD",
+   "full_name": "HPRD License",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "http://hprd.org/FAQ"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "PhosphoSite_ProtMapper": {
+  "license": {
+   "name": "CC BY-NC-SA 3.0",
+   "full_name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 International",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://creativecommons.org/licenses/by-nc-sa/3.0/"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "REACH_ProtMapper": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "MIMP": {
+  "license": {
+   "name": "LGPLv3",
+   "full_name": "GNU Lesser General Public License version 3",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://www.gnu.org/licenses/lgpl-3.0.en.html"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "KEA": {
+  "license": {
+   "name": "Unspecified NC-SA",
+   "full_name": "Unspecified Non-commercial Redistributable",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": ""
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "SIGNOR": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "enzsub": {},
+   "complexes": {},
+   "interactions": {
+    "datasets": [
+     "ligrecextra",
+     "small_molecule",
+     "collectri2",
+     "pathwayextra",
+     "mirnatarget",
+     "dorothea",
+     "collectri",
+     "omnipath",
+     "kinaseextra",
+     "tf_target"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "ligrecextra",
+   "small_molecule",
+   "collectri2",
+   "pathwayextra",
+   "mirnatarget",
+   "dorothea",
+   "collectri",
+   "omnipath",
+   "kinaseextra",
+   "tf_target"
+  ]
+ },
+ "ProtMapper": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "HPRD_MIMP": {
+  "license": {
+   "name": "HPRD",
+   "full_name": "HPRD License",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "http://hprd.org/FAQ"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "SIGNOR_ProtMapper": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "enzsub": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "SPIKE": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "complexes": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "CellPhoneDB": {
+  "license": {
+   "name": "MIT",
+   "full_name": "MIT License",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://spdx.org/licenses/MIT.html"
+  },
+  "queries": {
+   "complexes": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "receptor",
+     "adhesion",
+     "cell_surface_ligand",
+     "ligand"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "CellChatDB": {
+  "license": {
+   "name": "GPLv3",
+   "full_name": "GNU General Public License version 3",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://www.gnu.org/licenses/gpl-3.0.html"
+  },
+  "queries": {
+   "complexes": {},
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "ligand_agonist",
+     "ligand_antagonist",
+     "cell_surface_ligand",
+     "ligand",
+     "activating_cofactor",
+     "receptor",
+     "inhibitory_cofactor",
+     "ecm"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "Cellinker": {
+  "license": {
+   "name": "CC BY-NC 4.0",
+   "full_name": "Creative Commons Attribution-NonCommercial 4.0 International",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by-nc/4.0/"
+  },
+  "queries": {
+   "complexes": {},
+   "interactions": {
+    "datasets": [
+     "ligrecextra",
+     "small_molecule",
+     "pathwayextra",
+     "omnipath",
+     "kinaseextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "secreted",
+     "cell_adhesion",
+     "plasma_membrane",
+     "ligand",
+     "receptor",
+     "ecm",
+     "matrix_adhesion"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "ligrecextra",
+   "small_molecule",
+   "pathwayextra",
+   "kinaseextra",
+   "omnipath"
+  ]
+ },
+ "KEGG-MEDICUS": {
+  "license": {
+   "name": "CC BY-SA 4.0",
+   "full_name": "Creative Commons Attribution-ShareAlike 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "queries": {
+   "complexes": {},
+   "interactions": {
+    "datasets": [
+     "ligrecextra",
+     "collectri2",
+     "pathwayextra",
+     "collectri",
+     "dorothea",
+     "omnipath",
+     "kinaseextra",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "ligrecextra",
+   "collectri2",
+   "pathwayextra",
+   "collectri",
+   "dorothea",
+   "omnipath",
+   "kinaseextra",
+   "tf_target"
+  ]
+ },
+ "Ramilowski2015": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "receptor",
+     "ligand"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "HPRD_KEA": {
+  "license": {
+   "name": "HPRD",
+   "full_name": "HPRD License",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "http://hprd.org/FAQ"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "pathwayextra"
+  ]
+ },
+ "DoRothEA-A_CollecTRI2": {
+  "license": {
+   "name": "Informal",
+   "full_name": "Informal license",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://www.gnu.org/licenses/license-list.en.html#informal"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "iTALK": {
+  "license": {
+   "name": "CC BY-NC-SA 3.0",
+   "full_name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 International",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://creativecommons.org/licenses/by-nc-sa/3.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "receptor",
+     "ligand"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "Wang": {
+  "license": {
+   "name": "CC BY-NC 3.0",
+   "full_name": "Creative Commons Attribution-NonCommercial 3.0 International",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by-nc/3.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "ExTRI2_CollecTRI2": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "CA1": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "CollecTRI2": {
+  "license": {
+   "name": "Composite",
+   "full_name": "Constituting databases carry their own licenses",
+   "purpose": "composite",
+   "attrib": "attrib",
+   "sharing": "composite",
+   "url": ""
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ],
+  "components": [
+   "Pavlidis_CollecTRI2",
+   "CytReg_CollecTRI2",
+   "NTNUcuration_CollecTRI2",
+   "GOA_CollecTRI2",
+   "ExTRI2_CollecTRI2",
+   "TfactS_CollecTRI2",
+   "DoRothEA-A_CollecTRI2",
+   "CollecTRI2",
+   "IntAct_CollecTRI2",
+   "SIGNOR_CollecTRI2",
+   "TRRUST_CollecTRI2",
+   "GEREDB_CollecTRI2",
+   "HTRIdb_CollecTRI2"
+  ]
+ },
+ "BioGRID": {
+  "license": {
+   "name": "MIT",
+   "full_name": "MIT License",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://spdx.org/licenses/MIT.html"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "IntAct": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "HINT": {
+  "license": {
+   "name": "Unspecified NC-SA",
+   "full_name": "Unspecified Non-commercial Redistributable",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": ""
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "Ramilowski2015_Baccin2019": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "HPRD_talklr": {
+  "license": {
+   "name": "HPRD",
+   "full_name": "HPRD License",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "http://hprd.org/FAQ"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "LRdb": {
+  "license": {
+   "name": "GPLv3",
+   "full_name": "GNU General Public License version 3",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://www.gnu.org/licenses/gpl-3.0.html"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "receptor",
+     "ligand"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "Baccin2019": {
+  "license": {
+   "name": "CC BY-NC 4.0",
+   "full_name": "Creative Commons Attribution-NonCommercial 4.0 International",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by-nc/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "secreted",
+     "cell_surface",
+     "cell_surface_ligand",
+     "ligand",
+     "receptor"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "SIGNOR_CollecTRI2": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "ACSN": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "SPIKE_LC": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "MPPI": {
+  "license": {
+   "name": "MPPI",
+   "full_name": "MPPI License",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "http://mips.helmholtz-muenchen.de/proj/ppi/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "Lit-BM-17": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "connectomeDB2020": {
+  "license": {
+   "name": "MIT",
+   "full_name": "MIT License",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://spdx.org/licenses/MIT.html"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "secreted",
+     "cell_surface",
+     "cell_surface_ligand",
+     "ligand",
+     "receptor"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "HTRIdb_CollecTRI2": {
+  "license": {
+   "name": "LGPLv3",
+   "full_name": "GNU Lesser General Public License version 3",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://www.gnu.org/licenses/lgpl-3.0.en.html"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "ConnectomeDB2025": {
+  "license": {
+   "name": "MIT",
+   "full_name": "MIT License",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://spdx.org/licenses/MIT.html"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "secreted",
+     "cell_surface",
+     "cell_surface_ligand",
+     "ligand",
+     "receptor"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "TfactS_CollecTRI2": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "TRRUST_CollecTRI2": {
+  "license": {
+   "name": "CC BY-SA 4.0",
+   "full_name": "Creative Commons Attribution-ShareAlike 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "iPTMnet": {
+  "license": {
+   "name": "CC BY-NC-SA 4.0",
+   "full_name": "Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "CytReg_CollecTRI2": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "InnateDB": {
+  "license": {
+   "name": "DSL",
+   "full_name": "Design Science License",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://www.gnu.org/licenses/license-list.html#dsl"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "GEREDB_CollecTRI2": {
+  "license": {
+   "name": "AFL 3.0",
+   "full_name": "Academic Free License v3.0",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://directory.fsf.org/wiki/License:AFL-3.0"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "DIP": {
+  "license": {
+   "name": "CC BY-ND 3.0",
+   "full_name": "Creative Commons Attribution-NoDerivatives 3.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "noderiv",
+   "url": "https://creativecommons.org/licenses/by-nd/3.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "NetworKIN_KEA": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "pathwayextra"
+  ]
+ },
+ "GOA_CollecTRI2": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "CellTalkDB": {
+  "license": {
+   "name": "GPLv3",
+   "full_name": "GNU General Public License version 3",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://www.gnu.org/licenses/gpl-3.0.html"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "receptor",
+     "ligand"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "TRIP": {
+  "license": {
+   "name": "CC BY-NC-SA 3.0",
+   "full_name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 International",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://creativecommons.org/licenses/by-nc-sa/3.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "PhosphoSite_KEA": {
+  "license": {
+   "name": "CC BY-NC-SA 3.0",
+   "full_name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 International",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://creativecommons.org/licenses/by-nc-sa/3.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "Fantom5_LRdb": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "PhosphoSite_noref": {
+  "license": {
+   "name": "CC BY-NC-SA 3.0",
+   "full_name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0 International",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://creativecommons.org/licenses/by-nc-sa/3.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "pathwayextra"
+  ]
+ },
+ "talklr": {
+  "license": {
+   "name": "GPLv3",
+   "full_name": "GNU General Public License version 3",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://www.gnu.org/licenses/gpl-3.0.html"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "receptor",
+     "ligand"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "EMBRACE": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "receptor",
+     "ligand"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "IntAct_CollecTRI2": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "Pavlidis_CollecTRI2": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "PhosphoPoint": {
+  "license": {
+   "name": "CC BY-SA 4.0",
+   "full_name": "Creative Commons Attribution-ShareAlike 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "alike",
+   "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "HPRD_LRdb": {
+  "license": {
+   "name": "HPRD",
+   "full_name": "HPRD License",
+   "purpose": "academic",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "http://hprd.org/FAQ"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "NTNUcuration_CollecTRI2": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "collectri",
+     "dorothea",
+     "collectri2",
+     "tf_target"
+    ]
+   }
+  },
+  "datasets": [
+   "collectri",
+   "dorothea",
+   "collectri2",
+   "tf_target"
+  ]
+ },
+ "Kirouac2010": {
+  "license": {
+   "name": "CC BY-NC-ND 3.0",
+   "full_name": "Creative Commons Attribution-NonCommercial-NoDerivs 3.0 International",
+   "purpose": "nonprofit",
+   "attrib": "attrib",
+   "sharing": "noderiv",
+   "url": "https://creativecommons.org/licenses/by-nc-nd/3.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   },
+   "intercell": {
+    "categories": [
+     "receptor",
+     "ligand"
+    ]
+   },
+   "annotations": {}
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ },
+ "hprd_ProtMapper": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "pathwayextra"
+  ]
+ },
+ "Cui2007": {
+  "license": {
+   "name": "CC BY 4.0",
+   "full_name": "Creative Commons Attribution 4.0 International",
+   "purpose": "commercial",
+   "attrib": "attrib",
+   "sharing": "free",
+   "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "queries": {
+   "interactions": {
+    "datasets": [
+     "kinaseextra",
+     "omnipath",
+     "ligrecextra",
+     "pathwayextra"
+    ]
+   }
+  },
+  "datasets": [
+   "kinaseextra",
+   "omnipath",
+   "ligrecextra",
+   "pathwayextra"
+  ]
+ }
+}

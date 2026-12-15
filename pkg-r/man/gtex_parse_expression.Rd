@@ -14,8 +14,8 @@ A tibble of \code{tissue_id}, \code{tissue}, \code{median_tpm}, and \code{gencod
 Rows with no median are dropped. \code{NULL} when there is nothing usable.
 }
 \description{
-Pure. Tissue ids arrive underscore-separated (\code{Adipose_Subcutaneous}) and are
-returned both raw and as a readable label.
+Needs no network. Tissue ids arrive underscore-separated
+(\code{Adipose_Subcutaneous}) and are returned both raw and as a readable label.
 }
 \examples{
 body <- list(data = list(list(

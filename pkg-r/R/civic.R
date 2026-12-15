@@ -1,10 +1,8 @@
 # CIViC: expert-curated clinical evidence for cancer variants.
 #
-# Ported from genescout/R/tools/civic.R.
-#
-# The counts are a measure of how much variant-interpretation literature the
-# community has curated for a gene. That is RESEARCH evidence, never a clinical
-# call about a patient. CIViC is CC0.
+# The counts measure how much variant-interpretation literature the community
+# has curated for a gene. That is research evidence, never a clinical call about
+# a patient. CIViC is CC0.
 #
 # Endpoint: https://civicdb.org/api/graphql
 
@@ -13,7 +11,7 @@ CIVIC_WEB <- "https://civicdb.org"
 
 #' Turn a CIViC gene response into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @param body A parsed CIViC GraphQL response body.
 #'
@@ -60,13 +58,11 @@ civic_parse_gene <- function(body) {
 
 #' Curated clinical evidence counts for a gene
 #'
-#' @section On the interpolated query:
-#' CIViC's `gene` query takes the symbol as an inline string instead of a
-#' GraphQL variable, so the symbol is substituted into the query text. It is run
-#' through this package's internal `clean_symbol()` first, which strips
-#' everything outside `[A-Za-z0-9._-]`. That is what stops a crafted symbol
-#' closing the string and appending its own query. Do not remove it, and do not
-#' switch to `paste0()` without it.
+#' @section The symbol in the query:
+#' CIViC's `gene` query takes the symbol as an inline string, with no GraphQL
+#' variable, so the symbol is written into the query text. Everything outside
+#' `[A-Za-z0-9._-]` is stripped from it first, so a symbol cannot close the
+#' string and add a query of its own.
 #'
 #' @param symbol A HUGO gene symbol, in HGNC case. CIViC matches the case, so
 #'   `"C9orf72"` is found and `"C9ORF72"` is not.
@@ -96,8 +92,9 @@ civic_gene <- function(symbol, ...) {
       detail = "no usable gene symbol was supplied"
     ))
   }
-  # Sent in the case it was given, not upper-cased. CIViC matches the case:
-  # C9orf72 is found and C9ORF72 is gene = null.
+  # Sent in the case it was given, because CIViC matches the case: C9orf72 is
+  # found and C9ORF72 is gene = null. clean_symbol() above is what keeps a
+  # crafted symbol from closing the string, so it stays in front of sprintf().
   query <- sprintf(
     paste0(
       "{ gene(entrezSymbol: \"%s\") { id name entrezId link ",

@@ -1,18 +1,7 @@
 # Human Protein Atlas: curated per-gene annotation.
 #
-# Ported from genescout/R/tools/hpa.R.
-#
 # HPA's per-gene record carries curated "Protein class" and "Disease involvement"
 # tags. This client returns them as they are.
-#
-# WHAT IS DELIBERATELY NOT HERE.
-#
-# genescout also keeps a list of which of those tags it counts as
-# disease-relevant, and a function that counts the matches into a signal. Which
-# tags count is an editorial judgement about what makes a gene interesting, and
-# that belongs to the app making the judgement. Porting the list down here would
-# mean every consumer inherited genescout's opinion, and changing that opinion
-# would need a release of this package.
 #
 # Endpoint: https://www.proteinatlas.org/<ensembl>.json
 
@@ -29,7 +18,7 @@ hpa_as_character <- function(x) {
 
 #' Turn an HPA gene record into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' `protein_class` and `disease_involvement` are list columns, because a gene
 #' carries any number of tags and flattening them to one string would make them
@@ -103,8 +92,8 @@ hpa_parse_gene <- function(body, ensembl = NA_character_) {
 #' @export
 hpa_gene <- function(ensembl, ...) {
   id <- trimws(as.character(ensembl %||% ""))
-  # HPA's path is the id with .json appended, so a malformed id would be a
-  # request for an arbitrary page instead of a lookup.
+  # HPA's path is the id with .json appended, so a malformed id would fetch
+  # some other page.
   if (!grepl("^ENSG[0-9]+$", id)) {
     return(biohttp::status_no_data(
       source = "HPA",

@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported HPO fixture parses as expected", {
+test_that("the recorded HPO fixture parses as expected", {
   body <- read_fixture("hpo_tp53.json")
   out <- hpo_parse_diseases(body)
 
@@ -21,7 +21,7 @@ test_that("the same body carries phenotypes as a separate table", {
 
 test_that("an explicit null description reads as NA, not an error", {
   # Every disease in the fixture sends description: null, so a parser that
-  # assumed prose here would fail on the common case instead of the rare one.
+  # assumed prose here would fail on the common case.
   body <- read_fixture("hpo_tp53.json")
   expect_true(all(is.na(hpo_parse_diseases(body)$description)))
 })
@@ -110,7 +110,7 @@ test_that("a gene HPO has no annotation for is no_data", {
 
 # --- Term search -------------------------------------------------------------
 
-test_that("the ported HPO search fixture parses as expected", {
+test_that("the recorded HPO search fixture parses as expected", {
   body <- read_fixture("hpo_search_seizure.json")
   out <- hpo_parse_search(body)
 
@@ -148,7 +148,7 @@ test_that("the search sends the text and the limit", {
 
 # --- Term lookup -------------------------------------------------------------
 
-test_that("the ported HPO term fixture parses as expected", {
+test_that("the recorded HPO term fixture parses as expected", {
   body <- read_fixture("hpo_term_HP0001250.json")
   out <- hpo_parse_term(body)
 
@@ -205,8 +205,8 @@ test_that("anything that is not an HP id never reaches the network", {
 # --- One value per call ------------------------------------------------------
 
 test_that("more than one value is refused before any request", {
-  # These used to fail with "the condition has length > 1" or an httr2 error
-  # that did not say what was wrong.
+  # Without the check, a vector fails with "the condition has length > 1" or an
+  # httr2 error that does not say what is wrong.
   reset_transport()
   calls <- 0L
   httr2::local_mocked_responses(function(req) {

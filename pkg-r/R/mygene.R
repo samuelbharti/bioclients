@@ -1,8 +1,5 @@
 # MyGene.info: gene identity and annotation.
 #
-# Ported from genescout/R/tools/mygene.R, which is the better of the family's two
-# copies. variant-reviewer/R/api_mygene.R is the other and had no batch path.
-#
 # Endpoint: https://mygene.info/v3
 
 MYGENE_BASE <- "https://mygene.info/v3"
@@ -10,11 +7,11 @@ MYGENE_BASE <- "https://mygene.info/v3"
 # The fields fetched by both the single and the batch path, kept in one place so
 # the two cannot drift.
 #
-# HGNC is upper case, and that is not a typo. Every other field here is lower
-# case, but MyGene names this one `HGNC` in both the request and the response,
-# so asking for `hgnc` returns nothing and reads as "this gene has no HGNC id".
-# The id matters because Monarch's gene endpoints are keyed on it and nothing
-# else in this table substitutes.
+# HGNC is upper case. Every other field here is lower case, but MyGene names
+# this one `HGNC` in both the request and the response, so asking for `hgnc`
+# returns nothing and reads as "this gene has no HGNC id". Monarch's gene
+# endpoints are keyed on this id, and nothing else in this table can stand in
+# for it.
 MYGENE_FIELDS <- paste(
   "name",
   "symbol",
@@ -24,7 +21,7 @@ MYGENE_FIELDS <- paste(
   "HGNC",
   "type_of_gene",
   "summary",
-  # Only used to pick the reference Ensembl id. See mygene_ensembl_gene().
+  # Read only to pick the reference Ensembl id. See mygene_ensembl_gene().
   "genomic_pos.chr",
   "genomic_pos.ensemblgene",
   sep = ","
@@ -69,24 +66,23 @@ mygene_first <- function(x) {
 # in the region X and Y share has one id on each, and X comes first.
 MYGENE_REFERENCE_CHROMOSOMES <- c(as.character(1:22), "X", "Y", "MT")
 
-# THE FIRST ENSEMBL ID IS NOT THE REFERENCE ONE.
+# The reference Ensembl id of a gene, or NA.
 #
 # MyGene sends `ensembl` as one object for most genes, and as a list of objects
-# when a gene has more than one Ensembl id. The extra ids sit on assembly
-# patches or alternate haplotypes. Reading `ensembl.gene` off a list gives
-# nothing, which is how PTEN and MUC16 came back as NA.
+# when a gene has more than one Ensembl id, as PTEN and MUC16 do. The extra ids
+# sit on assembly patches or alternate haplotypes. Reading `ensembl.gene` off a
+# list gives nothing.
 #
-# Taking the first id in the list is not the fix either, because the list is
-# not ordered reference first. HLA-A has eight ids and the one on chromosome 6
-# is the last. The first is on an alternate haplotype: it looks like a normal
-# id, and Open Targets and the Human Protein Atlas find nothing for it, since
-# both use reference ids.
+# The list is not ordered reference first either. For HLA-A the id on
+# chromosome 6 is the last. The first is on an alternate haplotype: it looks
+# like a normal id, and Open Targets and the Human Protein Atlas find nothing
+# for it, since both use reference ids.
 #
 # `ensembl` does not say where an id sits, so `genomic_pos` is fetched too. Each
 # of its entries pairs a chromosome with the id placed there. With several ids,
 # the one on a reference chromosome is kept. A gene with several ids and none
 # on a reference chromosome, such as HLA-DRB3, gets NA. A gene with one id keeps
-# it, wherever it sits, as before.
+# it, wherever it sits.
 mygene_ensembl_gene <- function(hit) {
   ensembl <- biohttp::pluck_at(hit, "ensembl")
   if (is.null(ensembl) || length(ensembl) == 0) {
@@ -129,17 +125,16 @@ mygene_ensembl_gene <- function(hit) {
 
 #' Choose the best MyGene hit for a queried token
 #'
-#' MyGene's `_score` can rank a fuzzy alias or retired match to a **different**
-#' gene above the exact symbol match. Querying `"TTN"` with the alias and retired
-#' scopes returns TTR (entrez 7276, score 19.07) ahead of TTN (7273, score
-#' 18.29). Taking the top-scored hit therefore returns the wrong gene, silently.
+#' MyGene's `_score` can rank a fuzzy alias or retired match to a different
+#' gene above the exact symbol match. Querying `"TTN"` with the alias and
+#' retired scopes returns TTR (entrez 7276) ahead of TTN (7273). Taking the
+#' top-scored hit therefore returns the wrong gene, silently.
 #'
 #' So a hit whose official symbol equals the token wins, case-insensitively.
-#' Only when none does, which is the case for a deliberate alias such as
-#' `"p53"`, does MyGene's own best-scored hit get used.
+#' Only when none does, as for an alias such as `"p53"`, does MyGene's own
+#' best-scored hit get used.
 #'
-#' This is the single most important thing in this file. It is exported so a
-#' caller assembling its own hits can apply the same rule.
+#' It is exported so a caller assembling its own hits can apply the same rule.
 #'
 #' @param hits A list of hit records from a MyGene response.
 #' @param token The identifier that was queried.
@@ -171,8 +166,7 @@ mygene_pick_hit <- function(hits, token) {
 
 #' Turn MyGene hits into a gene table
 #'
-#' Pure. Takes an already-parsed response body and never touches the network, so
-#' it is tested directly against a stored response.
+#' Needs no network. Takes an already-parsed response body.
 #'
 #' @param body A parsed MyGene `/query` response, the whole body including
 #'   `hits`.
@@ -236,12 +230,13 @@ mygene_row <- function(hit, fallback_symbol = NA_character_) {
 
 #' Turn a MyGene batch response into a gene table
 #'
-#' Pure. The batch `/query` POST returns a flat array where each element echoes
-#' its input `query`. An ambiguous query yields several elements, best `_score`
-#' first, and an unmatched one yields an element with `notfound = true`.
+#' Needs no network. The batch `/query` POST returns a flat array where each
+#' element echoes its input `query`. An ambiguous query yields several elements,
+#' best `_score` first, and an unmatched one yields an element with `notfound =
+#' true`.
 #'
 #' Hits are grouped by the echoed query and resolved through [mygene_pick_hit()],
-#' then mapped back onto `symbols` **in input order**, so a caller zips the
+#' then mapped back onto `symbols` in input order, so a caller zips the
 #' result onto its input by position. An unmatched or invalid token yields a row
 #' of `NA` instead of being dropped, because a shorter table would silently
 #' shift every row after it.
@@ -274,7 +269,7 @@ mygene_parse_batch <- function(body, symbols) {
     if (biohttp::is_blank(query)) {
       next
     }
-    # Keep EVERY hit for a query, in MyGene's best-score-first order, so
+    # Keep every hit for a query, in MyGene's best-score-first order, so
     # mygene_pick_hit() can override the score with an exact symbol match.
     by_query[[query]] <- c(by_query[[query]], list(hit))
   }
@@ -370,23 +365,22 @@ mygene_gene <- function(symbol, species = "human", ...) {
 
 #' Look up many genes in one request
 #'
-#' The batch POST, and the main reason to use this client over a loop. An
-#' N-symbol list is one round trip instead of N, and the round trip is where
-#' essentially all the time goes.
+#' This uses MyGene's batch POST, so a list of N identifiers takes one round
+#' trip and not N. The round trip is where nearly all the time goes.
 #'
 #' MyGene takes at most 1000 identifiers per POST, see `MYGENE_BATCH`. A
 #' longer list is chunked, the chunks are dispatched through
 #' [biohttp::post_json_many()], and the hits are merged back onto `symbols`
 #' in input order.
 #'
-#' @section A failed chunk is rows of NA with a status:
-#' Following [vep_variants_all()]. A chunk that failed yields a row of `NA` per
-#' identifier instead of taking the whole call down, and `status` on those rows
-#' carries the failing envelope's status, such as `"rate_limited"`. A gene
-#' MyGene does not know is also a row of `NA`, with `status` `"ok"`, so the
-#' column is what tells an outage from a miss. A blank identifier is never
-#' sent, and its row has `status` `"no_data"`. Only when every chunk failed is
-#' the first failing envelope returned, so an outage still reads as one.
+#' @section Failed chunks:
+#' A chunk that failed gives a row of `NA` per identifier, and the rest of the
+#' call goes on. `status` on those rows carries the failing envelope's status,
+#' such as `"rate_limited"`. A gene MyGene does not know is also a row of `NA`,
+#' with `status` `"ok"`, so the column is what tells an outage from a miss. A
+#' blank identifier is never sent, and its row has `status` `"no_data"`. The
+#' first failing envelope comes back only when every chunk failed, so an
+#' outage still reads as one.
 #'
 #' @param symbols Gene symbols, Ensembl gene ids, or Entrez ids. A versioned
 #'   Ensembl id such as `"ENSG00000141510.17"` is sent without its version,
@@ -422,8 +416,9 @@ mygene_genes <- function(
     character(1),
     USE.NAMES = FALSE
   )
-  # What is sent. mygene_parse_batch() strips the version the same way when
-  # it maps the hits back, so each row still lines up with its input.
+  # These keys are what is sent. mygene_parse_batch() strips the version the
+  # same way when it maps the hits back, so each row still lines up with its
+  # input.
   keys <- strip_gene_version(cleaned)
   usable <- unique(keys[!is.na(keys)])
   if (length(usable) == 0) {
@@ -470,11 +465,10 @@ mygene_genes <- function(
   )
   out <- mygene_parse_batch(hits, symbols)
 
-  # A FAILED CHUNK IS NOT A MISS.
-  #
-  # Both give a row of NA, so `status` says which. Each row looks up the chunk
-  # its identifier went out in. A blank identifier went out in none, so it is
-  # "no_data", as in gnomad_constraints().
+  # A failed chunk and a miss both give a row of NA, so `status` says which
+  # one a row is. Each row looks up the chunk its identifier went out in. A
+  # blank identifier went out in none, so it is "no_data", as in
+  # gnomad_constraints().
   chunk_status <- vapply(
     results,
     function(res) {

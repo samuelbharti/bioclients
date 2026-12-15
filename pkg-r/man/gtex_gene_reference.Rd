@@ -20,7 +20,7 @@ Resolve a gene to GTEx's versioned GENCODE id
 }
 \section{Versioned ids}{
 
-GTEx expression queries need a \strong{versioned} GENCODE id such as
+GTEx expression queries need a versioned GENCODE id such as
 \code{ENSG00000141510.16}. MyGene and most other sources return the unversioned
 \code{ENSG00000141510}, and GTEx returns nothing for it. There is no way to derive
 the version, so it has to be looked up here first.

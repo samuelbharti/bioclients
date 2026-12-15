@@ -14,7 +14,7 @@ A tibble of \code{symbol}, \code{gencode_id}, \code{entrez}, \code{chromosome}, 
 \code{gene_type}. \code{NULL} when the gene is not in the reference.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 body <- list(data = list(list(

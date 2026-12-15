@@ -36,17 +36,18 @@ list is split into chunks, the chunks are sent through
 input order. Only usable ids are sent. An \code{NA} or blank id, a variant
 MyVariant does not know, and an id from a chunk that failed all get a row of
 \code{NA}, so row \code{i} always answers \code{ids[i]}. The \code{status} column says which
-is which: \code{"ok"} for a row whose chunk was answered, the failing envelope's
-status for a row whose chunk failed, and \code{"no_data"} for a blank id, which
-is never sent. When some chunks failed, the envelope's \code{detail} says how
-many. Only when every chunk failed is the failing envelope returned.
+one a row is: \code{"ok"} for a row whose chunk was answered, the failing
+envelope's status for a row whose chunk failed, and \code{"no_data"} for a blank
+id, which is never sent. When some chunks failed, the envelope's \code{detail}
+gives the number of failed requests. The failing envelope comes back only
+when every chunk failed.
 }
-\section{assembly is not optional}{
+\section{The assembly argument}{
 
-\code{assembly = "hg38"} is always sent. Without it MyVariant answers 200 with
-\code{notfound} for every GRCh38 variant, so a whole cohort disappears with no
-error anywhere. There is no way to omit it through this function, and that is
-deliberate.
+\code{assembly} is always sent, \code{"hg38"} by default. Without it MyVariant
+answers 200 with \code{notfound} for every GRCh38 variant, so a whole cohort
+disappears with no error anywhere. This function has no way to leave it
+out.
 }
 
 \examples{

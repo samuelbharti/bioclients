@@ -20,8 +20,8 @@ first is where the walk stops, keeping what was already collected; a
 failure on the first page is returned as-is.
 }
 \description{
-Walks the paginated index and stacks the pages. Stops at \code{max_pages}, which
-is a guard against an unbounded walk, not a tuned number.
+Walks the paginated index and stacks the pages. The walk stops after
+\code{max_pages} pages, so it always ends.
 }
 \examples{
 \donttest{

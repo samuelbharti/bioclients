@@ -1,16 +1,7 @@
 # STRING: protein-protein interaction.
 #
-# Ported from variant-reviewer/R/api_string.R (interaction partners for one gene)
-# and genescout/R/tools/string.R (the within-list network, plus the identifier
-# map). Both are here because they answer different questions.
-#
-# WHAT IS DELIBERATELY NOT HERE.
-#
-# genescout's string_connectivity(), which counts how many other genes in a list
-# each gene connects to, is not ported. It is cohort-relative prioritization
-# maths over edges this client already returns, and its own comment describes it
-# as a signal that "only nudges a connected gene up". That is ranking, and
-# ranking stays in the app.
+# The file covers the interaction partners of one gene, the network within a
+# list of genes, and the identifier map that the network edges need.
 #
 # Endpoint: https://string-db.org/api
 
@@ -23,14 +14,14 @@ STRING_HUMAN <- 9606L
 STRING_MIN_SCORE <- 700L
 
 # Identifiers per network call, so the query URL stays bounded. A caller that
-# exceeds it gets `truncated = TRUE` and a count instead of a silently short
-# answer, because a gene that was never queried should never read as a gene
-# measured to have no partners.
+# exceeds it gets `truncated = TRUE` and a count of the dropped genes, because a
+# gene that was never queried should not read as a gene measured to have no
+# partners.
 STRING_MAX_NODES <- 500L
 
 #' Turn STRING interaction-partner rows into a table
 #'
-#' Pure. Sorted by combined score, strongest first.
+#' Needs no network. Sorted by combined score, strongest first.
 #'
 #' @param body A parsed STRING `interaction_partners` response, a JSON array.
 #'
@@ -65,14 +56,14 @@ string_parse_partners <- function(body) {
 
 #' Turn a STRING network response into an edge table
 #'
-#' Pure. Edge endpoints come back in STRING's `preferredName` space; see
-#' [string_reconcile_edges()] for why that matters.
+#' Needs no network. Edge endpoints come back in STRING's `preferredName` space;
+#' see [string_reconcile_edges()] for why that matters.
 #'
 #' @param body A parsed STRING `network` response, a JSON array of edges.
 #'
 #' @return A tibble of `gene_a`, `gene_b`, and `score`, upper-cased. A zero-row
 #'   tibble when there are no edges, because "no high-confidence edges" is a real
-#'   answer about a set instead of an absence of one.
+#'   answer about the set.
 #'
 #' @inherit string_partners references
 #'
@@ -105,7 +96,7 @@ string_parse_network <- function(body) {
 
 #' Turn a STRING identifier-map response into a table
 #'
-#' Pure. One row per queried identifier.
+#' Needs no network. One row per queried identifier.
 #'
 #' @param body A parsed STRING `get_string_ids` response, a JSON array.
 #'
@@ -144,13 +135,13 @@ string_parse_ids <- function(body) {
 
 #' Rewrite edge endpoints back into the queried symbol space
 #'
-#' Pure, and it exists because of a real and quiet failure.
+#' Needs no network.
 #'
 #' STRING's canonical `preferredName` lags HGNC. Query `SEPTIN9` and the edges
-#' come back naming `SEPT9`, and the `network` endpoint does **not** echo the
-#' query term. A caller matching edges against the symbols it asked about
-#' therefore finds nothing for that gene and records it as having no partners,
-#' which is indistinguishable from a real isolate.
+#' come back naming `SEPT9`, and the `network` endpoint does not echo the query
+#' term. A caller matching edges against the symbols it asked about finds
+#' nothing for that gene and records it as having no partners, which looks the
+#' same as a real isolate.
 #'
 #' Passing the map from [string_map_ids()] through here translates the endpoints
 #' back. An endpoint with no mapping is left alone, and an empty map leaves the
@@ -197,10 +188,9 @@ string_symbols <- function(symbols) {
 #' Interaction partners for one gene
 #'
 #' @section On STRING's content type:
-#' STRING serves JSON as `text/json` instead of `application/json`. A client
-#' that trusts the content-type header rejects a perfectly good body. `biohttp`
-#' parses with `check_type = FALSE`, so this works, but it is the reason not to
-#' "tidy" that up.
+#' STRING serves JSON as `text/json`, not `application/json`. A client that
+#' trusts the content-type header rejects a valid body. `biohttp` parses with
+#' `check_type = FALSE`, so STRING's responses are read.
 #'
 #' @param symbol A gene symbol.
 #' @param species An NCBI taxon id. Defaults to human.
@@ -308,15 +298,14 @@ string_map_ids <- function(symbols, species = STRING_HUMAN, ...) {
 
 #' The interaction network within a set of genes
 #'
-#' High-confidence edges among the genes you asked about, with the endpoints
-#' reconciled back to your symbols.
+#' Returns the high-confidence edges among the given genes, with the endpoints
+#' reconciled back to the queried symbols.
 #'
 #' @section Knowing what was asked:
-#' The result carries `queried`, the exact symbol set STRING was asked about
-#' after the 500-identifier cap, plus `truncated` and `n_dropped`. That is
-#' what lets a caller tell a gene measured to have no partners from a gene that
-#' was never sent. Reporting the second as the first would invent a negative
-#' result.
+#' The result carries `queried`, the symbol set sent to STRING after the
+#' 500-identifier cap, plus `truncated` and `n_dropped`. With them a caller can
+#' tell a gene measured to have no partners from a gene that was never sent.
+#' Reporting the second as the first would invent a negative result.
 #'
 #' @param symbols Gene symbols. At least two, since one gene has no network.
 #' @param required_score STRING's 0-1000 combined-score threshold.
@@ -372,7 +361,7 @@ string_network <- function(
     return(res)
   }
   edges <- string_parse_network(res$data)
-  # A second request only when there is something to translate.
+  # The map is fetched only when there are edges to translate.
   if (isTRUE(reconcile) && nrow(edges) > 0) {
     mapped <- string_map_ids(syms, species, ...)
     if (isTRUE(mapped$ok)) {

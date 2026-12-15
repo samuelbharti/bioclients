@@ -15,7 +15,7 @@ A tibble of \code{partner}, \code{score}, and the four evidence channels
 there are no partners.
 }
 \description{
-Pure. Sorted by combined score, strongest first.
+Needs no network. Sorted by combined score, strongest first.
 }
 \examples{
 body <- list(list(

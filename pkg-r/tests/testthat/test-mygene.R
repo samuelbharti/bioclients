@@ -1,6 +1,6 @@
-# --- The ported fixture, which has to pass unchanged -------------------------
+# --- Recorded fixture --------------------------------------------------------
 
-test_that("the ported MyGene fixture parses to the expected gene", {
+test_that("the recorded MyGene fixture parses to the expected gene", {
   body <- read_fixture("mygene_tp53.json")
   out <- mygene_parse_hits(body, "TP53")
 
@@ -22,12 +22,12 @@ test_that("uniprot takes Swiss-Prot, not the first TrEMBL accession", {
   expect_identical(mygene_parse_hits(body, "TP53")$uniprot, "P04637")
 })
 
-# --- The scoring trap, which is the point of this client ----------------------
+# --- The scoring trap --------------------------------------------------------
 
 test_that("an exact symbol match beats a higher-scored match to another gene", {
-  # Querying TTN with the alias and retired scopes returns TTR (entrez 7276,
-  # score 19.07) ahead of TTN (7273, score 18.29). Taking the top hit returns
-  # the wrong gene, and it looks entirely plausible while doing it.
+  # Querying TTN with the alias and retired scopes returns TTR (entrez 7276)
+  # ahead of TTN (7273). Taking the top hit returns the wrong gene, and
+  # nothing about the row looks wrong.
   hits <- list(
     list(symbol = "TTR", entrezgene = "7276", `_score` = 19.07),
     list(symbol = "TTN", entrezgene = "7273", `_score` = 18.29)
@@ -144,7 +144,7 @@ test_that("a transport failure passes the envelope straight through", {
 test_that("HGNC is requested, and it is upper case", {
   # Every other field is lower case. MyGene names this one HGNC in both the
   # request and the response, so asking for `hgnc` returns nothing and reads as
-  # "this gene has no HGNC id" instead of as a mistake.
+  # "this gene has no HGNC id".
   reset_transport()
   url <- NULL
   httr2::local_mocked_responses(function(req) {
@@ -159,7 +159,7 @@ test_that("HGNC is requested, and it is upper case", {
 })
 
 test_that("the HGNC id is read off a hit", {
-  # The stored response predates the field, so this is pinned against a record
+  # The stored response has no HGNC field, so this is pinned against a record
   # and not against the fixture.
   body <- list(hits = list(list(symbol = "TP53", HGNC = "11998")))
   out <- mygene_parse_hits(body, "TP53")
@@ -197,10 +197,10 @@ test_that("the batch path carries the column too", {
 # --- Genes with several Ensembl ids -----------------------------------------
 
 test_that("PTEN keeps its reference id when MyGene also lists a patch id", {
-  # Recorded live on 2026-10-07 with the client's own request: q=PTEN,
-  # species=human, size=5 and MYGENE_FIELDS. MyGene sends `ensembl` as a list
-  # of two objects, and the second id sits on HG2334_PATCH. Before this was
-  # fixed, the column came back NA for every such gene.
+  # A reply to the client's own request: q=PTEN, species=human, size=5 and
+  # MYGENE_FIELDS. MyGene sends `ensembl` as a list of two objects, and the
+  # second id sits on HG2334_PATCH. Reading `ensembl.gene` off that list
+  # gives NA.
   body <- read_fixture("mygene_pten.json")
   expect_null(names(body$hits[[1]]$ensembl))
 
@@ -209,8 +209,8 @@ test_that("PTEN keeps its reference id when MyGene also lists a patch id", {
 })
 
 test_that("HLA-A keeps the chromosome 6 id, which MyGene lists last", {
-  # Recorded live on 2026-10-07, same request as above with q=HLA-A. HLA-A has
-  # eight ids, seven of them on alternate haplotypes. The first in the list is
+  # A reply to the same request as above with q=HLA-A. HLA-A has eight ids
+  # here, seven of them on alternate haplotypes. The first in the list is
   # one of those, so taking the first would give an id that looks fine and that
   # Open Targets and the Human Protein Atlas do not know.
   body <- read_fixture("mygene_hla_a.json")
@@ -224,8 +224,8 @@ test_that("HLA-A keeps the chromosome 6 id, which MyGene lists last", {
 
 test_that("a gene with an id on X and one on Y keeps the X one", {
   # SHOX sits in the region X and Y share, with a separate id on each. Y is
-  # listed first here on purpose, so the test shows the pick follows the
-  # chromosome and not the list order.
+  # listed first here, so the test shows the pick follows the chromosome and
+  # not the list order.
   body <- list(
     hits = list(list(
       symbol = "SHOX",
@@ -323,7 +323,7 @@ test_that("a single id is kept wherever it sits, as before", {
 })
 
 test_that("the batch path picks the reference id too", {
-  # Both paths build their row the same way, and the issue showed up in both.
+  # Both paths build their row the same way, so both are checked.
   body <- list(
     list(
       query = "PTEN",
@@ -500,8 +500,8 @@ test_that("duplicates and blanks are sent once and still fill every row", {
 # --- A failed chunk is not a miss --------------------------------------------
 
 test_that("a row from a failed chunk carries the failing status", {
-  # A failed chunk and a gene MyGene does not know both gave a row of NA under
-  # an ok envelope, so a caller could not tell an outage from a miss.
+  # A failed chunk and a gene MyGene does not know both give a row of NA under
+  # an ok envelope, so only `status` tells an outage from a miss.
   skip_if_not_installed("jsonlite")
   reset_transport()
   withr::local_envvar(BIOHTTP_RATELIMIT_DEFAULT_PAUSE = "0")
@@ -550,8 +550,8 @@ test_that("a miss keeps status ok and a blank is no_data", {
 # --- Versioned Ensembl gene ids ----------------------------------------------
 
 test_that("a versioned Ensembl id is looked up without its version", {
-  # Ensembl and VEP write ENSG00000141510.17. MyGene indexes the bare id, so
-  # the versioned one found nothing and came back as no_data.
+  # Ensembl and VEP write ENSG00000141510.17. MyGene indexes the bare id and
+  # finds nothing for the versioned one, so the version is dropped first.
   reset_transport()
   url <- NULL
   httr2::local_mocked_responses(function(req) {
@@ -597,8 +597,8 @@ test_that("a versioned id MyGene does not know keeps the caller's id", {
 # --- One gene, not a vector --------------------------------------------------
 
 test_that("more than one gene is refused before any request", {
-  # It used to stop with "the condition has length > 1", which does not say
-  # what went wrong.
+  # Without the check it stops with "the condition has length > 1", which
+  # does not say what went wrong.
   reset_transport()
   calls <- 0L
   httr2::local_mocked_responses(function(req) {
