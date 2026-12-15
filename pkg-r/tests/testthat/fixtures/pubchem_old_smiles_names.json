@@ -1,0 +1,12 @@
+{
+  "PropertyTable": {
+    "Properties": [
+      {
+        "CID": 5793,
+        "SMILES": "C([C@@H]1[C@H]([C@@H]([C@H](C(O1)O)O)O)O)O",
+        "ConnectivitySMILES": "C(C1C(C(C(C(O1)O)O)O)O)O",
+        "Title": "D-Glucose"
+      }
+    ]
+  }
+}
