@@ -20,8 +20,9 @@
 # `protein_change` field has it. That field lists the change once per transcript
 # ("V600E, V512E, ..."), so it is split and matched as a list. Where the field
 # is empty, as for an in-frame deletion, the change in brackets at the end of
-# the title is compared whole, never searched for as a substring. Without `allele` the first record is still returned, and
-# `n_matches` says how many records the term matched.
+# the title is compared whole, never searched for as a substring. Without
+# `allele` the first record is still returned, and `n_matches` says how many
+# records the term matched.
 #
 # THE NCBI KEY GOES IN THE QUERY STRING, NOT A HEADER.
 #

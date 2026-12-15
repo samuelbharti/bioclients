@@ -140,13 +140,15 @@ test_that("the HGVS string is percent-encoded in the path", {
     mock_json('{"flag":"warning","metadata":{}}')
   })
 
-  variantvalidator_normalize("NM_004006.2:c.(?_-1)_(*1_?)del")
+  hgvs <- "NM_004006.2:c.(?_-1)_(*1_?)del"
+  variantvalidator_normalize(hgvs)
 
-  expect_match(
-    url,
-    "GRCh38/NM_004006.2:c.%28%3F_-1%29_%28%2A1_%3F%29del/all?",
-    fixed = TRUE
-  )
+  # Brackets and * are legal in a path, and some httr2 and libcurl builds send
+  # them as they are, so the test does not pin one encoding. What has to hold
+  # is that no ? reaches the path raw and the path decodes to the input.
+  path <- sub("^.*/GRCh38/(.*)/all\\?.*$", "\\1", url)
+  expect_false(grepl("?", path, fixed = TRUE))
+  expect_identical(utils::URLdecode(path), hgvs)
 })
 
 test_that("more than one HGVS string is refused before any request", {
