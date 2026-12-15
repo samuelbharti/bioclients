@@ -65,6 +65,25 @@ clinicaltrials_text <- function(x) {
   if (nzchar(cleaned)) cleaned else NULL
 }
 
+# The sentence added to the detail of a 400. The first page is where the API
+# reads the search text. A later page sends the same search text, which the
+# first page passed, so a 400 there is about the page token.
+clinicaltrials_400_hint <- function(page) {
+  if (page == 1L) {
+    return(paste0(
+      ". ClinicalTrials.gov answers 400 to search text it cannot parse",
+      " as Essie syntax, such as an unbalanced parenthesis or quote."
+    ))
+  }
+  paste0(
+    ". Page ",
+    page,
+    " failed: ClinicalTrials.gov refused the page token that page ",
+    page - 1L,
+    " sent. The search text was accepted on page 1."
+  )
+}
+
 #' Turn a ClinicalTrials.gov studies response into a table
 #'
 #' Needs no network.
@@ -198,8 +217,10 @@ clinicaltrials_parse_studies <- function(body) {
 #' `max_pages`. If `max_pages` ends the paging early, the result stays `ok` and
 #' `detail` gives the number of studies read and the total. A failed page
 #' after the first makes the call return that page's failing envelope and no
-#' table. The API does not sort the studies unless asked, and this client does
-#' not ask, so rows come in the order the API sends them.
+#' table. A page that carries a page token already sent ends the call with an
+#' `"error"` envelope and no table, because the next page would repeat an
+#' earlier one. The API does not sort the studies unless asked, and this
+#' client does not ask, so rows come in the order the API sends them.
 #'
 #' @section Terms of use:
 #' The ClinicalTrials.gov terms and conditions apply to all data from the site,
@@ -232,8 +253,9 @@ clinicaltrials_parse_studies <- function(body) {
 #' @param page_size Studies per page, from 1 to 1000, the API's maximum. The
 #'   API cuts a larger value to 1000 and reads 0 as its default of 10, without
 #'   an error, so both are refused here.
-#' @param max_pages The most pages to read, which caps the number of requests.
-#'   The result holds at most `page_size * max_pages` studies.
+#' @param max_pages The most pages to read, a finite number of 1 or more,
+#'   which caps the number of requests. The result holds at most
+#'   `page_size * max_pages` studies.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
@@ -280,10 +302,10 @@ clinicaltrials_studies <- function(
   if (
     !is.numeric(max_pages) ||
       length(max_pages) != 1 ||
-      is.na(max_pages) ||
+      !is.finite(max_pages) ||
       max_pages < 1
   ) {
-    stop("max_pages has to be 1 or more", call. = FALSE)
+    stop("max_pages has to be a finite number, 1 or more", call. = FALSE)
   }
   hint <- "Call this once per search, or join several with OR in one string."
   check_one_value(condition, quote(condition), "condition", hint)
@@ -316,6 +338,7 @@ clinicaltrials_studies <- function(
   )
   records <- list()
   token <- NULL
+  sent <- character()
   total <- NA_real_
   http <- NA_integer_
   pages <- 0L
@@ -331,8 +354,7 @@ clinicaltrials_studies <- function(
       if (identical(res$http, 400L)) {
         res$detail <- paste0(
           res$detail %||% "ClinicalTrials.gov returned HTTP 400",
-          ". ClinicalTrials.gov answers 400 to search text it cannot parse",
-          " as Essie syntax, such as an unbalanced parenthesis or quote."
+          clinicaltrials_400_hint(pages + 1L)
         )
       }
       return(res)
@@ -347,11 +369,27 @@ clinicaltrials_studies <- function(
       records,
       biohttp::pluck_at(res$data, "studies", default = list())
     )
+    sent <- c(sent, token)
     # The last page has no token. An empty page with a token is not the end.
     token <- chr_at(res$data, "nextPageToken")
     if (is.na(token) || !nzchar(token)) {
       token <- NULL
       break
+    }
+    # biohttp caches each page by its URL, so a token sent before brings back
+    # the same page and the same token. Following it would add the same
+    # studies again on every page up to max_pages.
+    if (token %in% sent) {
+      return(biohttp::status_error(
+        source = "ClinicalTrials.gov",
+        http = res$http,
+        detail = paste0(
+          "ClinicalTrials.gov answered page ",
+          pages,
+          " with a page token that was already sent, so the next page would",
+          " repeat an earlier one. The paging stopped with no table."
+        )
+      ))
     }
     if (pages >= max_pages) {
       break

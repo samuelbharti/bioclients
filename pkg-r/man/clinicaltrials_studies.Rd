@@ -28,8 +28,9 @@ conditions, the interventions and many other fields. One value.}
 API cuts a larger value to 1000 and reads 0 as its default of 10, without
 an error, so both are refused here.}
 
-\item{max_pages}{The most pages to read, which caps the number of requests.
-The result holds at most \code{page_size * max_pages} studies.}
+\item{max_pages}{The most pages to read, a finite number of 1 or more,
+which caps the number of requests. The result holds at most
+\code{page_size * max_pages} studies.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -56,8 +57,10 @@ The studies come in pages, chained by a token, and every page is read up to
 \code{max_pages}. If \code{max_pages} ends the paging early, the result stays \code{ok} and
 \code{detail} gives the number of studies read and the total. A failed page
 after the first makes the call return that page's failing envelope and no
-table. The API does not sort the studies unless asked, and this client does
-not ask, so rows come in the order the API sends them.
+table. A page that carries a page token already sent ends the call with an
+\code{"error"} envelope and no table, because the next page would repeat an
+earlier one. The API does not sort the studies unless asked, and this
+client does not ask, so rows come in the order the API sends them.
 }
 \section{Terms of use}{
 

@@ -341,6 +341,20 @@ test_that("a page size over the API's 1000 is refused before any request", {
   expect_identical(calls, 0L)
 })
 
+test_that("max_pages has to be finite", {
+  # The cap is what ends the paging when the API keeps sending tokens.
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"studies":[]}')
+  })
+
+  expect_error(clinicaltrials_studies("NF1", max_pages = Inf), "finite")
+  expect_error(clinicaltrials_studies("NF1", max_pages = NA), "max_pages")
+  expect_identical(calls, 0L)
+})
+
 test_that("a page size of exactly 1000 is sent", {
   reset_transport()
   seen <- new.env()
@@ -559,4 +573,70 @@ test_that("a failed later page fails the call instead of returning a short table
   expect_identical(res$status, "error")
   expect_null(res$data)
   reset_transport()
+})
+
+test_that("a 400 on a later page blames the page token, not the search", {
+  # The search text was accepted on page 1 and is sent again unchanged, so a
+  # 400 on page 2 cannot be an Essie syntax error.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  p1 <- read_fixture_text("clinicaltrials_nf1_selumetinib_p1.json")
+  httr2::local_mocked_responses(function(req) {
+    if (is.null(httr2::url_parse(req$url)$query$pageToken)) {
+      return(mock_json(p1))
+    }
+    httr2::response(
+      status_code = 400L,
+      headers = list(`content-type` = "text/plain; charset=UTF-8"),
+      body = charToRaw("Incorrect pageToken format")
+    )
+  })
+
+  res <- clinicaltrials_studies(
+    "neurofibromatosis",
+    intervention = "selumetinib",
+    page_size = 20
+  )
+
+  expect_false(res$ok)
+  expect_identical(res$http, 400L)
+  expect_null(res$data)
+  expect_match(res$detail, "Page 2 failed", fixed = TRUE)
+  expect_match(res$detail, "refused the page token", fixed = TRUE)
+  expect_no_match(res$detail, "Essie", fixed = TRUE)
+  reset_transport()
+})
+
+test_that("a page token sent before stops the paging with an error", {
+  # A cached page answers the same token again, so following it would add
+  # the same studies on every page.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  study <- function(id) {
+    list(protocolSection = list(identificationModule = list(nctId = id)))
+  }
+  pages <- list(
+    "1" = list(
+      totalCount = 9L,
+      studies = list(study("NCT1")),
+      nextPageToken = "a"
+    ),
+    a = list(studies = list(study("NCT2")), nextPageToken = "b"),
+    b = list(studies = list(study("NCT3")), nextPageToken = "a")
+  )
+  httr2::local_mocked_responses(function(req) {
+    q <- httr2::url_parse(req$url)$query
+    seen$tokens <- c(seen$tokens, q$pageToken %||% "")
+    page <- pages[[q$pageToken %||% "1"]]
+    mock_json(jsonlite::toJSON(page, auto_unbox = TRUE))
+  })
+
+  res <- clinicaltrials_studies("neurofibromatosis", max_pages = 100)
+
+  expect_false(res$ok)
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+  expect_identical(seen$tokens, c("", "a", "b"))
+  expect_match(res$detail, "page 3 with a page token that was already sent")
 })
