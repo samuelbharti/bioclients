@@ -24,6 +24,9 @@ identifiers:
   - type: doi
     value: 10.5281/zenodo.23221627
     description: Version 0.1.1
+  - type: doi
+    value: 10.5281/zenodo.25238014
+    description: Version 0.2.0
 authors:
   - family-names: Bharti
     given-names: Samuel
