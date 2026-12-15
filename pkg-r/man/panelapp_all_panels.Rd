@@ -21,7 +21,7 @@ failure on the first page is returned as-is.
 }
 \description{
 Walks the paginated index and stacks the pages. Stops at \code{max_pages}, which
-is a guard against an unbounded walk rather than a tuned number.
+is a guard against an unbounded walk, not a tuned number.
 }
 \examples{
 \donttest{

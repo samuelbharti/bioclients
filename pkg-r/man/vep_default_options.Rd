@@ -11,7 +11,7 @@ A named list of flags.
 }
 \description{
 Pure. The default for the \code{options} argument of \code{\link[=vep_variants]{vep_variants()}} and
-\code{\link[=vep_variants_all]{vep_variants_all()}}. Start from this and add to it rather than replacing
+\code{\link[=vep_variants_all]{vep_variants_all()}}. Start from this and add to it instead of replacing
 it, because \code{vcf_string} is one of the identities results are matched on
 and \code{mane} is what \code{\link[=vep_pick_transcript]{vep_pick_transcript()}} chooses by.
 }
@@ -30,7 +30,7 @@ parses are:
 \item \code{hgvs}: \code{hgvsc} and \code{hgvsp} notation per transcript.
 \item \code{canonical}: marks the canonical transcript.
 \item \code{pick}, \code{pick_allele_gene}: ask VEP to return one transcript per variant
-or per allele and gene, rather than all of them.
+or per allele and gene, instead of all of them.
 \item \code{protein}, \code{domains}, \code{variant_class}: extra transcript annotation, carried
 through untouched in the response for a caller parsing it directly.
 \item \code{LoF}: LOFTEE, read into the \code{lof} column.

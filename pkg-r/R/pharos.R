@@ -35,7 +35,7 @@ PHAROS_QUERY <- paste(
 #'
 #' Pure. Rows come back in `symbols` order, one per input.
 #'
-#' A TDL Pharos does not recognise is reported as `NA` rather than passed
+#' A TDL Pharos does not recognise is reported as `NA`, not passed
 #' through, so a caller never has to guess whether an unexpected string is a new
 #' level or a typo.
 #'

@@ -20,7 +20,7 @@ Curated clinical evidence counts for a gene
 }
 \section{On the interpolated query}{
 
-CIViC's \code{gene} query takes the symbol as an inline string rather than a
+CIViC's \code{gene} query takes the symbol as an inline string instead of a
 GraphQL variable, so the symbol is substituted into the query text. It is run
 through this package's internal \code{clean_symbol()} first, which strips
 everything outside \verb{[A-Za-z0-9._-]}. That is what stops a crafted symbol

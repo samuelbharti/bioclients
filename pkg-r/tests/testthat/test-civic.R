@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported CIViC fixture parses to the evidence counts", {
   body <- read_fixture("civic_nf1.json")
@@ -17,8 +17,8 @@ test_that("the ported CIViC fixture parses to the evidence counts", {
 
 test_that("a gene CIViC does not track parses to NULL", {
   # CIViC reports it as data.gene = null. That is an absence of curation, and it
-  # must not be reported as zero curated evidence, which is a claim about a gene
-  # CIViC has actually looked at.
+  # should not be reported as zero curated evidence, which is a claim about a
+  # gene CIViC has actually looked at.
   expect_null(civic_parse_gene(list(data = list(gene = NULL))))
 })
 
@@ -52,7 +52,7 @@ test_that("a missing link falls back to the site root", {
 # --- The interpolated query --------------------------------------------------
 
 test_that("a crafted symbol cannot escape the GraphQL string", {
-  # CIViC takes the symbol inline rather than as a GraphQL variable, so the
+  # CIViC takes the symbol inline instead of as a GraphQL variable, so the
   # symbol is substituted into the query text. clean_symbol() strips everything
   # outside [A-Za-z0-9._-], which is what stops a quote closing the string and
   # appending another query.
@@ -94,7 +94,7 @@ test_that("civic_gene returns an ok envelope carrying the table", {
   expect_equal(biohttp::body_or_null(res)$evidence_items, 56)
 })
 
-test_that("an untracked gene is no_data rather than an error", {
+test_that("an untracked gene is no_data instead of an error", {
   reset_transport()
   httr2::local_mocked_responses(function(req) {
     mock_json('{"data":{"gene":null}}')

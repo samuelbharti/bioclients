@@ -23,7 +23,7 @@ QUICKGO_URL <- "https://www.ebi.ac.uk/QuickGO/services"
 QUICKGO_WEB <- "https://www.ebi.ac.uk/QuickGO/term"
 
 # The three GO aspects. biological_process is the default because it is the axis
-# that says what a gene does rather than where it is or what it binds.
+# that says what a gene does, not where it is or what it binds.
 QUICKGO_ASPECTS <- c(
   "biological_process",
   "molecular_function",
@@ -78,7 +78,7 @@ quickgo_parse_annotations <- function(body) {
 #' @param aspect One of `"biological_process"`, `"molecular_function"`, or
 #'   `"cellular_component"`.
 #' @param limit Maximum annotation rows to ask for. Remember these are evidence
-#'   lines rather than terms, so this is not a term count.
+#'   lines instead of terms, so this is not a term count.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in

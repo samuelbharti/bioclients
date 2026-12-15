@@ -6,9 +6,9 @@
 #
 # `panels/` accepts a `search` parameter and answers HTTP 200 to it, but the
 # result is the unfiltered index. Sending a disease name there and reading the
-# first result gives whichever panel sorts first overall, for every query. That
-# is why [panelapp_all_panels()] exists at all: the index has to be walked and
-# matched by the caller.
+# first result gives whichever panel sorts first in the whole index, for every
+# query. That is why [panelapp_all_panels()] exists at all: the index has to be
+# walked and matched by the caller.
 #
 # WHAT IS DELIBERATELY NOT HERE.
 #
@@ -21,7 +21,7 @@
 # genescout also maps the confidence level to a 0 to 1 weight, green to 1.0 and
 # amber to 0.5, and drops red. This client returns the level PanelApp publishes,
 # for every gene including red. Turning a curation rating into a weight, or
-# deciding red is not worth seeing, is scoring, and it belongs to whatever is
+# deciding red should be hidden, is scoring, and it belongs to whatever is
 # doing the scoring.
 #
 # Endpoint: https://panelapp.genomicsengland.co.uk/api/v1
@@ -188,7 +188,7 @@ panelapp_panels <- function(page = 1, page_size = 100, ...) {
 #' The whole PanelApp panel index
 #'
 #' Walks the paginated index and stacks the pages. Stops at `max_pages`, which
-#' is a guard against an unbounded walk rather than a tuned number.
+#' is a guard against an unbounded walk, not a tuned number.
 #'
 #' @param max_pages Maximum pages to fetch.
 #' @param page_size Panels per page.
@@ -259,8 +259,8 @@ panelapp_all_panels <- function(max_pages = 6, page_size = 100, ...) {
 #' @export
 panelapp_panel <- function(panel_id, ...) {
   id <- trimws(as.character(panel_id %||% ""))
-  # The id goes straight into the path, so anything that is not one is refused
-  # rather than turned into a request for some other resource.
+  # The id goes straight into the path, so anything that is not one is refused,
+  # not turned into a request for some other resource.
   if (!grepl("^[0-9]+$", id)) {
     return(biohttp::status_no_data(
       source = "PanelApp",

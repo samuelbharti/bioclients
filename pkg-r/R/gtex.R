@@ -84,7 +84,7 @@ gtex_parse_expression <- function(body) {
 
 #' Resolve a gene to GTEx's versioned GENCODE id
 #'
-#' @section Why this call exists:
+#' @section Versioned ids:
 #' GTEx expression queries need a **versioned** GENCODE id such as
 #' `ENSG00000141510.16`. MyGene and most other sources return the unversioned
 #' `ENSG00000141510`, and GTEx returns nothing for it. There is no way to derive
@@ -151,7 +151,7 @@ gtex_gene_reference <- function(gene, ...) {
 #' @param gene A gene symbol or an Ensembl gene id. Ignored when `gencode_id` is
 #'   given.
 #' @param gencode_id A versioned GENCODE id, for example `"ENSG00000141510.16"`.
-#' @param dataset The GTEx dataset. Must match the reference the id came from.
+#' @param dataset The GTEx dataset. Use the one the reference id came from.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in

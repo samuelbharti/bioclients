@@ -18,7 +18,7 @@ One hit record, or \code{NULL} when \code{hits} is empty.
 MyGene's \verb{_score} can rank a fuzzy alias or retired match to a \strong{different}
 gene above the exact symbol match. Querying \code{"TTN"} with the alias and retired
 scopes returns TTR (entrez 7276, score 19.07) ahead of TTN (7273, score
-18.29). Taking the top-scored hit therefore returns the wrong gene, quietly.
+18.29). Taking the top-scored hit therefore returns the wrong gene, silently.
 }
 \details{
 So a hit whose official symbol equals the token wins, case-insensitively.

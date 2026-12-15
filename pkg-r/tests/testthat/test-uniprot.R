@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged --------------------------
+# --- The ported fixtures, which have to pass unchanged -----------------------
 
 test_that("the ported UniProt disease fixture parses as expected", {
   body <- read_fixture("uniprot_disease_nf1.json")
@@ -30,7 +30,7 @@ test_that("the ported Proteins features fixture parses as expected", {
 
 # --- The causal distinction --------------------------------------------------
 
-test_that("caused-by is told apart from may-be-involved", {
+test_that("caused-by and may-be-involved stay separate", {
   # UniProt files both as DISEASE comments, but "caused by variants" is a
   # Mendelian claim and "may be involved in the pathogenesis" is far weaker.
   # Treating them alike promotes a speculative association to a causal one.
@@ -114,7 +114,7 @@ test_that("no features is a zero-row tibble, not NULL", {
 })
 
 test_that("an unmapped feature type falls back to its own code", {
-  # A new UniProt type should still read sensibly rather than becoming NA.
+  # A new UniProt type should still read sensibly instead of becoming NA.
   body <- list(
     features = list(
       list(type = "SOMETHING_NEW", description = "x", begin = "1", end = "2")
@@ -154,7 +154,7 @@ test_that("features spanning a residue are selected", {
 
 test_that("the two endpoints are labelled as the different services they are", {
   # rest.uniprot.org and the EBI Proteins API are separate services with
-  # separate availability. One being down must not take the other out, which
+  # separate availability. One being down should not take the other out, which
   # means separate source labels and separate circuit breakers.
   reset_transport()
   httr2::local_mocked_responses(function(req) mock_json('{"comments":[]}'))

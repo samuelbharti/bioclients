@@ -18,7 +18,7 @@ quickgo_annotations(
 \code{"cellular_component"}.}
 
 \item{limit}{Maximum annotation rows to ask for. Remember these are evidence
-lines rather than terms, so this is not a term count.}
+lines instead of terms, so this is not a term count.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }

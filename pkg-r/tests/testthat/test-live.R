@@ -1,7 +1,7 @@
 # Live service checks.
 #
 # Every parser in this package is pinned by a stored response, but those
-# responses were ported out of the apps rather than fetched. A fixture cannot
+# responses were ported out of the apps, not fetched. A fixture cannot
 # tell you that a service changed its mind. This is the only file that asks a
 # real server, and it is the only file that can answer that question.
 #
@@ -89,7 +89,7 @@ expect_populated <- function(out, cols, source) {
 #
 # The subject of each probe is the subject of that service's stored fixture, so
 # the live call and the offline test ask the same question of the same gene. A
-# disagreement between them is then worth something.
+# disagreement between them then means something.
 
 test_that("live: MyGene answers with a populated gene record", {
   res <- mygene_gene("TP53")
@@ -206,8 +206,8 @@ test_that("live: CIViC answers with a gene record", {
 test_that("live: JensenLab DISEASES answers on the Knowledge channel", {
   # DOID:1612, breast cancer. The fixture's own subject, DOID:0060293, now comes
   # back empty on both channels: the service dropped those annotations, and a
-  # probe that cannot tell an empty answer from a broken one is not worth
-  # running.
+  # probe that cannot tell an empty answer from a broken one tells us
+  # nothing.
   res <- diseases_channel("DOID:1612", "Knowledge")
   expect_answered(res)
   expect_populated(
@@ -333,7 +333,7 @@ test_that("live: Monarch answers a search", {
   out <- biohttp::body_or_null(res)
   expect_type(out, "list")
   expect_populated(out$matches, c("id", "name", "category"), "Monarch")
-  # Monarch's own count, so a caller can say what was left behind rather than
+  # Monarch's own count, so a caller can say what was left behind instead of
   # presenting the first page as everything.
   expect_gte(out$total, nrow(out$matches))
 })
@@ -372,11 +372,11 @@ test_that("live: PubTator3 answers with a literature count and results", {
 # across from an app during the port; the MyGene PTEN and ClinVar allele ones
 # came from issues #39 and #40. Where the claim is about the response body, this
 # asserts against the raw body instead of the parsed result, because a parser
-# that had quietly adapted to a change would hide exactly what is being asked.
+# that had silently adapted to a change would hide exactly what is being asked.
 
 test_that("live: MyGene names the HGNC id in upper case", {
   # Asking for `hgnc` returns nothing at all, and nothing reads as "this gene
-  # has no HGNC id" rather than as a mistake. See the note in R/mygene.R.
+  # has no HGNC id" instead of as a mistake. See the note in R/mygene.R.
   res <- biohttp::get_json(
     MYGENE_BASE,
     path = "query",
@@ -431,7 +431,7 @@ test_that("live: Reactome answers 404 for a gene it maps with no pathways", {
   )
   expect_identical(raw$http, 404L)
 
-  # And the client turns that into an answer rather than a fault.
+  # And the client turns that into an answer, not a fault.
   res <- reactome_pathways("ZNF876P")
   expect_identical(res$status, "no_data")
   expect_identical(res$http, 404L)

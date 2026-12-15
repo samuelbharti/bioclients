@@ -14,7 +14,7 @@ gnomad_parse_constraint(body, symbol = NA_character_)
 \value{
 A one-row tibble with \code{symbol}, \code{pli}, \code{loeuf}, \code{oe_lof}, \code{oe_mis},
 \code{mis_z}, \code{syn_z}, and \code{lof_z}. \code{NULL} when the gene has no constraint
-block, which is common and is an answer rather than a fault.
+block, which is common and is an answer, not a fault.
 }
 \description{
 Pure. Takes an already-parsed response body and never touches the network.

@@ -28,7 +28,7 @@ while looking entirely plausible. The canonical key is
 \verb{(assembly, chromosome, position, ref, alt)}.
 
 This function is faithful to what gnomAD's variant query accepts, so the
-limitation is gnomAD's rather than this package's. Know about it before you
+limitation is gnomAD's, not this package's. Know about it before you
 rely on the answer for a multi-allelic site.
 }
 

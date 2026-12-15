@@ -9,7 +9,7 @@ template:
   light-switch: true
   bslib:
     # Taken from the logo, so the site and the hex are the same object. The
-    # darker oxblood rather than the amber, because this drives link text and
+    # darker oxblood instead of the amber, because this drives link text and
     # the amber does not have the contrast for it on a light background.
     primary: "#8a3a30"
     base_font: {google: "Source Sans 3"}
@@ -38,14 +38,14 @@ navbar:
       icon: fab fa-github
       href: https://github.com/samuelbharti/bioclients
 
-# One section per service, grouped by the question being asked rather than
+# One section per service, grouped by the question being asked instead of
 # alphabetically, because a caller arrives knowing what they want to look up and
 # not which service answers it.
 reference:
   - title: Gene identity
     desc: >
       Where nearly every other lookup starts, because the rest are keyed on an
-      Entrez, Ensembl, UniProt, or HGNC id rather than a symbol.
+      Entrez, Ensembl, UniProt, or HGNC id instead of a symbol.
     contents:
       - mygene_gene
       - mygene_genes
@@ -186,7 +186,7 @@ reference:
   - title: PanelApp
     desc: >
       Diagnostic gene panels. The traffic-light level is returned as published,
-      red included, rather than as a weight.
+      red included, instead of as a weight.
     contents:
       - panelapp_panels
       - panelapp_all_panels
@@ -205,8 +205,8 @@ reference:
 
   - title: UniProt
     desc: >
-      Disease annotation and sequence features. Two hosts, kept apart so each
-      gets its own circuit breaker.
+      Disease annotation and sequence features. The two hosts are kept separate,
+      so each gets its own circuit breaker.
     contents:
       - uniprot_diseases
       - uniprot_features
@@ -233,7 +233,7 @@ reference:
   - title: PDBe
     desc: >
       Experimental structures covering a protein, collapsed to one row per
-      structure rather than one per chain.
+      structure instead of one per chain.
     contents:
       - pdbe_structures
       - pdbe_parse_structures
@@ -269,7 +269,7 @@ reference:
 
   - title: QuickGO
     desc: >
-      Gene Ontology annotations, collapsed to one row per term rather than one
+      Gene Ontology annotations, collapsed to one row per term instead of one
       per evidence line.
     contents:
       - quickgo_annotations
@@ -278,7 +278,7 @@ reference:
   - title: Reactome
     desc: >
       Pathway membership, keyed by gene symbol. The response is a bare JSON
-      array rather than an object.
+      array instead of an object.
     contents:
       - reactome_pathways
       - reactome_parse_pathways
@@ -331,7 +331,7 @@ reference:
 
   - title: PubTator3
     desc: >
-      Articles where a gene is tagged as an entity rather than matched as text,
+      Articles where a gene is tagged as an entity, not matched as text,
       so an ambiguous symbol stops inflating its own count.
     contents:
       - pubtator_gene_literature

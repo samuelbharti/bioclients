@@ -31,7 +31,7 @@
 ## Ensembl VEP
 
 * Results are matched back on the echoed `input` line and on `vcf_string`
-  rather than on a key rebuilt from the reported coordinates. VEP left-trims
+  instead of on a key rebuilt from the reported coordinates. VEP left-trims
   and renumbers indels, so the rebuilt key matched only SNVs and every indel
   came back as an empty row.
 * `vep_variants()` takes an `options` list of request flags, defaulting to
@@ -48,11 +48,11 @@
   `biohttp::post_json_many()`. One row per input in input order; a failed
   chunk becomes rows of `NA` carrying the envelope status in `status`.
 * `vep_variants_all()` puts the input in genome order and sends a repeated
-  variant once, before chunking, rather than once per occurrence. A
+  variant once, before chunking, instead of once per occurrence. A
   duplicate now always carries the same answer at every position it was
   asked at, which was not guaranteed before when duplicates could land in
   different chunks and see different transient failures. `chunk_size` and
-  the row count and order the contract promises are unchanged. It also
+  the promised row count and order are unchanged. It also
   applies a default `throttle` (one request per second) so an unpaced burst
   does not trip Ensembl's rate limiter; pass `throttle = NULL` to disable
   it.
@@ -86,10 +86,10 @@
 Everything below is for the CRAN submission. Nothing here changes how the
 package behaves, and no function's arguments or output shape moved.
 
-* Every example that calls a service now runs under `\donttest{}` rather than
-  `\dontrun{}`, 56 of them. `\dontrun{}` is for an example that genuinely
+* Every example that calls a service now runs under `\donttest{}` instead of
+  `\dontrun{}`, 56 of them. `\dontrun{}` is for an example that
   cannot be executed, which none of these are: they are keyless public
-  requests, a client returns an envelope rather than raising, and biohttp's
+  requests, a client returns an envelope instead of raising, and biohttp's
   disk cache is off unless a caller turns it on. So an example run with no
   network prints `NULL` and writes nothing.
 
@@ -99,15 +99,16 @@ package behaves, and no function's arguments or output shape moved.
   exported topics have a `References` section. Each DOI was resolved through
   CrossRef and checked against the title, author and pagination written here.
   `uniprot_features()` carries two, because it calls the EBI Proteins API on a
-  different host to the rest of the file and both are worth naming.
+  different host to the rest of the file, and each service gets its own
+  citation.
 
 * The `Description` field cites five of those references, for Ensembl, UniProt,
   gnomAD, Open Targets and AlphaFold DB, in the form CRAN asks for.
 
 * `biohttp` is on CRAN now, at 0.1.2. So the `Remotes:` line is gone and we
-  ask for `biohttp (>= 0.1.2)` instead. I ran the tests against the CRAN
-  build rather than the newer one on GitHub, to be sure nothing here needs a
-  version CRAN cannot give you.
+  ask for `biohttp (>= 0.1.2)` instead. The tests ran against the CRAN build,
+  not the newer one on GitHub, to be sure nothing here needs a version CRAN
+  cannot give you.
 
 * `cran-comments.md` records the submission notes.
 
@@ -115,21 +116,21 @@ package behaves, and no function's arguments or output shape moved.
 # bioclients 0.1.0
 
 First release. 29 clients, 125 exported functions, and the behaviour they depend
-on checked against the live services rather than only against stored responses.
+on checked against the live services instead of only against stored responses.
 28 of the 29 confirmed; see "Known limits" for the one that did not, which was
-down at the time rather than wrong.
+down at the time, not wrong.
 
-The envelope contract comes from `biohttp` and is fixed. What can still move is
-the shape of a parser's output, since a service adding a field is a reason to
+The envelope comes from `biohttp`, and its shape is fixed. What can still move
+is the shape of a parser's output, since a service adding a field is a reason to
 carry it. Anything that changes an existing column is a breaking change and gets
 a version to say so.
 
-## What it covers
+## Coverage
 
 * One client per service, 29 of them, covering every web service the app family
   calls. 125 exported functions in all.
 * Every client is split in two. The parser takes an already parsed response body
-  and returns a tibble, or `NULL` when there is genuinely nothing there. It
+  and returns a tibble, or `NULL` when there is nothing there. It
   touches no network, so it is tested directly against a stored response.
 * The request half calls `biohttp`, passes a failing envelope straight through,
   turns a `NULL` parse into `no_data`, and wraps a success in `ok`. No client
@@ -142,9 +143,9 @@ a version to say so.
 
 * 51 stored response bodies, ported byte for byte out of the apps this package
   replaces. A test asserts they still match.
-* A ported fixture that needs editing is treated as a signal rather than a
+* A ported fixture that needs editing is treated as a signal, not a
   chore: it means the parser changed behaviour during the port, and that has to
-  be justified rather than fixed by editing the recording.
+  be justified, not fixed by editing the recording.
 
 ## Verified service behaviour
 
@@ -176,16 +177,16 @@ BIOCLIENTS_LIVE=true Rscript -e 'devtools::test("pkg-r", filter = "live")'
   An Ensembl gene id from anywhere else will not work.
 * **MyGene returns the HGNC id under `HGNC`, upper case.** Asking for `hgnc`
   returns nothing at all.
-* **Monarch wants the CURIE colon unencoded**, so `HGNC:11998` must reach it
-  as-is rather than as `HGNC%3A11998`.
+* **Monarch wants the CURIE colon unencoded**, so `HGNC:11998` has to reach it
+  as-is, not as `HGNC%3A11998`.
 * **PanelApp's index `search` parameter does not filter**, and Reactome answers
-  a gene it does not know with a 404 rather than an empty array.
+  a gene it does not know with a 404 instead of an empty array.
 * **STRING replies with `text/json`**, so the content type check has to be off.
 * **Ensembl takes `content-type` as a query parameter, not a header.** Leave it
   out and Ensembl serves its HTML browser page with HTTP 200, so the call looks
   like a success until the JSON parser reaches the first tag.
 * **On the minus strand, Ensembl numbers exons from the highest coordinate**,
-  because they are numbered in transcription order rather than by position.
+  because they are numbered in transcription order instead of by position.
 
 ## Credentials
 
@@ -195,7 +196,7 @@ BIOCLIENTS_LIVE=true Rscript -e 'devtools::test("pkg-r", filter = "live")'
   error message. It is optional; without it NCBI allows 3 requests a second
   instead of 10.
 
-## What the live run changed
+## Changes from the live run
 
 Four of the five behaviours that had never been checked against a real server
 held exactly as the port described them: MyGene's upper case `HGNC`, Reactome's
@@ -215,6 +216,6 @@ down used to open only half of them.
 
 * `biohttp` is not on CRAN, so `DESCRIPTION` carries a `Remotes:` line.
 * Pharos was returning HTTP 502 from its own gateway throughout the live run, so
-  its probe is the one service the run could not confirm. That is an outage
-  rather than a finding about the port, and the check is left in place to say so
+  its probe is the one service the run could not confirm. That is an outage,
+  not a finding about the port, and the check is left in place to say so
   the next time it is run.

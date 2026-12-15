@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported Allele Registry fixture parses as expected", {
   body <- read_fixture("clingen_alleles_batch.json")
@@ -93,7 +93,7 @@ test_that("a non-chromosomal GRCh38 allele is not used", {
 
 test_that("the batch POST needs no key and sends newline-delimited text", {
   # Most identity services of this kind require registration. This one does not,
-  # which is worth not forgetting.
+  # which is easy to forget.
   reset_transport()
   sent <- NULL
   url <- NULL
@@ -117,7 +117,7 @@ test_that("the batch POST needs no key and sends newline-delimited text", {
 
 test_that("the request still goes through biohttp's transport", {
   # This client assembles its own request because biohttp has no text/plain POST
-  # wrapper. It must still perform through biohttp, or it loses the retries,
+  # wrapper. It still has to perform through biohttp, or it loses the retries,
   # the breaker, and the envelope. An open breaker proves it does.
   reset_transport()
   for (i in seq_len(5)) {

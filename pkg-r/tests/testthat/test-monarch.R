@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged ---------------------------
+# --- The ported fixtures, which have to pass unchanged ------------------------
 
 test_that("the ported Monarch disease search fixture parses as expected", {
   body <- read_fixture("monarch_search_marfan.json")
@@ -38,7 +38,7 @@ test_that("a gene search returns the orthologs under the same symbol", {
   expect_identical(out$id[1], "HGNC:3603")
 })
 
-test_that("a disease match has no taxon rather than a wrong one", {
+test_that("a disease match has no taxon instead of a wrong one", {
   body <- read_fixture("monarch_search_marfan.json")
   expect_true(all(is.na(monarch_parse_search(body)$taxon)))
 })
@@ -132,14 +132,14 @@ test_that("the association end is the parameter that changes", {
   expect_match(urls[2], "object=MONDO", fixed = TRUE)
 })
 
-test_that("an unknown end is refused rather than sent", {
+test_that("an unknown end is refused, not sent", {
   reset_transport()
   expect_error(monarch_associations("MONDO:1", end = "predicate"))
 })
 
 test_that("the CURIE colon reaches Monarch unencoded", {
-  # Both path segments are CURIEs, and Monarch wants the colon verbatim rather
-  # than as %3A. This pins that the request builder leaves it alone.
+  # Both path segments are CURIEs, and Monarch wants the colon verbatim, not
+  # as %3A. This pins that the request builder leaves it alone.
   reset_transport()
   url <- NULL
   httr2::local_mocked_responses(function(req) {

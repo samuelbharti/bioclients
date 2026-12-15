@@ -14,7 +14,7 @@ dropped.}
 A single query string, or \code{NULL} when nothing usable was given.
 }
 \description{
-Each term is quoted so a multi-word term matches as a phrase rather than as
+Each term is quoted so a multi-word term matches as a phrase instead of as
 loose words, and the terms are ANDed. Quoting also stops a term containing a
 space or a colon from being read as query syntax.
 }

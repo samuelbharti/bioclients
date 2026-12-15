@@ -18,7 +18,7 @@ A biohttp envelope whose \code{data} is the tibble described in
 \description{
 Resolve a gene to GTEx's versioned GENCODE id
 }
-\section{Why this call exists}{
+\section{Versioned ids}{
 
 GTEx expression queries need a \strong{versioned} GENCODE id such as
 \code{ENSG00000141510.16}. MyGene and most other sources return the unversioned

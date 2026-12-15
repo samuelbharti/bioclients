@@ -4,14 +4,14 @@
 # Ported from genescout/R/tools/clingen.R.
 #
 # A different service from the Allele Registry in clingen.R, on a different
-# host, so the two are kept apart and biohttp gives each its own breaker.
+# host, so the two are kept separate and biohttp gives each its own breaker.
 #
 # THERE IS NO PER-GENE API.
 #
 # ClinGen publishes this as one public CC0 bulk CSV and nothing else, so the
 # client fetches the whole file and the caller filters it. biohttp caches on the
 # URL, so the download happens once per process and every later lookup is served
-# in memory. That is why this is one fetch plus a pure filter rather than a
+# in memory. That is why this is one fetch plus a pure filter instead of a
 # request per gene.
 #
 # THE HEADER IS NOT THE FIRST ROW, AND THERE ARE TWO DECORATION ROWS.
@@ -156,7 +156,7 @@ clingen_validity_for <- function(table, symbols) {
 #' The ClinGen gene-disease validity table
 #'
 #' Fetches the whole published CSV. See the note in the file header on why this
-#' is one download rather than a request per gene, and use
+#' is one download instead of a request per gene, and use
 #' [clingen_validity_for()] to narrow the result.
 #'
 #' @param ... Passed to [biohttp::get_text()], for example `timeout`.

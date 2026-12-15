@@ -23,7 +23,7 @@ Pure.
 
 VariantValidator returns an object whose key is the \strong{normalized} variant,
 which is not known before the call. \code{flag} and \code{metadata} are the only fixed
-keys, so the record is found by removing those rather than by looking up a
+keys, so the record is found by removing those instead of by looking up a
 name. A parser expecting a fixed key finds nothing.
 }
 

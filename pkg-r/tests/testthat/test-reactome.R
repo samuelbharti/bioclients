@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged ---------------------------
+# --- The ported fixtures, which have to pass unchanged ------------------------
 
 test_that("the ported Reactome fixture parses as expected", {
   body <- read_fixture("reactome_nf1.json")
@@ -48,7 +48,7 @@ test_that("a record with no stable id is dropped", {
 
 test_that("isInDisease is carried through as a logical", {
   # It is Reactome's flag on the pathway. Which pathways matter to a review is
-  # the review's call, so the flag is reported rather than used to filter.
+  # the review's call, so the flag is reported, not used to filter.
   body <- list(
     list(stId = "R-HSA-1", displayName = "a", isInDisease = TRUE),
     list(stId = "R-HSA-2", displayName = "b", isInDisease = FALSE),

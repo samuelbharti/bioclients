@@ -18,8 +18,8 @@ none.
 Pure.
 }
 \details{
-Every consequence is returned, with its \code{biotype}, rather than only the
-protein-coding ones. Which biotypes are worth showing is the caller's call,
+Every consequence is returned, with its \code{biotype}, instead of only the
+protein-coding ones. Which biotypes to show is the caller's call,
 and a filter here would hide the non-coding rows from a caller that wanted
 them.
 }

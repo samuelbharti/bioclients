@@ -9,7 +9,7 @@
 # A sibling app queries the same API again, through its own source client and its
 # own disease resolver. The disease resolver in particular is the last obvious
 # duplication in the family after the clients themselves, which is why it is here
-# rather than left in two apps.
+# and not left in two apps.
 #
 # Endpoint: https://api.platform.opentargets.org/api/v4/graphql
 
@@ -17,7 +17,7 @@ OPENTARGETS_URL <- "https://api.platform.opentargets.org/api/v4/graphql"
 OPENTARGETS_WEB <- "https://platform.opentargets.org"
 
 # Ontology prefixes Open Targets understands. A term matching this is looked up
-# directly rather than searched, which is both faster and exact.
+# directly, not searched, which is both faster and exact.
 OPENTARGETS_ID_PATTERN <- "^(EFO|MONDO|Orphanet|ORPHA|HP|DOID|NCIT|GO|OTAR)[:_]"
 
 OPENTARGETS_DISEASES_QUERY <- paste(
@@ -83,7 +83,7 @@ OPENTARGETS_DRUGS_QUERY <- paste(
 
 # Pharmacogenomics: variant or genotype to drug-response effect, with an
 # evidence level. Most genes carry none; a pharmacogene such as CYP2C19 carries
-# many, so an empty result here is the normal case rather than a failure.
+# many, so an empty result here is the normal case, not a failure.
 OPENTARGETS_PGX_QUERY <- paste(
   "query($id: String!) {",
   "  target(ensemblId: $id) {",
@@ -100,10 +100,10 @@ OPENTARGETS_PGX_QUERY <- paste(
   sep = "\n"
 )
 
-#' Is a term an ontology id rather than free text
+#' Check whether a term is an ontology id
 #'
 #' Open Targets takes an exact id for a direct lookup and free text for a search,
-#' and the two are different queries. This is what tells them apart.
+#' and the two are different queries. This check picks between them.
 #'
 #' @param term A disease term.
 #'
@@ -278,7 +278,7 @@ opentargets_parse_matches <- function(body) {
 #' A drug row carries the whole list of diseases it has been tried against, and
 #' the first entry is often the least useful one. In the stored BRAF response,
 #' BELVARAFENIB lists five, and the first has no mapped `disease` at all. So the
-#' diseases arrive as list columns rather than as one picked value.
+#' diseases arrive as list columns instead of as one picked value.
 #'
 #' `diseases` prefers the mapped disease name and falls back to
 #' `diseaseFromSource`, which is the label the trial registry used. `disease_ids`
@@ -348,7 +348,7 @@ opentargets_parse_drugs <- function(body) {
 #' Pure.
 #'
 #' `drugs` is a list column because one annotation can name several. `rsid` is
-#' `NA` where the annotation is keyed on a genotype rather than a variant, which
+#' `NA` where the annotation is keyed on a genotype instead of a variant, which
 #' is common.
 #'
 #' @param body A parsed Open Targets GraphQL response body.
@@ -610,7 +610,7 @@ opentargets_drugs <- function(ensembl_id, ...) {
 #'
 #' Takes an Ensembl gene id, the same as [opentargets_gene_diseases()].
 #'
-#' Most genes have none, so `no_data` here is the ordinary answer rather than a
+#' Most genes have none, so `no_data` here is the ordinary answer, not a
 #' sign anything went wrong.
 #'
 #' @inheritParams opentargets_gene_diseases

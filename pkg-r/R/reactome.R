@@ -2,7 +2,7 @@
 #
 # Ported from genescout/R/tools/pathways.R.
 #
-# One GET to the HGNC mapping, which takes the gene symbol directly rather than
+# One GET to the HGNC mapping, which takes the gene symbol directly instead of
 # an accession, so no identifier resolution is needed first.
 #
 # THE RESPONSE IS A BARE ARRAY.
@@ -109,7 +109,7 @@ reactome_pathways <- function(symbol, species = 9606, ...) {
     ...
   )
   # Reactome answers 404 for a gene it maps but has no pathways for, which is
-  # the source saying it has nothing rather than the call failing.
+  # the source saying it has nothing instead of the call failing.
   if (identical(res$http, 404L)) {
     return(biohttp::status_no_data(
       source = "Reactome",

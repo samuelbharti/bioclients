@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported ClinGen validity CSV parses as expected", {
   out <- clingen_parse_validity(read_fixture_text("clingen_gene_validity.csv"))
@@ -58,9 +58,9 @@ test_that("empty input is NULL, not an error", {
   expect_null(clingen_parse_validity(NULL))
 })
 
-test_that("a missing column becomes NA rather than failing the parse", {
+test_that("a missing column becomes NA instead of failing the parse", {
   # ClinGen has changed this file's columns before, and losing one should cost
-  # that column rather than the whole table.
+  # that column instead of the whole table.
   text <- paste(
     '"GENE SYMBOL","CLASSIFICATION"',
     '"NF1","Definitive"',

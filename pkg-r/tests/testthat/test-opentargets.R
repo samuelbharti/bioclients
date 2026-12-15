@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged --------------------------
+# --- The ported fixtures, which have to pass unchanged -----------------------
 
 test_that("the ported target-to-disease fixture parses as expected", {
   body <- read_fixture("opentargets_tp53.json")
@@ -70,7 +70,7 @@ test_that("an empty search and an absent disease both parse to NULL", {
 
 # --- Id handling -------------------------------------------------------------
 
-test_that("ontology ids are told apart from free text", {
+test_that("an ontology id is not mistaken for free text", {
   expect_true(opentargets_is_id("MONDO:0018975"))
   expect_true(opentargets_is_id("EFO_0000508"))
   expect_true(opentargets_is_id("Orphanet_636"))

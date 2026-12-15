@@ -14,7 +14,7 @@ biohttp::cache_reset()
 # Read a stored response body the way biohttp would hand it to a parser.
 #
 # simplifyVector = FALSE matters: biohttp's get_json() and post_json() parse with
-# it off, so parsers walk nested lists rather than data frames. Reading a fixture
+# it off, so parsers walk nested lists instead of data frames. Reading a fixture
 # any other way would test a shape the package never actually sees.
 read_fixture <- function(name) {
   testthat::skip_if_not_installed("jsonlite")

@@ -39,7 +39,7 @@
 
 EUTILS_BASE <- "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
-# The optional key, read from the environment at call time rather than at load,
+# The optional key, read from the environment at call time, not at load,
 # so setting it in a running session takes effect without reloading the package.
 clinvar_secret_query <- function() {
   key <- Sys.getenv("NCBI_API_KEY")
@@ -49,7 +49,7 @@ clinvar_secret_query <- function() {
 # The documented E-utilities rate: 3 requests a second without a key, 10 with
 # one. Supplied as the default throttle so a caller gets it right without
 # reading the docs, the way CLINGEN_THROTTLE does for the Allele Registry. A
-# function rather than a constant because the rate follows the key, and the
+# function instead of a constant because the rate follows the key, and the
 # key is read at call time.
 clinvar_throttle <- function() {
   per_second <- if (nzchar(Sys.getenv("NCBI_API_KEY"))) 10 else 3
@@ -60,7 +60,7 @@ clinvar_throttle <- function() {
 # request, so that a misbehaving client can be contacted before it is blocked.
 # Both come from the variables biohttp already builds its User-Agent from, so
 # a caller that has identified itself once is identified here too. A blank
-# value is omitted rather than sent empty.
+# value is left out, not sent empty.
 clinvar_identity_query <- function() {
   tool <- Sys.getenv("BIOHTTP_CALLER_IDENTITY", "")
   email <- Sys.getenv("BIOHTTP_CONTACT_EMAIL", "")
@@ -328,7 +328,7 @@ clinvar_classification <- function(
     ))
   }
   if (length(allele) > 1) {
-    stop("allele must be a single protein change", call. = FALSE)
+    stop("allele has to be a single protein change", call. = FALSE)
   }
   wanted <- if (biohttp::is_blank(allele)) {
     NULL

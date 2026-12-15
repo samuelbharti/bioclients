@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported HPA fixture parses to the curated tags", {
   body <- read_fixture("hpa_tp53.json")
@@ -78,7 +78,7 @@ test_that("hpa_gene returns an ok envelope carrying the table", {
 
 test_that("only an Ensembl gene id is accepted", {
   # HPA's path is the id with .json appended, so anything else is a request for
-  # an arbitrary page on proteinatlas.org rather than a gene lookup.
+  # an arbitrary page on proteinatlas.org instead of a gene lookup.
   reset_transport()
   expect_identical(hpa_gene("TP53")$status, "no_data")
   expect_identical(hpa_gene("")$status, "no_data")

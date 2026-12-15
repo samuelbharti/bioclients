@@ -21,7 +21,7 @@ Pure. One row per requested id, in the order asked.
 
 MyVariant reports an unknown variant as HTTP 200 with \code{notfound: true}. That
 is the source saying it has nothing, which is different from the call
-failing. Such rows come back as \code{NA} rather than being dropped, so a caller
+failing. Such rows come back as \code{NA} instead of being dropped, so a caller
 zipping by position stays aligned.
 }
 

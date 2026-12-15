@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported AlphaFold fixture parses to the model metadata", {
   body <- read_fixture("alphafold_p15056.json")
@@ -58,8 +58,8 @@ test_that("alphafold_model returns an ok envelope carrying the table", {
 })
 
 test_that("the metadata lookup downloads no coordinates", {
-  # A caller asking whether a model exists must not pull a multi-megabyte
-  # structure file to find out. One request, to the prediction endpoint.
+  # A caller asking whether a model exists should not have to pull a
+  # multi-megabyte structure file to find out. One request, to the prediction endpoint.
   reset_transport()
   urls <- character()
   httr2::local_mocked_responses(function(req) {

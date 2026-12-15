@@ -20,7 +20,7 @@
 # Same rule as europepmc.R: a gene PubTator knows and has tagged nowhere is
 # `ok` with a count of 0. Only a missing count is a failure. Note that this is
 # the opposite call from impc.R, where 0 is refused, and the difference is
-# whether the source can tell "nothing found" apart from "never looked".
+# whether the source can tell "nothing found" from "never looked".
 # PubTator has searched the whole corpus either way; IMPC may never have
 # phenotyped the gene.
 #

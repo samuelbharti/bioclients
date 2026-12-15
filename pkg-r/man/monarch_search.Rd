@@ -16,7 +16,7 @@ monarch_search(text, limit = 10, ...)
 \value{
 A biohttp envelope whose \code{data} is a list of \code{matches} (the tibble
 from \code{\link[=monarch_parse_search]{monarch_parse_search()}}) and \code{total}. \code{total} is Monarch's own count,
-not the page size, so a caller can say how much was left behind rather than
+not the page size, so a caller can say how much was left behind instead of
 presenting the first few as everything.
 }
 \description{

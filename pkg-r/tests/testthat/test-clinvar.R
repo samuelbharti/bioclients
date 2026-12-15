@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported ClinVar fixture parses to the expected record", {
   record <- read_fixture("clinvar_40389.json")
@@ -51,7 +51,7 @@ test_that("duplicate trait names appear once", {
   expect_identical(clinvar_conditions(germline), "RASopathy")
 })
 
-test_that("no trait set is NA rather than an empty string", {
+test_that("no trait set is NA instead of an empty string", {
   expect_true(is.na(clinvar_conditions(list())))
   expect_true(is.na(clinvar_conditions(NULL)))
 })
@@ -369,7 +369,7 @@ test_that("no key configured sends no api_key at all", {
 
 test_that("the key does not partition the cache", {
   # A rate-limit credential does not change the answer, so a call made with one
-  # must be served from an entry warmed without one. Otherwise configuring or
+  # has to be served from an entry warmed without one. Otherwise configuring or
   # rotating a key silently discards everything already fetched.
   reset_transport()
   calls <- 0L
@@ -413,7 +413,7 @@ test_that("the default throttle follows the documented rate for the key", {
 
 test_that("both requests are throttled by default", {
   # Without a throttle a loop over variants runs straight into the E-utilities
-  # limit and reads as a flaky service rather than as a client sending too
+  # limit and reads as a flaky service instead of as a client sending too
   # fast. The default is supplied so a caller does not have to know that.
   reset_transport()
   withr::local_envvar(NCBI_API_KEY = "")

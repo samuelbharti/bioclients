@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported Pharos fixture parses to the TDL", {
   body <- read_fixture("pharos_nf1.json")

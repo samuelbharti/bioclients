@@ -19,7 +19,7 @@ Pure.
 }
 \details{
 \code{drugs} is a list column because one annotation can name several. \code{rsid} is
-\code{NA} where the annotation is keyed on a genotype rather than a variant, which
+\code{NA} where the annotation is keyed on a genotype instead of a variant, which
 is common.
 }
 \examples{

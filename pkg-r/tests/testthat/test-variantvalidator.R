@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported VariantValidator fixture parses as expected", {
   body <- read_fixture("variantvalidator_tp53.json")

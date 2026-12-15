@@ -27,7 +27,7 @@ Associations with an entity on one end
 \code{end} picks which end of the association the entity sits on. Both directions
 are two calls, and concatenating them returns any association that has the
 entity on both ends \strong{twice}. Collapsing those, and deciding what to do with
-the publications on each copy, is the caller's model rather than Monarch's
+the publications on each copy, is the caller's model, not Monarch's
 answer, so this function does neither.
 }
 

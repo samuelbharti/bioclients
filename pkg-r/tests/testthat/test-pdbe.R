@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported PDBe fixture parses to distinct structures", {
   body <- read_fixture("pdbe_nf1.json")

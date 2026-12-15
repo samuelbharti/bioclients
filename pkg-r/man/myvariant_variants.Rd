@@ -10,7 +10,7 @@ myvariant_variants(ids, assembly = "hg38", fields = MYVARIANT_FIELDS, ...)
 \item{ids}{MyVariant ids. Build them with \code{\link[=myvariant_id]{myvariant_id()}}.}
 
 \item{assembly}{The genome assembly. Changing this from \code{"hg38"} only makes
-sense for genuinely GRCh37 coordinates.}
+sense for GRCh37 coordinates.}
 
 \item{fields}{The MyVariant fields to request.}
 

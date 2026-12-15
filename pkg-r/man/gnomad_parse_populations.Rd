@@ -19,7 +19,7 @@ Pure. Sums the exome and genome sample sets per ancestry group.
 \details{
 Sex-split ids such as \code{nfe_XX} and the bare \code{XX}/\code{XY} breakdowns are dropped,
 by keeping only the known ancestry codes, so the result is one row per
-ancestry rather than a mix of ancestries and sexes.
+ancestry instead of a mix of ancestries and sexes.
 }
 \examples{
 gnomad_parse_populations(

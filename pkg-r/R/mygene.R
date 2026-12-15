@@ -35,12 +35,12 @@ MYGENE_FIELDS <- paste(
 MYGENE_BATCH_SCOPES <- "symbol,alias,ensembl.gene,entrezgene,retired"
 
 # The documented ceiling on identifiers per batch POST. MyGene answers a
-# larger body with an error rather than truncating it, so a gene list longer
+# larger body with an error instead of truncating it, so a gene list longer
 # than this has to be chunked and the chunks merged back in input order.
 MYGENE_BATCH <- 1000L
 
 # Build the query term, detecting Ensembl gene and Entrez ids so they resolve
-# precisely rather than as free-text symbol matches.
+# precisely instead of as free-text symbol matches.
 mygene_query_term <- function(symbol) {
   if (grepl("^ENSG\\d+", symbol, ignore.case = TRUE)) {
     paste0("ensembl.gene:", symbol)
@@ -129,7 +129,7 @@ mygene_ensembl_gene <- function(hit) {
 #' MyGene's `_score` can rank a fuzzy alias or retired match to a **different**
 #' gene above the exact symbol match. Querying `"TTN"` with the alias and retired
 #' scopes returns TTR (entrez 7276, score 19.07) ahead of TTN (7273, score
-#' 18.29). Taking the top-scored hit therefore returns the wrong gene, quietly.
+#' 18.29). Taking the top-scored hit therefore returns the wrong gene, silently.
 #'
 #' So a hit whose official symbol equals the token wins, case-insensitively.
 #' Only when none does, which is the case for a deliberate alias such as
@@ -202,7 +202,7 @@ mygene_parse_hits <- function(body, symbol = NA_character_) {
 }
 
 # One hit record to one tibble row. NULL for a missing or explicitly notfound
-# hit, so a caller never has to tell "no gene" apart from "wrong gene".
+# hit, so a caller never has to tell "no gene" from "wrong gene".
 mygene_row <- function(hit, fallback_symbol = NA_character_) {
   if (is.null(hit)) {
     return(NULL)
@@ -240,7 +240,7 @@ mygene_row <- function(hit, fallback_symbol = NA_character_) {
 #' Hits are grouped by the echoed query and resolved through [mygene_pick_hit()],
 #' then mapped back onto `symbols` **in input order**, so a caller zips the
 #' result onto its input by position. An unmatched or invalid token yields a row
-#' of `NA` rather than being dropped, because a shorter table would silently
+#' of `NA` instead of being dropped, because a shorter table would silently
 #' shift every row after it.
 #'
 #' @param body A parsed MyGene batch response, a flat list of hit records.
@@ -334,7 +334,7 @@ mygene_gene <- function(symbol, species = "human", ...) {
     query = list(
       q = mygene_query_term(cleaned),
       species = species,
-      # Ask for several candidates rather than the top score alone, so
+      # Ask for several candidates instead of the top score alone, so
       # mygene_pick_hit() has something to choose between.
       size = 5,
       fields = MYGENE_FIELDS
@@ -358,15 +358,15 @@ mygene_gene <- function(symbol, species = "human", ...) {
 
 #' Look up many genes in one request
 #'
-#' The batch POST, which is the reason this client is worth installing. An
-#' N-symbol list is one round trip rather than N, and the round trip is where
+#' The batch POST, and the main reason to use this client over a loop. An
+#' N-symbol list is one round trip instead of N, and the round trip is where
 #' essentially all the time goes.
 #'
 #' MyGene takes at most 1000 identifiers per POST, see `MYGENE_BATCH`. A
 #' longer list is chunked, the chunks are dispatched through
 #' [biohttp::post_json_many()], and the hits are merged back onto `symbols`
 #' in input order. A chunk that failed yields a row of `NA` per identifier
-#' rather than taking the whole call down, following [gnomad_constraints()];
+#' instead of taking the whole call down, following [gnomad_constraints()];
 #' only when every chunk failed is the failing envelope returned.
 #'
 #' @param symbols Gene symbols, Ensembl gene ids, or Entrez ids.
@@ -407,7 +407,7 @@ mygene_genes <- function(
   }
   if (chunk_size < 1 || chunk_size > MYGENE_BATCH) {
     stop(
-      "chunk_size must be between 1 and ",
+      "chunk_size has to be between 1 and ",
       MYGENE_BATCH,
       ", the MyGene limit per request",
       call. = FALSE

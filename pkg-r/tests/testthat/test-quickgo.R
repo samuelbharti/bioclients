@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported QuickGO fixture parses as expected", {
   body <- read_fixture("quickgo_nf1.json")
@@ -73,7 +73,7 @@ test_that("goName is requested, because ids alone are unreadable", {
   expect_match(url, "aspect=biological_process", fixed = TRUE)
 })
 
-test_that("the aspect is checked rather than pasted into the query", {
+test_that("the aspect is checked before it goes into the query", {
   reset_transport()
   expect_error(quickgo_annotations("P21359", aspect = "anything"))
 })

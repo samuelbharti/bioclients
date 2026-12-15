@@ -3,11 +3,11 @@
 # Ported from a sibling app's api_variantvalidator.R.
 #
 # Used as an independent second opinion on an HGVS string. Its validation
-# warnings are the real rejection reasons, so they are returned rather than
+# warnings are the real rejection reasons, so they are returned instead of
 # collapsed into a pass/fail.
 #
 # Single-variant endpoint, throttled to the documented 4 per second, so this is a
-# targeted check on the rows that need one rather than a bulk pass.
+# targeted check on the rows that need one instead of a bulk pass.
 #
 # Endpoint: https://rest.variantvalidator.org
 
@@ -23,7 +23,7 @@ VARIANTVALIDATOR_THROTTLE <- list(capacity = 4, fill_time_s = 1)
 #' @section The response is keyed by the answer, not by a fixed name:
 #' VariantValidator returns an object whose key is the **normalized** variant,
 #' which is not known before the call. `flag` and `metadata` are the only fixed
-#' keys, so the record is found by removing those rather than by looking up a
+#' keys, so the record is found by removing those instead of by looking up a
 #' name. A parser expecting a fixed key finds nothing.
 #'
 #' @param body A parsed VariantValidator response.

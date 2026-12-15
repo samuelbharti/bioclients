@@ -23,7 +23,7 @@
 MYVARIANT_URL <- "https://myvariant.info/v1"
 
 # The verified batch limit, recorded in a sibling app's source registry as a
-# hard limit rather than tuning.
+# hard limit instead of tuning.
 MYVARIANT_BATCH <- 1000L
 
 MYVARIANT_FIELDS <- paste(
@@ -163,7 +163,7 @@ myvariant_parse_record <- function(record) {
 #' @section notfound is an answer, not an error:
 #' MyVariant reports an unknown variant as HTTP 200 with `notfound: true`. That
 #' is the source saying it has nothing, which is different from the call
-#' failing. Such rows come back as `NA` rather than being dropped, so a caller
+#' failing. Such rows come back as `NA` instead of being dropped, so a caller
 #' zipping by position stays aligned.
 #'
 #' @param body A parsed MyVariant batch response, a flat array.
@@ -224,7 +224,7 @@ myvariant_empty_row <- function() {
 #'
 #' @param ids MyVariant ids. Build them with [myvariant_id()].
 #' @param assembly The genome assembly. Changing this from `"hg38"` only makes
-#'   sense for genuinely GRCh37 coordinates.
+#'   sense for GRCh37 coordinates.
 #' @param fields The MyVariant fields to request.
 #' @param ... Passed to [biohttp::post_json()], for example `throttle`.
 #'
@@ -261,7 +261,7 @@ myvariant_variants <- function(
   }
   if (length(ids) > MYVARIANT_BATCH) {
     stop(
-      "`ids` must be at most ",
+      "`ids` can be at most ",
       MYVARIANT_BATCH,
       " per request, not ",
       length(ids),

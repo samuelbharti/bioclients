@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported MyVariant batch fixture parses as expected", {
   body <- read_fixture("myvariant_batch.json")
@@ -88,7 +88,7 @@ test_that("a variant absent from the response keeps its row", {
 
 # --- The verified batch cap --------------------------------------------------
 
-test_that("more than 1000 ids is refused rather than silently truncated", {
+test_that("more than 1000 ids is refused, not silently truncated", {
   reset_transport()
   expect_error(
     myvariant_variants(rep("chr1:g.1A>T", MYVARIANT_BATCH + 1)),

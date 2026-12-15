@@ -26,7 +26,7 @@ A biohttp envelope whose \code{data} is a tibble with one row per entry in
 }
 \description{
 Batched through GraphQL aliases, so a gene list costs a handful of requests
-rather than one per gene. Chunked at \code{chunk_size} to stay under gnomAD's
+instead of one per gene. Chunked at \code{chunk_size} to stay under gnomAD's
 query cost cap of 25. See \code{GNOMAD_CHUNK}.
 }
 \examples{

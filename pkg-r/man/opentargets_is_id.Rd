@@ -2,7 +2,7 @@
 % Please edit documentation in R/opentargets.R
 \name{opentargets_is_id}
 \alias{opentargets_is_id}
-\title{Is a term an ontology id rather than free text}
+\title{Check whether a term is an ontology id}
 \usage{
 opentargets_is_id(term)
 }
@@ -14,7 +14,7 @@ A single logical.
 }
 \description{
 Open Targets takes an exact id for a direct lookup and free text for a search,
-and the two are different queries. This is what tells them apart.
+and the two are different queries. This check picks between them.
 }
 \examples{
 opentargets_is_id("MONDO:0018975")

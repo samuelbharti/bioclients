@@ -9,7 +9,7 @@ uniprot_features(accession, types = UNIPROT_FEATURE_TYPES, ...)
 \arguments{
 \item{accession}{A UniProt accession.}
 
-\item{types}{Feature types to request. Defaults to the set worth showing when
+\item{types}{Feature types to request. Defaults to the set that helps when
 placing a variant in a protein's architecture.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}

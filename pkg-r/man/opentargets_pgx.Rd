@@ -19,7 +19,7 @@ A biohttp envelope whose \code{data} is the tibble described in
 Takes an Ensembl gene id, the same as \code{\link[=opentargets_gene_diseases]{opentargets_gene_diseases()}}.
 }
 \details{
-Most genes have none, so \code{no_data} here is the ordinary answer rather than a
+Most genes have none, so \code{no_data} here is the ordinary answer, not a
 sign anything went wrong.
 }
 \examples{

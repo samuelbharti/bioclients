@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported MyGene fixture parses to the expected gene", {
   body <- read_fixture("mygene_tp53.json")
@@ -45,7 +45,7 @@ test_that("a deliberate alias still falls back to the best-scored hit", {
   expect_identical(mygene_pick_hit(hits, "p53")$entrezgene, "7157")
 })
 
-test_that("picking from no hits is NULL rather than an error", {
+test_that("picking from no hits is NULL instead of an error", {
   expect_null(mygene_pick_hit(list(), "TP53"))
   expect_null(mygene_pick_hit(NULL, "TP53"))
 })
@@ -120,7 +120,7 @@ test_that("a blank identifier is no_data and never reaches the network", {
   expect_identical(res$status, "no_data")
 })
 
-test_that("an empty hit list is no_data rather than a wrong gene", {
+test_that("an empty hit list is no_data instead of a wrong gene", {
   reset_transport()
   httr2::local_mocked_responses(function(req) mock_json('{"hits":[]}'))
   expect_identical(mygene_gene("NOSUCHGENE")$status, "no_data")
@@ -144,7 +144,7 @@ test_that("a transport failure passes the envelope straight through", {
 test_that("HGNC is requested, and it is upper case", {
   # Every other field is lower case. MyGene names this one HGNC in both the
   # request and the response, so asking for `hgnc` returns nothing and reads as
-  # "this gene has no HGNC id" rather than as a mistake.
+  # "this gene has no HGNC id" instead of as a mistake.
   reset_transport()
   url <- NULL
   httr2::local_mocked_responses(function(req) {
@@ -160,7 +160,7 @@ test_that("HGNC is requested, and it is upper case", {
 
 test_that("the HGNC id is read off a hit", {
   # The stored response predates the field, so this is pinned against a record
-  # rather than against the fixture.
+  # and not against the fixture.
   body <- list(hits = list(list(symbol = "TP53", HGNC = "11998")))
   out <- mygene_parse_hits(body, "TP53")
 
@@ -398,7 +398,7 @@ test_that("mygene_genes returns one row per input in input order", {
 
 test_that("the batch is chunked at the MyGene limit", {
   # 1001 identifiers is two requests: 1000 and 1. MyGene answers a body over
-  # the limit with an error rather than a truncated result.
+  # the limit with an error instead of a truncated result.
   skip_if_not_installed("jsonlite")
   reset_transport()
   seen <- new.env()
@@ -436,7 +436,7 @@ test_that("chunks merge in input order even when a later chunk answers first", {
   )
 })
 
-test_that("a failed chunk becomes NA rows rather than failing the call", {
+test_that("a failed chunk becomes NA rows instead of failing the call", {
   skip_if_not_installed("jsonlite")
   reset_transport()
   seen <- new.env()

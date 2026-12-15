@@ -21,7 +21,7 @@ Pure.
 A drug row carries the whole list of diseases it has been tried against, and
 the first entry is often the least useful one. In the stored BRAF response,
 BELVARAFENIB lists five, and the first has no mapped \code{disease} at all. So the
-diseases arrive as list columns rather than as one picked value.
+diseases arrive as list columns instead of as one picked value.
 
 \code{diseases} prefers the mapped disease name and falls back to
 \code{diseaseFromSource}, which is the label the trial registry used. \code{disease_ids}

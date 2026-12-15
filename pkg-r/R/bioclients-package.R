@@ -15,10 +15,10 @@
 #'
 #' A caller that already has a response body can use a parser on its own.
 #'
-#' @section What comes back:
-#' Every client returns a `biohttp` envelope rather than raising, so a caller
+#' @section Return value:
+#' Every client returns a `biohttp` envelope instead of raising, so a caller
 #' branches on `res$status` and writes no `tryCatch()` of its own. Reach for
-#' `biohttp::body_or_null()` when the reason for a failure is genuinely not
+#' `biohttp::body_or_null()` when the reason for a failure is not
 #' actionable.
 #'
 #' Reaching a source that has nothing for a query is `no_data`, not an error.
@@ -26,8 +26,8 @@
 #'
 #' @section Batching:
 #' [mygene_genes()] and [gnomad_constraints()] ask about many genes in one or a
-#' few requests rather than one request per gene. The round trip is where
-#' essentially all the time in these calls goes, so this is the difference that
-#' matters. Both return rows in input order, one row per input, so a caller can
-#' zip results onto its inputs by position.
+#' few requests instead of one request per gene. The round trip is where
+#' essentially all the time in these calls goes. Both return rows in input
+#' order, one row per input, so a caller can zip results onto its inputs by
+#' position.
 "_PACKAGE"

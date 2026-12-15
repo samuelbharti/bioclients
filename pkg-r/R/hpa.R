@@ -104,7 +104,7 @@ hpa_parse_gene <- function(body, ensembl = NA_character_) {
 hpa_gene <- function(ensembl, ...) {
   id <- trimws(as.character(ensembl %||% ""))
   # HPA's path is the id with .json appended, so a malformed id would be a
-  # request for an arbitrary page rather than a lookup.
+  # request for an arbitrary page instead of a lookup.
   if (!grepl("^ENSG[0-9]+$", id)) {
     return(biohttp::status_no_data(
       source = "HPA",

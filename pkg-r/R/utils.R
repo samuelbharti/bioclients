@@ -8,7 +8,7 @@
 
 # Strip anything that is not a plausible gene-identifier character.
 #
-# Ported from genescout/R/tools/mygene.R. It is here rather than in mygene.R
+# Ported from genescout/R/tools/mygene.R. It is here, not in mygene.R,
 # because gnomAD and ClinVar take the same symbols and had their own ad hoc
 # versions of this check.
 clean_symbol <- function(symbol) {

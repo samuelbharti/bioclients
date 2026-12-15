@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged --------------------------
+# --- The ported fixtures, which have to pass unchanged -----------------------
 
 test_that("the ported DGIdb fixture parses to the interaction count", {
   body <- read_fixture("dgidb_nf1.json")

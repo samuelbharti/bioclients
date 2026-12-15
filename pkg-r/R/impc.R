@@ -56,7 +56,7 @@ impc_parse_ortholog <- function(body) {
   }
   mgi <- chr_at(docs[[1]], "mgi_accession_id")
   # Everything downstream interpolates this into a Solr query, so a value that
-  # is not an accession is refused here rather than sent.
+  # is not an accession is refused here, not sent.
   if (is.na(mgi) || !grepl("^MGI:[0-9]+$", mgi)) {
     return(NULL)
   }

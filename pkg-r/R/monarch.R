@@ -16,17 +16,17 @@
 #
 # Both segments of the entity path are CURIEs, `HGNC:11998` and
 # `biolink:GeneToPhenotypicFeatureAssociation`, and Monarch wants the colons as
-# they are rather than percent-encoded. biohttp's path builder leaves them
+# they are, not percent-encoded. biohttp's path builder leaves them
 # alone, which is what makes this work, so a test pins it.
 #
 # ONE HOST, AFTER A LIVE CHECK.
 #
 # This used to be two. The apps this was ported from called search and
 # association on `api-v3.monarchinitiative.org` and the entity route on
-# `api.monarchinitiative.org`, and the ported client kept them apart rather than
-# assume they were interchangeable. The cost was that biohttp saw two hosts and
-# gave Monarch two circuit breakers, so one host going down only opened half of
-# them.
+# `api.monarchinitiative.org`, and the ported client kept them separate instead
+# of assuming they were interchangeable. The cost was that biohttp saw two
+# hosts and gave Monarch two circuit breakers, so one host going down only
+# opened half of them.
 #
 # A live check settled it. All three routes answer on both hosts, and the entity
 # payload is identical between them, the same total and the same ids in the same
@@ -46,7 +46,7 @@ MONARCH_URL <- "https://api-v3.monarchinitiative.org/v3/api"
 MONARCH_WEB <- "https://monarchinitiative.org"
 
 # The association category for gene to phenotype, which the entity route takes
-# as a path segment rather than as a parameter.
+# as a path segment instead of as a parameter.
 MONARCH_GENE_PHENOTYPE <- "biolink:GeneToPhenotypicFeatureAssociation"
 
 #' Turn a Monarch search response into a table
@@ -56,7 +56,7 @@ MONARCH_GENE_PHENOTYPE <- "biolink:GeneToPhenotypicFeatureAssociation"
 #' @section Read the taxon:
 #' A gene symbol is not unique across species in Monarch, and a search returns
 #' the orthologs alongside the human gene under the same name. `taxon` is the
-#' only column that tells them apart. It is `NA` for a disease or a phenotype,
+#' only column that separates them. It is `NA` for a disease or a phenotype,
 #' which are not species-scoped.
 #'
 #' @param body A parsed Monarch `search` response.
@@ -171,8 +171,8 @@ monarch_parse_associations <- function(body) {
 monarch_hgnc_id <- function(hgnc) {
   id <- toupper(trimws(as.character(hgnc %||% "")))
   id <- sub("^HGNC:", "", id)
-  # The id goes into a URL path, so anything that is not one is refused rather
-  # than turned into a request for some other entity.
+  # The id goes into a URL path, so anything that is not one is refused, not
+  # turned into a request for some other entity.
   if (!grepl("^[0-9]+$", id)) {
     return(NULL)
   }
@@ -189,7 +189,7 @@ monarch_hgnc_id <- function(hgnc) {
 #'
 #' @return A biohttp envelope whose `data` is a list of `matches` (the tibble
 #'   from [monarch_parse_search()]) and `total`. `total` is Monarch's own count,
-#'   not the page size, so a caller can say how much was left behind rather than
+#'   not the page size, so a caller can say how much was left behind instead of
 #'   presenting the first few as everything.
 #'
 #' @references
@@ -248,7 +248,7 @@ monarch_search <- function(text, limit = 10, ...) {
 #' `end` picks which end of the association the entity sits on. Both directions
 #' are two calls, and concatenating them returns any association that has the
 #' entity on both ends **twice**. Collapsing those, and deciding what to do with
-#' the publications on each copy, is the caller's model rather than Monarch's
+#' the publications on each copy, is the caller's model, not Monarch's
 #' answer, so this function does neither.
 #'
 #' @param entity An entity CURIE, for example `"MONDO:0007947"`.

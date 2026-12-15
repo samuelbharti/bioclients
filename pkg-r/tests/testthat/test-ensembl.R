@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported Ensembl VEP fixture parses as expected", {
   body <- read_fixture("ensembl_vep_rs113488022.json")
@@ -23,8 +23,8 @@ test_that("the SIFT and PolyPhen calls come through", {
 # --- Every biotype is returned -----------------------------------------------
 
 test_that("non-coding transcripts are kept, with their biotype", {
-  # variant-reviewer filters to protein_coding as "the rows worth showing".
-  # Which biotypes are worth showing is the caller's call, and filtering here
+  # variant-reviewer filters to protein_coding, the rows it shows.
+  # Which biotypes to show is the caller's call, and filtering here
   # would hide them from a caller that wanted them.
   consequences <- list(
     list(transcript_id = "ENST1", biotype = "protein_coding"),
@@ -152,7 +152,7 @@ test_that("an exon with no coordinates is dropped", {
 test_that("an array body and a single-record body both work", {
   # The endpoint answers with an array, but the stored response is a bare
   # record. Taking [[1]] blindly on a record returns its first FIELD, which
-  # parses to a row of NA rather than to an error.
+  # parses to a row of NA, not to an error.
   record <- read_fixture("ensembl_vep_rs113488022.json")
 
   expect_identical(ensembl_first_record(list(record)), record)

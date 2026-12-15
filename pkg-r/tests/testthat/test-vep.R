@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported VEP fixture parses as expected", {
   body <- read_fixture("vep_region.json")
@@ -15,7 +15,7 @@ test_that("the ported VEP fixture parses as expected", {
 test_that("AlphaMissense is read from inside the transcript", {
   # It lives at transcript_consequences[].alphamissense, never at the top level.
   # Reading it from the top finds nothing, which reads as "VEP does not serve
-  # AlphaMissense" rather than as a bug.
+  # AlphaMissense" instead of as a bug.
   element <- list(
     most_severe_consequence = "missense_variant",
     transcript_consequences = list(list(
@@ -42,7 +42,7 @@ test_that("a top-level AlphaMissense is not where it is looked for", {
   expect_true(is.na(vep_parse_element(element)$alphamissense))
 })
 
-# --- Trap: the body must be a JSON array -------------------------------------
+# --- Trap: the body has to be a JSON array -----------------------------------
 
 test_that("variants serialises as an array, not an object", {
   # A named R list becomes a JSON object and VEP answers 500. unname() is
@@ -63,7 +63,7 @@ test_that("variants serialises as an array, not an object", {
 
 # --- Trap: the verified batch cap --------------------------------------------
 
-test_that("more than 200 variants is refused rather than truncated", {
+test_that("more than 200 variants is refused, not truncated", {
   reset_transport()
   n <- VEP_BATCH + 1
   expect_error(
@@ -213,7 +213,7 @@ test_that("dbNSFP is refused", {
   )
 })
 
-test_that("unnamed options are refused rather than sent as garbage", {
+test_that("unnamed options are refused, not sent as garbage", {
   expect_error(vep_query_string(list(1, 2)), "named")
 })
 
@@ -291,7 +291,7 @@ test_that("the recorded frequency batch fills the predictor columns", {
   expect_equal(out$revel[1], 0.368)
   expect_equal(out$cadd_phred[3], 17.55)
   # SpliceAI reports four delta scores per transcript. All zero here, which is
-  # an answer rather than an absence.
+  # an answer, not an absence.
   expect_equal(out$spliceai_ds_ag[1], 0)
   expect_equal(out$spliceai_max[1], 0)
   expect_true(is.na(out$spliceai_max[2]))

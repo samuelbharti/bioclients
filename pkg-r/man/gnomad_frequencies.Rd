@@ -20,7 +20,7 @@ datasets are GRCh37.}
 
 \item{reference_genome}{The assembly the id is on. The variant query is
 keyed by dataset alone, so this is checked against \code{dataset} and a
-mismatch is refused rather than sent, because gnomAD would answer with
+mismatch is refused, not sent, because gnomAD would answer with
 whatever sits at those coordinates on the other assembly.}
 
 \item{chunk_size}{Variants per request.}
@@ -38,7 +38,7 @@ gnomAD's query cost cap of 25, which was verified for this query. See
 the chunks the cache is missing go over the wire.
 }
 \details{
-A failed chunk yields a row of \code{NA} per variant rather than taking the
+A failed chunk yields a row of \code{NA} per variant instead of taking the
 whole call down, following \code{\link[=gnomad_constraints]{gnomad_constraints()}}. A variant gnomAD has no
 record of is a row of \code{NA} too, because that is an answer.
 }

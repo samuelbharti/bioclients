@@ -1,4 +1,4 @@
-# --- The ported fixtures, which must pass unchanged ---------------------------
+# --- The ported fixtures, which have to pass unchanged ------------------------
 
 test_that("the ported IMPC gene fixture resolves the mouse ortholog", {
   body <- read_fixture("impc_gene_nf1.json")
@@ -124,7 +124,7 @@ test_that("a gene with no mouse ortholog stops before the second query", {
 
 test_that("no significant phenotype is no_data, not a count of zero", {
   # A gene IMPC never tested and a gene tested with no significant abnormality
-  # both come back empty, and the response does not tell them apart. Reporting
+  # both come back empty, and the response does not separate them. Reporting
   # 0 would let an untested gene be scored as if it had been tested.
   reset_transport()
   httr2::local_mocked_responses(function(req) {

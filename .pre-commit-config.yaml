@@ -30,7 +30,7 @@ repos:
       - id: no-commit-to-branch
         args: [--branch, main, --branch, dev]
 
-  # Secret scanning. This runs on every commit rather than only in CI, because
+  # Secret scanning. This runs on every commit instead of only in CI, because
   # a secret that reaches a branch has already been written to disk and to the
   # reflog. Catching it here means it never becomes a commit at all.
   - repo: https://github.com/gitleaks/gitleaks

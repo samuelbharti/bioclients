@@ -20,8 +20,8 @@ A biohttp envelope whose \code{data} is a tibble with one row per entry in
 \code{symbols}, in the same order.
 }
 \description{
-The batch POST, which is the reason this client is worth installing. An
-N-symbol list is one round trip rather than N, and the round trip is where
+The batch POST, and the main reason to use this client over a loop. An
+N-symbol list is one round trip instead of N, and the round trip is where
 essentially all the time goes.
 }
 \details{
@@ -29,7 +29,7 @@ MyGene takes at most 1000 identifiers per POST, see \code{MYGENE_BATCH}. A
 longer list is chunked, the chunks are dispatched through
 \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}, and the hits are merged back onto \code{symbols}
 in input order. A chunk that failed yields a row of \code{NA} per identifier
-rather than taking the whole call down, following \code{\link[=gnomad_constraints]{gnomad_constraints()}};
+instead of taking the whole call down, following \code{\link[=gnomad_constraints]{gnomad_constraints()}};
 only when every chunk failed is the failing envelope returned.
 }
 \examples{

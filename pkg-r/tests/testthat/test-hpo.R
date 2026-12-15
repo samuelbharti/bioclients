@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported HPO fixture parses as expected", {
   body <- read_fixture("hpo_tp53.json")
@@ -21,7 +21,7 @@ test_that("the same body carries phenotypes as a separate table", {
 
 test_that("an explicit null description reads as NA, not an error", {
   # Every disease in the fixture sends description: null, so a parser that
-  # assumed prose here would fail on the common case rather than the rare one.
+  # assumed prose here would fail on the common case instead of the rare one.
   body <- read_fixture("hpo_tp53.json")
   expect_true(all(is.na(hpo_parse_diseases(body)$description)))
 })
@@ -64,7 +64,7 @@ test_that("the request is keyed by NCBI Gene id", {
   expect_match(url, "network/annotation/NCBIGene:7157", fixed = TRUE)
 })
 
-test_that("a symbol is refused rather than sent as an id", {
+test_that("a symbol is refused, not sent as an id", {
   # TP53 in the id slot would be a live request that comes back empty, which
   # reads as "HPO has nothing for this gene".
   reset_transport()

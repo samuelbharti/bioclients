@@ -7,8 +7,8 @@
 # that would otherwise need one lookup each: dbSNP, ClinVar allele and variation
 # ids, the MyVariant hg38 id, and GRCh38 coordinates.
 #
-# NO KEY IS NEEDED. The batch POST is open, which is worth knowing because most
-# identity services of this kind are not.
+# NO KEY IS NEEDED. The batch POST is open, which is unusual: most identity
+# services of this kind need registration.
 #
 # Endpoint: https://reg.clinicalgenome.org/alleles
 
@@ -65,7 +65,7 @@ clingen_first_record <- function(records, group, field) {
 #' @section An unresolved input is a row, not a gap:
 #' ClinGen answers an input it could not resolve with an object carrying no
 #' `@id`, and an `errorType`/`message` instead. That becomes a row with
-#' `resolved = FALSE` and the reason, rather than being dropped. Dropping it
+#' `resolved = FALSE` and the reason, instead of being dropped. Dropping it
 #' would shift every later row onto the wrong variant, and would lose the reason
 #' the input was rejected.
 #'

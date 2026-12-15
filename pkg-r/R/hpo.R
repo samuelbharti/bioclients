@@ -4,8 +4,8 @@
 # Ported from genescout/R/tools/hpo.R (gene annotation) and
 # a sibling app's api_hpo.R (search and term).
 #
-# Three endpoints, all keyless. JAX takes HP ids in the path directly and
-# answers one term per request, so there is nothing here to batch.
+# There are three endpoints, and none needs a key. JAX takes HP ids in the path
+# directly and answers one term per request, so there is nothing here to batch.
 #
 # The gene annotation response carries two independent arrays, diseases and
 # phenotypes, so both are returned.
@@ -27,7 +27,7 @@
 #
 # A sibling app carries the ontology work built on top of these terms:
 # ancestor and descendant walks, Resnik information content, and the propagated
-# per-term gene counts. All of it needs the whole DAG rather than an API
+# per-term gene counts. All of it needs the whole DAG instead of an API
 # response, and none of it is a client concern.
 #
 # Endpoint: https://ontology.jax.org/api
@@ -246,7 +246,7 @@ hpo_search <- function(query, limit = 10, ...) {
 hpo_term <- function(id, ...) {
   term <- toupper(trimws(as.character(id %||% "")))
   # The id goes straight into the path, so anything that is not an HP id is
-  # refused rather than turned into a request for some other resource.
+  # refused, not turned into a request for some other resource.
   if (!grepl("^HP:[0-9]+$", term)) {
     return(biohttp::status_no_data(
       source = "HPO",
@@ -280,7 +280,7 @@ hpo_term <- function(id, ...) {
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is a list of two tibbles, `diseases`
-#'   and `phenotypes`, either of which may be `NULL`. Two tables rather than one,
+#'   and `phenotypes`, either of which may be `NULL`. Two tables instead of one,
 #'   because they are independent arrays in the response and joining them would
 #'   invent a disease-to-phenotype mapping the response does not carry. It also
 #'   carries `source_url`. See [hpo_parse_diseases()] and

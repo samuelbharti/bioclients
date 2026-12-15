@@ -1,4 +1,4 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The ported fixture, which has to pass unchanged -------------------------
 
 test_that("the ported gnomAD constraint fixture parses to the expected values", {
   body <- read_fixture("gnomad_constraint_braf.json")
@@ -128,7 +128,7 @@ test_that("aliased results map back by index, in input order", {
   expect_equal(out$loeuf, c(0.23, 0.55))
 })
 
-test_that("a gene with no constraint keeps its row rather than shifting", {
+test_that("a gene with no constraint keeps its row instead of shifting", {
   body <- list(
     data = list(
       g1 = list(symbol = "BRAF", gnomad_constraint = list(oe_lof_upper = 0.23)),
@@ -173,7 +173,7 @@ test_that("gnomad_constraint returns an ok envelope carrying the table", {
 test_that("a GraphQL errors array inside a 200 is a failure", {
   # This is the trap GraphQL sets: the HTTP status says 200 and the body says
   # the query failed. Treating the 200 as success returns an empty result that
-  # looks like "no data" rather than "your query was wrong".
+  # looks like "no data" instead of "your query was wrong".
   reset_transport()
   httr2::local_mocked_responses(function(req) {
     mock_json('{"errors":[{"message":"Cannot query field"}]}')
@@ -471,7 +471,7 @@ test_that("gnomad_frequencies chunks, batches by alias and keeps input order", {
   expect_identical(out$rsid, c(NA, "rs1042522", NA))
 })
 
-test_that("a failed chunk yields NA rows rather than failing the call", {
+test_that("a failed chunk yields NA rows instead of failing the call", {
   reset_transport()
   httr2::local_mocked_responses(function(req) {
     mock_json('{"errors":[{"message":"Cannot query field"}]}')
