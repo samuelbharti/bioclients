@@ -16,12 +16,12 @@ A tibble of \code{pdb_id}, \code{method}, \code{resolution}, \code{coverage}, an
 \code{source_url}, one row per distinct structure. \code{NULL} when there are none.
 }
 \description{
-Pure.
+Needs no network.
 }
-\section{One entry per structure, not per chain}{
+\section{One entry per structure}{
 
-The response is keyed by the accession, and each value is a list of \strong{per
-chain} mappings. A single PDB entry therefore recurs once for every chain it
+The response is keyed by the accession, and each value is a list of per-chain
+mappings. A single PDB entry therefore recurs once for every chain it
 resolved, so 3 structures across 12 chains arrive as 12 records. Counting them
 raw overstates structural coverage several-fold.
 

@@ -15,7 +15,8 @@ gnomad_frequency(rsid, dataset = GNOMAD_DATASET, ...)
 }
 \value{
 A biohttp envelope whose \code{data} is the list described in
-\code{\link[=gnomad_parse_frequency]{gnomad_parse_frequency()}}.
+\code{\link[=gnomad_parse_frequency]{gnomad_parse_frequency()}}. \code{no_data} when gnomAD has no record of the
+rsID. Any other error from gnomAD is an \code{error} envelope.
 }
 \description{
 Looked up by rsID, which is what gnomAD's variant query takes.
@@ -23,13 +24,12 @@ Looked up by rsID, which is what gnomAD's variant query takes.
 \section{An rsID does not identify an allele}{
 
 \code{7:g.140753336A>T} and \code{7:g.140753336A>C} both map to \code{rs113488022}. Any
-lookup routed through an rsID is therefore lossy, and it fails \strong{silently}
-while looking entirely plausible. The canonical key is
+lookup routed through an rsID is therefore lossy, and it fails silently:
+the answer looks plausible. The canonical key is
 \verb{(assembly, chromosome, position, ref, alt)}.
 
-This function is faithful to what gnomAD's variant query accepts, so the
-limitation is gnomAD's rather than this package's. Know about it before you
-rely on the answer for a multi-allelic site.
+For a multi-allelic site, use \code{\link[=gnomad_frequency_by_id]{gnomad_frequency_by_id()}}, which names one
+allele.
 }
 
 \examples{

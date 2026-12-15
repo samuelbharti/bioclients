@@ -7,7 +7,8 @@
 hpo_search(query, limit = 10, ...)
 }
 \arguments{
-\item{query}{Free text, for example \code{"seizure"}.}
+\item{query}{Free text, for example \code{"seizure"}. One value: more than one
+is an error.}
 
 \item{limit}{Maximum terms to return.}
 

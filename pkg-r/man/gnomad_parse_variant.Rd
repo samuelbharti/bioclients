@@ -19,9 +19,9 @@ A one-row tibble of \code{variant_id}, \code{rsid}, \code{exome_af}, \code{exome
 which is how gnomAD answers for a variant it has never seen.
 }
 \description{
-Pure. The flat, one-row form of a variant record, for a variant table that
-wants a frequency per row. \code{\link[=gnomad_parse_frequency]{gnomad_parse_frequency()}} is the nested form
-with the per-ancestry table.
+Needs no network. The flat, one-row form of a variant record, for a variant
+table that wants a frequency per row. \code{\link[=gnomad_parse_frequency]{gnomad_parse_frequency()}} is the
+nested form with the per-ancestry table.
 }
 \section{grpmax is derived}{
 

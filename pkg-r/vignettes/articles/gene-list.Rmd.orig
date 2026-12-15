@@ -1,0 +1,144 @@
+---
+title: "Profile a list of candidate genes"
+---
+
+A screen, a linkage region or a colleague hands you a list of genes. Before
+reading papers about any of them, it helps to put the same few facts side by
+side for each one: how tolerant the gene is to loss of function, whether an
+expert panel has curated a disease for it, and which disease the literature and
+data most often tie it to.
+
+This article builds that table for a short list. It also shows the problems a
+real list brings: aliases, a typo, and a gene with more than one Ensembl id.
+
+```{r setup, message = FALSE}
+library(bioclients)
+library(dplyr)
+```
+
+## Start from MyGene
+
+The list mixes official symbols with an alias, `p53`, and has one entry that is
+not a gene at all:
+
+```{r input}
+candidates <- c("NF1", "PTEN", "p53", "BRCA1", "TTN", "HLA-A", "NOT_A_GENE")
+
+ids <- biohttp::body_or_null(mygene_genes(candidates))
+ids |>
+  mutate(query = candidates, .before = 1) |>
+  select(query, symbol, entrez, ensembl_gene, uniprot)
+```
+
+Every later step needs one of these columns, so this table is the spine of the
+profile. Three details in it matter:
+
+- `p53` resolved to TP53. MyGene's own ranking can put a different gene first
+  for an alias, so the client prefers a hit whose official symbol equals the
+  query and falls back to MyGene's best hit only when none does.
+- `NOT_A_GENE` kept its row, filled with `NA`. Every later table is bound to
+  this one by position, so a dropped row would shift every gene after it.
+- HLA-A has eight Ensembl ids in MyGene, seven of them on alternate haplotypes
+  of the MHC region. The client keeps the one on chromosome 6 itself, which is
+  the id Open Targets and the Human Protein Atlas know.
+
+The rest of the article works on the genes that resolved:
+
+```{r found}
+found <- filter(ids, !is.na(entrez))
+```
+
+## Constraint, from gnomAD
+
+`gnomad_constraints()` asks for every gene in one request, or a few for a long
+list. It takes official symbols, so pass the resolved `symbol` column and not
+the raw input:
+
+```{r constraint}
+constraint <- biohttp::body_or_null(gnomad_constraints(found$symbol))
+constraint |>
+  select(symbol, pli, loeuf, mis_z)
+```
+
+LOEUF is the upper bound of the observed over expected ratio for
+loss-of-function variants. A low value means the gene has fewer such variants
+in the population than expected, so losing one copy is likely to be harmful.
+The two measures can disagree, as they do for TTN: a pLI near zero and a LOEUF
+below 0.5. pLI is a probability that sits close to either 0 or 1, while LOEUF
+is continuous, and gnomAD recommends LOEUF for that reason.
+
+## Curated validity, from ClinGen
+
+ClinGen expert panels grade how well the evidence supports a gene-disease pair.
+There is no per-gene endpoint, so `clingen_gene_validity()` downloads the whole
+table once, and `clingen_validity_for()` filters it in memory:
+
+```{r validity}
+validity_table <- biohttp::body_or_null(clingen_gene_validity())
+nrow(validity_table)
+
+validity <- clingen_validity_for(validity_table, found$symbol)
+validity |>
+  select(gene, disease, moi, classification)
+```
+
+One download serves any number of genes, so for a long list this is the cheapest
+step. A gene with no row here has not been curated. That is different from a
+gene curated as having no disease relationship, which has a row that says so.
+
+## Top disease association, from Open Targets
+
+Open Targets scores gene-disease associations from genetics, literature,
+expression and drug data. It takes an Ensembl gene id, one gene per request:
+
+```{r opentargets}
+top_disease <- function(ensembl_id) {
+  res <- opentargets_gene_diseases(ensembl_id, size = 1)
+  if (res$status != "ok") {
+    return(tibble::tibble(top_disease = NA_character_, ot_score = NA_real_))
+  }
+  tibble::tibble(top_disease = res$data$disease, ot_score = res$data$score)
+}
+
+ot <- bind_rows(lapply(found$ensembl_gene, top_disease))
+ot
+```
+
+The helper turns anything other than `ok` into a row of `NA`, so the result has
+one row per gene even when a request fails. That keeps it safe to bind by
+position.
+
+## One table
+
+The ClinGen table can have several rows per gene, one per curated disease. For
+the profile, collapse it to the strongest classification per gene:
+
+```{r collapse}
+strength <- c(
+  "Definitive", "Strong", "Moderate", "Limited", "Disputed", "Refuted",
+  "No Known Disease Relationship"
+)
+best_validity <- validity |>
+  mutate(rank = match(classification, strength)) |>
+  arrange(gene, rank) |>
+  distinct(gene, .keep_all = TRUE) |>
+  select(symbol = gene, clingen = classification, clingen_disease = disease)
+```
+
+Then bind the per-gene tables by position and join the ClinGen one by symbol:
+
+```{r profile}
+profile <- bind_cols(
+  found |> select(symbol, ensembl_gene),
+  constraint |> select(loeuf),
+  ot
+) |>
+  left_join(best_validity, by = "symbol")
+
+profile |>
+  select(symbol, loeuf, clingen, clingen_disease, top_disease, ot_score)
+```
+
+The order of the rows is still the order of the input. Sorting or scoring them
+is the next step, and it is yours: which column matters depends on the
+question the list came from. bioclients stops at fetching and parsing.

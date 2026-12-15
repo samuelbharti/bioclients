@@ -1,6 +1,6 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported ClinGen validity CSV parses as expected", {
+test_that("the recorded ClinGen validity CSV parses as expected", {
   out <- clingen_parse_validity(read_fixture_text("clingen_gene_validity.csv"))
 
   expect_s3_class(out, "tbl_df")
@@ -23,7 +23,7 @@ test_that("a gene curated against several diseases gets a row for each", {
 
 test_that("the banner and both separator rows are skipped", {
   # The file opens with a three-line banner, a row of "++++", the real header,
-  # ANOTHER row of "++++", and only then the data. An ordinary read gives a
+  # another row of "++++", and only then the data. An ordinary read gives a
   # table named after the banner whose first two rows are plus signs.
   lines <- readLines(
     testthat::test_path("fixtures", "clingen_gene_validity.csv"),
@@ -58,9 +58,9 @@ test_that("empty input is NULL, not an error", {
   expect_null(clingen_parse_validity(NULL))
 })
 
-test_that("a missing column becomes NA rather than failing the parse", {
-  # ClinGen has changed this file's columns before, and losing one should cost
-  # that column rather than the whole table.
+test_that("a missing column becomes NA instead of failing the parse", {
+  # ClinGen has changed this file's columns before, so a lost column costs only
+  # that column.
   text <- paste(
     '"GENE SYMBOL","CLASSIFICATION"',
     '"NF1","Definitive"',
@@ -75,8 +75,6 @@ test_that("a missing column becomes NA rather than failing the parse", {
 # --- The classification is not converted to a score --------------------------
 
 test_that("the classification is the string ClinGen wrote", {
-  # genescout maps Definitive to 4 and Refuted to 0. That is a weight, and a
-  # weight is scoring.
   out <- clingen_parse_validity(read_fixture_text("clingen_gene_validity.csv"))
 
   expect_type(out$classification, "character")
@@ -123,8 +121,8 @@ test_that("no match is NULL", {
 # --- The client half ---------------------------------------------------------
 
 test_that("the whole file is fetched once and served from cache after", {
-  # There is no per-gene endpoint, so the download has to pay for itself across
-  # every later lookup.
+  # There is no per-gene endpoint, so every later lookup reuses the one
+  # download.
   reset_transport()
   calls <- 0L
   body <- read_fixture_text("clingen_gene_validity.csv")

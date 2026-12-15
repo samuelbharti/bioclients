@@ -7,7 +7,10 @@
 uniprot_diseases(accession, ...)
 }
 \arguments{
-\item{accession}{A UniProt accession, for example \code{"P04637"}.}
+\item{accession}{One UniProt accession, for example \code{"P04637"}. An isoform
+suffix (\code{"P04637-2"}) is kept and a trailing version (\code{"P15056.255"}, the
+form VEP writes) is dropped. Any other punctuation makes the accession
+unusable and gives \code{no_data}. More than one value is an error.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }

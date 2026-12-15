@@ -1,0 +1,275 @@
+---
+title: "From a disease to a gene list"
+---
+
+Going from a disease to a list of genes is a common first step: for a
+diagnostic panel, for filtering a patient's variants, or for a literature
+review. Several services answer the question, and they answer it differently.
+Open Targets scores every gene with any kind of evidence. ClinGen curates a
+small number of gene-disease pairs in depth. PanelApp holds the gene panels
+that Genomics England and the NHS Genomic Medicine Service test.
+
+This article asks all three about Marfan syndrome and compares the answers. The
+package fetches and parses. Deciding which genes go on your list is the part
+that stays with you, and the comparison shows why.
+
+
+``` r
+library(bioclients)
+library(dplyr)
+```
+
+## Name the disease
+
+Every service keys diseases on an ontology id. Open Targets turns free text into
+ranked candidates:
+
+
+``` r
+matches <- biohttp::body_or_null(opentargets_resolve_disease("Marfan syndrome"))
+matches |>
+  select(id, name)
+#> # A tibble: 5 × 2
+#>   id            name
+#>   <chr>         <chr>
+#> 1 MONDO_0007947 Marfan syndrome
+#> 2 MONDO_0017309 neonatal Marfan syndrome
+#> 3 MONDO_0017310 Marfan and Marfan-related disorder
+#> 4 EFO_0009299   marfan syndrome/loeys-dietz syndrome/familial thoracic aortic aneurysms a…
+#> 5 MONDO_0014831 progeroid and marfanoid aspect-lipodystrophy syndrome
+```
+
+The first match is the one meant here. Its id is a MONDO id, written with an
+underscore:
+
+
+``` r
+disease_id <- matches$id[[1]]
+disease_id
+#> [1] "MONDO_0007947"
+```
+
+## Open Targets: every gene with any evidence
+
+
+``` r
+targets <- biohttp::body_or_null(opentargets_disease_targets(disease_id, size = 15))
+targets |>
+  select(symbol, score)
+#> # A tibble: 15 × 2
+#>    symbol   score
+#>    <chr>    <dbl>
+#>  1 FBN1     0.894
+#>  2 TGFBR2   0.824
+#>  3 TGFBR1   0.522
+#>  4 CBS      0.418
+#>  5 AGTR1    0.378
+#>  6 LTBP2    0.363
+#>  7 ACTA2    0.343
+#>  8 STAMBPL1 0.340
+#>  9 ADRB1    0.336
+#> 10 CEP152   0.333
+#> 11 FBN2     0.325
+#> 12 TGFB2    0.289
+#> 13 COL2A1   0.283
+#> 14 ACE      0.263
+#> 15 REN      0.261
+```
+
+FBN1 comes first, as it should. Further down are genes such as AGTR1, ADRB1 and
+ACE, which are not known causes of Marfan syndrome. The association score
+combines several kinds of evidence, and one of them is drugs: a gene whose
+product a drug acts on picks up evidence from trials of that drug in the
+disease. AGTR1 shows it:
+
+
+``` r
+agtr1 <- biohttp::body_or_null(opentargets_drugs(targets$ensembl_id[targets$symbol == "AGTR1"]))
+mentions_marfan <- vapply(
+  agtr1$disease_ids,
+  function(ids) disease_id %in% ids,
+  logical(1)
+)
+agtr1$drug[mentions_marfan]
+#> [1] "LOSARTAN"   "IRBESARTAN"
+```
+
+Losartan and irbesartan block the angiotensin II type 1 receptor, which AGTR1
+encodes. For a list of disease-causing genes, the Open Targets score alone is
+the wrong filter.
+
+## ClinGen: curated, and few
+
+ClinGen publishes its gene-disease validity curations as one file.
+`clingen_gene_validity()` downloads it, and `clingen_validity_for()` or a plain
+filter selects the rows you want. ClinGen writes MONDO ids with a colon, so the
+Open Targets id has to be converted first:
+
+
+``` r
+validity <- biohttp::body_or_null(clingen_gene_validity())
+
+mondo <- sub("_", ":", disease_id)
+validity |>
+  filter(mondo == !!mondo) |>
+  select(gene, disease, moi, classification)
+#> # A tibble: 1 × 4
+#>   gene  disease         moi   classification
+#>   <chr> <chr>           <chr> <chr>
+#> 1 FBN1  Marfan syndrome AD    Definitive
+```
+
+One gene, with the strongest classification there is. Expert curation is slow,
+so ClinGen answers fewer questions, but each answer has been reviewed against a
+published standard.
+
+## PanelApp: what a clinical lab tests
+
+PanelApp has no Marfan syndrome panel. The relevant panel is named for the
+clinical presentation, an aortic aneurysm, so a search on the disease name alone
+finds nothing. PanelApp's own search parameter does not filter the index, so
+`panelapp_all_panels()` walks the whole index and you match it yourself, on
+the panel name and on the disorders each panel lists:
+
+
+``` r
+panels <- biohttp::body_or_null(panelapp_all_panels())
+nrow(panels)
+#> [1] 433
+
+lists_marfan <- vapply(
+  panels$disorders,
+  function(d) any(grepl("marfan", d, ignore.case = TRUE)),
+  logical(1)
+)
+panels |>
+  filter(grepl("aort", name, ignore.case = TRUE) | lists_marfan) |>
+  select(id, name, version)
+#> # A tibble: 2 × 3
+#>   id    name                                         version
+#>   <chr> <chr>                                        <chr>
+#> 1 1     Thoracic aortic aneurysm or dissection       1.129
+#> 2 700   Thoracic aortic aneurysm or dissection (GMS) 5.13
+```
+
+The panel marked GMS is the one the NHS Genomic Medicine Service uses. Each
+gene on a panel has a traffic-light rating, and green means the evidence is
+strong enough for diagnostic use:
+
+
+``` r
+gms_id <- panels$id[grepl("aort", panels$name, ignore.case = TRUE) &
+  grepl("GMS", panels$name)]
+panel <- biohttp::body_or_null(panelapp_panel(gms_id))
+count(panel, level)
+#> # A tibble: 3 × 2
+#>   level     n
+#>   <chr> <int>
+#> 1 amber     5
+#> 2 green    35
+#> 3 red      32
+
+green <- panel$symbol[panel$level == "green"]
+green
+#>  [1] "ABL1"     "ACTA2"    "ASPH"     "BGN"      "CBS"      "COL1A1"   "COL3A1"
+#>  [8] "COL5A1"   "COL5A2"   "EFEMP2"   "ELN"      "FBLN5"    "FBN1"     "FBN2"
+#> [15] "FKBP14"   "FLNA"     "IPO8"     "LOX"      "MFAP5"    "MYH11"    "MYLK"
+#> [22] "NOTCH1"   "PLOD1"    "PMEPA1"   "PRKG1"    "SECISBP2" "SKI"      "SLC2A10"
+#> [29] "SMAD2"    "SMAD3"    "SMAD4"    "TGFB2"    "TGFB3"    "TGFBR1"   "TGFBR2"
+```
+
+The client returns red and amber genes too. Dropping them is a choice the
+caller makes, as it is here.
+
+## Side by side
+
+One row per gene that any of the three named, with a column for each source:
+
+
+``` r
+compare <- tibble::tibble(
+  symbol = unique(c(targets$symbol, green, "FBN1"))
+) |>
+  mutate(
+    open_targets_top15 = symbol %in% targets$symbol,
+    panelapp_green = symbol %in% green,
+    clingen_marfan = symbol %in% validity$gene[validity$mondo == mondo]
+  )
+
+compare |>
+  filter(open_targets_top15) |>
+  arrange(desc(panelapp_green))
+#> # A tibble: 15 × 4
+#>    symbol   open_targets_top15 panelapp_green clingen_marfan
+#>    <chr>    <lgl>              <lgl>          <lgl>
+#>  1 FBN1     TRUE               TRUE           TRUE
+#>  2 TGFBR2   TRUE               TRUE           FALSE
+#>  3 TGFBR1   TRUE               TRUE           FALSE
+#>  4 CBS      TRUE               TRUE           FALSE
+#>  5 ACTA2    TRUE               TRUE           FALSE
+#>  6 FBN2     TRUE               TRUE           FALSE
+#>  7 TGFB2    TRUE               TRUE           FALSE
+#>  8 AGTR1    TRUE               FALSE          FALSE
+#>  9 LTBP2    TRUE               FALSE          FALSE
+#> 10 STAMBPL1 TRUE               FALSE          FALSE
+#> 11 ADRB1    TRUE               FALSE          FALSE
+#> 12 CEP152   TRUE               FALSE          FALSE
+#> 13 COL2A1   TRUE               FALSE          FALSE
+#> 14 ACE      TRUE               FALSE          FALSE
+#> 15 REN      TRUE               FALSE          FALSE
+```
+
+Seven genes are in the Open Targets top 15 and green on the panel. Only FBN1 is
+in all three sources. For the genes that only Open Targets lists, the same
+check as for AGTR1 shows which drugs tested in Marfan syndrome act on them:
+
+
+``` r
+marfan_drugs <- function(symbol) {
+  res <- opentargets_drugs(targets$ensembl_id[targets$symbol == symbol])
+  if (res$status != "ok") {
+    return("")
+  }
+  hit <- vapply(res$data$disease_ids, function(ids) disease_id %in% ids, logical(1))
+  toString(unique(res$data$drug[hit]))
+}
+only_ot <- compare$symbol[compare$open_targets_top15 & !compare$panelapp_green]
+tibble::tibble(symbol = only_ot, marfan_drugs = vapply(only_ot, marfan_drugs, ""))
+#> # A tibble: 8 × 2
+#>   symbol   marfan_drugs
+#>   <chr>    <chr>
+#> 1 AGTR1    "LOSARTAN, IRBESARTAN"
+#> 2 LTBP2    ""
+#> 3 STAMBPL1 ""
+#> 4 ADRB1    "ATENOLOL, NEBIVOLOL"
+#> 5 CEP152   ""
+#> 6 COL2A1   ""
+#> 7 ACE      "PERINDOPRIL"
+#> 8 REN      "ALISKIREN"
+```
+
+Half of them are drug targets. The other half have no drug for Marfan
+syndrome, and their scores come from other kinds of evidence.
+
+The comparison also runs the other way:
+
+
+``` r
+sum(compare$panelapp_green & !compare$open_targets_top15)
+#> [1] 28
+```
+
+That is 28 of the 35 green genes. The panel is for thoracic aortic aneurysm
+and dissection from any cause, the disorder PanelApp lists for it, so it
+covers more than Marfan syndrome.
+
+## Summary
+
+- Resolve free text to an ontology id first, and watch the format: Open Targets
+  writes `MONDO_0007947`, ClinGen writes `MONDO:0007947`.
+- An association score is evidence of any kind, drugs included. Check what a
+  high score is made of before using it as a filter.
+- Curated sources are smaller and slower to grow. A gene missing from ClinGen
+  may not have been curated yet.
+- Panels are named for the clinical question. Search the disorders they list,
+  not only their names.

@@ -1,19 +1,14 @@
 # DGIdb: curated drug-gene interactions.
 #
-# Ported from genescout/R/tools/dgidb.R and a sibling app's source_dgidb.R.
-#
-# The count of curated interactions is a druggability SIGNAL for prioritization,
-# never a clinical call. This package reports the count; what an app does with it
-# is the app's business.
+# The count of curated interactions is a druggability signal for prioritization,
+# never a clinical call.
 #
 # Endpoint: https://dgidb.org/api/graphql
 
 DGIDB_URL <- "https://dgidb.org/api/graphql"
 DGIDB_WEB <- "https://dgidb.org/genes"
 
-# The query is already batch-shaped: `names` takes a list. Both apps this came
-# from pass a single symbol, which spends one round trip per gene for no reason.
-# dgidb_genes() passes the whole list.
+# `names` takes a list, so dgidb_genes() sends the whole list in one request.
 DGIDB_QUERY <- paste(
   "query($names: [String!]) {",
   "  genes(names: $names) {",
@@ -25,17 +20,16 @@ DGIDB_QUERY <- paste(
 
 #' Turn a DGIdb genes response into a table
 #'
-#' Pure. Rows come back in `symbols` order, one per input.
+#' Needs no network. Rows come back in `symbols` order, one per input.
 #'
-#' @section A real zero is not a miss:
-#' The distinction this parser exists to preserve. A gene DGIdb knows about with
-#' no recorded interactions has `interaction_count = 0`: that is an answer, and
-#' it means the gene is not currently druggable. A gene DGIdb has never heard of
-#' has `interaction_count = NA`: that is an absence of evidence.
+#' @section Zero counts:
+#' A gene DGIdb knows about with no recorded interactions has
+#' `interaction_count = 0`: that is an answer, and it means the gene is not
+#' currently druggable. A gene DGIdb has never heard of has
+#' `interaction_count = NA`: that is an absence of evidence.
 #'
 #' Collapsing the two would tell a caller that an unknown gene is known not to be
-#' druggable, which is a different and much stronger claim than the data
-#' supports.
+#' druggable, a much stronger claim than the data supports.
 #'
 #' @param body A parsed DGIdb GraphQL response body.
 #' @param symbols The gene symbols that were queried, in the order asked.
@@ -93,7 +87,7 @@ dgidb_parse_genes <- function(body, symbols) {
 #'
 #' @return A biohttp envelope whose `data` is a tibble with one row per entry in
 #'   `symbols`, in the same order. See [dgidb_parse_genes()] for the columns and
-#'   for why an unknown gene is `NA` rather than `0`.
+#'   for why an unknown gene is `NA` instead of `0`.
 #'
 #' @references
 #' Cannon et al. (2024). DGIdb 5.0: rebuilding the drug-gene interaction
@@ -141,7 +135,7 @@ dgidb_genes <- function(symbols, ...) {
 
 #' Drug-gene interaction count for one gene
 #'
-#' A thin wrapper over [dgidb_genes()].
+#' Calls [dgidb_genes()] with one symbol.
 #'
 #' @param symbol A gene symbol.
 #' @inheritParams dgidb_genes

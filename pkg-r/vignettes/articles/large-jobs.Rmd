@@ -1,0 +1,221 @@
+---
+title: "Large jobs: failures, caching and rate limits"
+---
+
+A script that looks up ten genes works the first time. A job that looks up ten
+thousand meets three problems the small one never does. Some requests fail.
+Services limit how fast you can ask. And a rerun after a fix asks every question
+again. This article covers what the package does about each one, and what is
+left to you.
+
+
+``` r
+library(bioclients)
+library(dplyr)
+```
+
+## Some requests fail
+
+A batch call splits a long input into chunks and sends one request per chunk.
+Over enough chunks, one of them will time out or meet a server error. The batch
+functions treat that chunk on its own: its rows come back as `NA`, with the
+failure in a `status` column, and the other chunks keep their answers.
+
+To show it without waiting for a real outage, the next call fails one chunk on
+purpose. httr2's mocking hands a request to the function below first: it answers
+HTTP 503 for the chunk that asks about PTEN, and returns `NULL` for every other
+request, which sends it to gnomAD as usual. `max_tries = 1` turns off the
+retries biohttp would otherwise make, since this failure will not go away.
+
+
+``` r
+genes <- c("NF1", "TP53", "PTEN", "BRCA1", "KRAS", "EGFR")
+
+fail_pten <- function(req) {
+  body <- paste(unlist(httr2::req_get_body(req)), collapse = " ")
+  if (grepl("PTEN", body, fixed = TRUE)) {
+    return(httr2::response(status_code = 503))
+  }
+  NULL
+}
+
+res <- httr2::with_mocked_responses(
+  fail_pten,
+  gnomad_constraints(genes, chunk_size = 2, max_tries = 1)
+)
+res$status
+#> [1] "ok"
+biohttp::body_or_null(res) |>
+  select(symbol, loeuf, status)
+#> # A tibble: 6 × 3
+#>   symbol  loeuf status
+#>   <chr>   <dbl> <chr>
+#> 1 NF1     0.435 ok
+#> 2 TP53    0.418 ok
+#> 3 PTEN   NA     error
+#> 4 BRCA1  NA     error
+#> 5 KRAS    0.226 ok
+#> 6 EGFR    0.505 ok
+```
+
+The call as a whole is `ok`, because most of it worked. The two genes in the
+failed chunk are `NA`, and their `status` says why. Only when every chunk fails
+does the call return the failing envelope itself, so a full outage still reads
+as one.
+
+Retrying only the failed rows is then a few lines:
+
+
+``` r
+tbl <- biohttp::body_or_null(res)
+failed <- tbl$status != "ok"
+retry <- biohttp::body_or_null(gnomad_constraints(tbl$symbol[failed]))
+tbl[failed, ] <- retry
+tbl |>
+  select(symbol, loeuf, status)
+#> # A tibble: 6 × 3
+#>   symbol loeuf status
+#>   <chr>  <dbl> <chr>
+#> 1 NF1    0.435 ok
+#> 2 TP53   0.418 ok
+#> 3 PTEN   0.597 ok
+#> 4 BRCA1  0.928 ok
+#> 5 KRAS   0.226 ok
+#> 6 EGFR   0.505 ok
+```
+
+The rows go back into the positions they came from, so the table keeps its
+input order. `mygene_genes()`, `myvariant_variants()`, `gnomad_frequencies()`
+and `vep_variants_all()` report a failed chunk the same way.
+
+## A host that keeps failing is paused
+
+When three requests in a row cannot reach a host, because they time out or
+the connection fails, biohttp stops sending to that host for two minutes. Every
+call to it in that time returns at once with status `skipped`, so a job does
+not spend an hour waiting on timeouts from a service that is down. An HTTP
+error such as a 503 does not count, because the host answered. The first
+request after the pause is sent as usual, and one that reaches the host closes
+the breaker again.
+
+A long job should expect `skipped` rows during an outage and retry them later,
+the same way as the failed rows above. Two environment variables change the
+limits: `BIOHTTP_BREAKER_THRESHOLD`, the failures in a row that open the
+breaker, and `BIOHTTP_BREAKER_COOLDOWN`, the pause in seconds.
+`biohttp::breaker_reset()` closes every breaker at once.
+
+## Services limit how fast you ask
+
+Several services publish a rate limit, and the clients for them pace themselves
+by default:
+
+| Client | Default pace |
+| --- | --- |
+| `clinvar_classification()` | 3 requests a second, or 10 when `NCBI_API_KEY` is set |
+| `vep_variants_all()` | 1 request a second |
+| `variantvalidator_normalize()` | 4 requests a second |
+| `clingen_alleles()` | 3 requests a second |
+
+For ClinVar, an NCBI API key raises the limit. Set it in `.Renviron` and the
+client reads it at call time:
+
+```sh
+NCBI_API_KEY=your-key-here
+```
+
+Every other client takes a `throttle` through `...`, a list in the form httr2
+uses. This one allows two requests a second:
+
+
+``` r
+hits <- lapply(symbols, function(s) {
+  reactome_pathways(s, throttle = list(capacity = 2, fill_time_s = 1))
+})
+```
+
+Public services also ask callers to say who they are, so an operator can write
+to you before blocking you. biohttp adds an identity and a contact address to
+the user agent of every request when these are set, and the ClinVar client
+passes them to NCBI as `tool` and `email`:
+
+```sh
+BIOHTTP_CALLER_IDENTITY=my-variant-pipeline
+BIOHTTP_CONTACT_EMAIL=you@example.org
+```
+
+## A rerun asks again
+
+biohttp keeps every successful answer in memory for 30 minutes, so a repeated
+call in the same session costs nothing:
+
+
+``` r
+system.time(mygene_gene("NF1"))[["elapsed"]]
+#> [1] 0.55
+system.time(mygene_gene("NF1"))[["elapsed"]]
+#> [1] 0.03
+```
+
+A failure is never cached. A request that failed is sent again next time, so a
+short outage fixes itself once the service is back.
+
+For a job that runs over several sessions, turn on the disk cache and make
+answers last longer. These variables go in `.Renviron`:
+
+```sh
+BIOHTTP_CACHE_DISK=true
+BIOHTTP_CACHE_DIR=/path/to/a/cache/folder
+BIOHTTP_CACHE_TTL=604800
+```
+
+`BIOHTTP_CACHE_TTL` is how long an answer stays fresh, in seconds, on disk as
+well as in memory. Turning on the disk alone keeps the 30-minute lifetime, so
+set both. The value above is 7 days, which is also the most the disk keeps an
+entry unless `BIOHTTP_CACHE_DISK_TTL` says otherwise. `biohttp::cache_reset()`
+clears the cache when you need a fresh answer.
+
+## In a pipeline
+
+A pipeline tool such as [targets](https://docs.ropensci.org/targets/) stores
+each step's result and reruns only what changed. That makes it a good fit for
+slow lookups, with one catch: if a step stores a failed lookup as `NULL`, the
+tool counts it as done and never asks again. Turn a failed envelope into an
+error at the edge of each step, so the tool reruns it next time:
+
+
+``` r
+# _targets.R
+library(targets)
+tar_option_set(packages = c("bioclients", "dplyr"))
+
+data_or_stop <- function(res) {
+  if (!isTRUE(res$ok)) {
+    stop(res$source, " answered ", res$status, call. = FALSE)
+  }
+  res$data
+}
+
+list(
+  tar_target(genes_file, "genes.txt", format = "file"),
+  tar_target(genes, readLines(genes_file)),
+  tar_target(ids, data_or_stop(mygene_genes(genes))),
+  tar_target(
+    constraint,
+    data_or_stop(gnomad_constraints(ids$symbol[!is.na(ids$entrez)]))
+  )
+)
+```
+
+`no_data` is an answer, so whether it should stop the pipeline depends on the
+step. For a batch, check the `status` column as well: the call can be `ok` with
+some rows failed.
+
+## Summary
+
+- Batch calls fail per chunk. Check `status` per row, and retry only the rows
+  that failed.
+- Clients with a published rate limit pace themselves. Pass `throttle` to the
+  others, and set `NCBI_API_KEY` for ClinVar.
+- Successful answers are cached in memory. Turn on the disk cache for a job that
+  spans sessions.
+- In a pipeline tool, stop on a failed envelope so the step reruns.

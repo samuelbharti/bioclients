@@ -1,6 +1,6 @@
-# --- The ported fixtures, which must pass unchanged --------------------------
+# --- The recorded fixtures --------------------------------------------------
 
-test_that("the ported ProtVar function fixture parses to clean prose", {
+test_that("the recorded ProtVar function fixture parses to clean prose", {
   body <- read_fixture("protvar_function_p04637_175.json")
   out <- protvar_parse_function(body)
 
@@ -10,7 +10,7 @@ test_that("the ported ProtVar function fixture parses to clean prose", {
   expect_false(grepl("PubMed:", out, fixed = TRUE))
 })
 
-test_that("the ported ProtVar population fixture parses to variants", {
+test_that("the recorded ProtVar population fixture parses to variants", {
   body <- read_fixture("protvar_population_p04637_175.json")
   out <- protvar_parse_population(body)
 
@@ -102,8 +102,7 @@ test_that("no function comment is NA and no variants is NULL", {
 # --- The client half ---------------------------------------------------------
 
 test_that("the two endpoints are separate calls, not one combined one", {
-  # A caller usually wants one of them. Combining them spent two requests
-  # whichever was asked for.
+  # A caller usually wants one of them, so asking for one makes one request.
   reset_transport()
   urls <- character()
   httr2::local_mocked_responses(function(req) {

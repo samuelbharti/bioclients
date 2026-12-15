@@ -16,32 +16,58 @@ gnomad_frequencies(
 \item{variant_ids}{gnomAD variant ids, see \code{\link[=gnomad_variant_id]{gnomad_variant_id()}}.}
 
 \item{dataset}{The gnomAD dataset. \code{gnomad_r4} is GRCh38; the \code{gnomad_r2}
-datasets are GRCh37.}
+datasets and \code{exac} are GRCh37.}
 
 \item{reference_genome}{The assembly the id is on. The variant query is
 keyed by dataset alone, so this is checked against \code{dataset} and a
-mismatch is refused rather than sent, because gnomAD would answer with
+mismatch is refused, not sent, because gnomAD would answer with
 whatever sits at those coordinates on the other assembly.}
 
-\item{chunk_size}{Variants per request.}
+\item{chunk_size}{Variants per request, between 1 and 25. A larger value is
+refused with an error, because gnomAD refuses a query over its cost cap.}
 
 \item{...}{Passed to \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}.}
 }
 \value{
 A biohttp envelope whose \code{data} is a tibble with one row per entry
-in \code{variant_ids}, in the same order. See \code{\link[=gnomad_parse_variant]{gnomad_parse_variant()}}.
+in \code{variant_ids}, in the same order: the columns of
+\code{\link[=gnomad_parse_variant]{gnomad_parse_variant()}} plus \code{status}. \code{status} is \code{"ok"} for a row
+whose chunk was answered, the failing envelope's status for a row whose
+chunk failed, and \code{"no_data"} for a blank or malformed id, which is never
+sent. \code{variant_id} is the caller's id with surrounding spaces trimmed.
+When every chunk failed, the first failing envelope comes back instead
+of a table. \code{no_data} when no id has the right shape.
 }
 \description{
-Batched through GraphQL aliases and chunked at \code{chunk_size} to stay under
-gnomAD's query cost cap of 25, which was verified for this query. See
-\code{GNOMAD_CHUNK}. Dispatched through \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}, so only
-the chunks the cache is missing go over the wire.
+The variants go out in batches through GraphQL aliases, at most
+\code{chunk_size} per request, to stay under gnomAD's query cost cap of 25. The
+batches are sent through \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}, so only the chunks
+missing from the cache go over the wire.
 }
-\details{
-A failed chunk yields a row of \code{NA} per variant rather than taking the
-whole call down, following \code{\link[=gnomad_constraints]{gnomad_constraints()}}. A variant gnomAD has no
-record of is a row of \code{NA} too, because that is an answer.
+\section{Failed chunks}{
+
+Each chunk's envelope is checked on its own. A chunk that failed gives a row
+of \code{NA} per variant, with the envelope status in \code{status}, and the chunks
+that succeeded are parsed as usual. The first failing envelope comes back
+only when every chunk failed, so an outage still reads as one.
+
+A chunk counts as failed only when gnomAD sent no \code{data} at all. A variant
+gnomAD has no record of comes back \code{null} under its alias, with
+"Variant not found" in \code{errors}, and the rest of the chunk still answers.
+That variant is a row of \code{NA} with status \code{"ok"}, because that is an
+answer.
 }
+
+\section{Ids are checked before they are sent}{
+
+Each id is trimmed of surrounding spaces and then has to have the
+\code{chrom-pos-ref-alt} shape \code{\link[=gnomad_variant_id]{gnomad_variant_id()}} builds: letters or digits
+for the chromosome, digits for the position, and only A, C, G or T in each
+allele, in either case. An id of any other shape gets a row of \code{NA} with
+status \code{"no_data"} and is never sent, because the batched query carries
+each id in its text.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(gnomad_frequencies(

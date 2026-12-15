@@ -1,6 +1,6 @@
-# --- The ported fixtures, which must pass unchanged --------------------------
+# --- The recorded fixtures --------------------------------------------------
 
-test_that("the ported target-to-disease fixture parses as expected", {
+test_that("the recorded target-to-disease fixture parses as expected", {
   body <- read_fixture("opentargets_tp53.json")
   out <- opentargets_parse_diseases(body, "ENSG00000141510")
 
@@ -16,14 +16,14 @@ test_that("the ported target-to-disease fixture parses as expected", {
 })
 
 test_that("association rows keep Open Targets' own score order", {
-  # Open Targets returns them sorted, best first. Re-sorting here would be this
-  # package deciding what "best" means, which is the app's call, not ours.
+  # Open Targets returns them sorted, best first, and the order is kept as
+  # sent.
   body <- read_fixture("opentargets_tp53.json")
   out <- opentargets_parse_diseases(body, "ENSG00000141510")
   expect_true(all(diff(out$score) <= 0))
 })
 
-test_that("the ported disease-search fixture parses as expected", {
+test_that("the recorded disease-search fixture parses as expected", {
   body <- read_fixture("ot_disease_search_nf1.json")
   out <- opentargets_parse_matches(body)
 
@@ -42,8 +42,7 @@ test_that("the ported disease-search fixture parses as expected", {
 
 test_that("the disease parser reads the single-lookup shape too", {
   # A caller resolving a term does not know whether a search or a direct lookup
-  # ran, so both shapes have to land in the same table or the difference leaks
-  # out into every caller.
+  # ran, so both shapes have to land in the same table.
   body <- list(
     data = list(
       disease = list(
@@ -70,7 +69,7 @@ test_that("an empty search and an absent disease both parse to NULL", {
 
 # --- Id handling -------------------------------------------------------------
 
-test_that("ontology ids are told apart from free text", {
+test_that("an ontology id is not mistaken for free text", {
   expect_true(opentargets_is_id("MONDO:0018975"))
   expect_true(opentargets_is_id("EFO_0000508"))
   expect_true(opentargets_is_id("Orphanet_636"))
@@ -79,12 +78,36 @@ test_that("ontology ids are told apart from free text", {
   expect_false(opentargets_is_id(NULL))
 })
 
-test_that("only the colon separator is swapped, not the case", {
-  # Open Targets ids are underscore-separated, but some ontologies keep mixed
-  # case in the body of the id. Upcasing "Orphanet_636" stops it resolving.
+test_that("the colon separator is swapped and Orphanet keeps its case", {
+  # Open Targets ids are underscore-separated, and Orphanet is written in
+  # mixed case. Upcasing "Orphanet_636" stops it resolving.
   expect_identical(opentargets_normalize_id("MONDO:0018975"), "MONDO_0018975")
   expect_identical(opentargets_normalize_id("Orphanet:636"), "Orphanet_636")
   expect_identical(opentargets_normalize_id("Orphanet_636"), "Orphanet_636")
+})
+
+test_that("a lower-case prefix is upper-cased", {
+  # opentargets_is_id() ignores case, so "mondo:0018975" is looked up as an id.
+  # Sent as "mondo_0018975", it would find nothing.
+  expect_identical(opentargets_normalize_id("mondo:0018975"), "MONDO_0018975")
+  expect_identical(opentargets_normalize_id("efo_0000508"), "EFO_0000508")
+  expect_identical(opentargets_normalize_id("Hp:0001250"), "HP_0001250")
+  expect_identical(opentargets_normalize_id("orphanet:636"), "Orphanet_636")
+  expect_identical(opentargets_normalize_id("ORPHANET_636"), "Orphanet_636")
+})
+
+test_that("resolve_disease sends a lower-case id in Open Targets' form", {
+  reset_transport()
+  seen <- NULL
+  httr2::local_mocked_responses(function(req) {
+    seen <<- req$body$data
+    mock_json('{"data":{"disease":{"id":"MONDO_0018975","name":"NF1"}}}')
+  })
+
+  res <- opentargets_resolve_disease("mondo:0018975")
+
+  expect_identical(res$status, "ok")
+  expect_identical(seen$variables$efoId, "MONDO_0018975")
 })
 
 # --- The disease-to-target direction -----------------------------------------
@@ -209,7 +232,7 @@ test_that("blank inputs are no_data and never reach the network", {
 
 # --- Known drugs -------------------------------------------------------------
 
-test_that("the ported known-drugs fixture parses as expected", {
+test_that("the recorded known-drugs fixture parses as expected", {
   body <- read_fixture("opentargets_drugs_braf.json")
   out <- opentargets_parse_drugs(body)
 
@@ -241,8 +264,7 @@ test_that("an unmapped disease falls back to the source label", {
 })
 
 test_that("the clinical stage is not reformatted for display", {
-  # "PHASE_2" is what Open Targets sends. Turning it into "Phase 2" is
-  # presentation, and presentation belongs to whatever is presenting.
+  # "PHASE_2" is what Open Targets sends, and it is kept as sent.
   body <- read_fixture("opentargets_drugs_braf.json")
 
   expect_true(all(grepl(
@@ -264,7 +286,7 @@ test_that("a target with no known drugs is NULL", {
 
 # --- Pharmacogenomics --------------------------------------------------------
 
-test_that("the ported pharmacogenomics fixture parses as expected", {
+test_that("the recorded pharmacogenomics fixture parses as expected", {
   body <- read_fixture("opentargets_pgx_cyp2c19.json")
   out <- opentargets_parse_pgx(body)
 
@@ -302,7 +324,7 @@ test_that("several drugs on one annotation stay separate", {
 })
 
 test_that("a gene with no pharmacogenomics is NULL", {
-  # The normal case for most genes, not a failure.
+  # Most genes have no pharmacogenomics, so this is the usual answer.
   expect_null(opentargets_parse_pgx(list(
     data = list(
       target = list(
@@ -335,4 +357,60 @@ test_that("a blank id never reaches the network for either", {
   reset_transport()
   expect_identical(opentargets_drugs("")$status, "no_data")
   expect_identical(opentargets_pgx(NULL)$status, "no_data")
+})
+
+# --- Versioned Ensembl gene ids ----------------------------------------------
+
+test_that("a versioned Ensembl id is sent without its version", {
+  # Ensembl and VEP write ENSG00000141510.17. Open Targets knows only the bare
+  # id, so the versioned one would find no target and come back as no_data.
+  reset_transport()
+  fixture <- read_fixture_text("opentargets_tp53.json")
+  seen <- list()
+  httr2::local_mocked_responses(function(req) {
+    seen[[length(seen) + 1]] <<- req$body$data$variables$id
+    mock_json(fixture)
+  })
+
+  res <- opentargets_gene_diseases("ENSG00000141510.17")
+  opentargets_drugs("ENSG00000141510.17")
+  opentargets_pgx("ENSG00000141510.17")
+
+  expect_identical(res$status, "ok")
+  expect_identical(
+    unlist(seen),
+    rep("ENSG00000141510", 3)
+  )
+  expect_match(
+    biohttp::body_or_null(res)$source_url[1],
+    "/evidence/ENSG00000141510/",
+    fixed = TRUE
+  )
+})
+
+# --- One value, not a vector -------------------------------------------------
+
+test_that("more than one term or id is refused before any request", {
+  # Without the check, a vector stops opentargets_resolve_disease() with "the
+  # condition has length > 1".
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"data":{"target":null}}')
+  })
+
+  expect_error(
+    opentargets_resolve_disease(c("MONDO:0018975", "asthma")),
+    "one value"
+  )
+  expect_error(
+    opentargets_gene_diseases(c("ENSG00000141510", "ENSG00000157764")),
+    "one value"
+  )
+  expect_error(
+    opentargets_disease_targets(c("MONDO_0018975", "EFO_0000508")),
+    "one value"
+  )
+  expect_identical(calls, 0L)
 })

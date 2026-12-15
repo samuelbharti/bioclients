@@ -1,0 +1,31 @@
+C00022	Pyruvate; Pyruvic acid; 2-Oxopropanoate; 2-Oxopropanoic acid; Pyroracemic acid
+C00024	Acetyl-CoA; Acetyl coenzyme A
+C00031	D-Glucose; Grape sugar; Dextrose; Glucose; D-Glucopyranose
+C00033	Acetate; Acetic acid; Ethanoic acid
+C00036	Oxaloacetate; Oxalacetic acid; Oxaloacetic acid; 2-Oxobutanedioic acid; 2-Oxosuccinic acid; keto-Oxaloacetate
+C00068	Thiamin diphosphate; Thiamine diphosphate; Thiamin pyrophosphate; TPP; ThPP
+C00074	Phosphoenolpyruvate; Phosphoenolpyruvic acid; PEP
+C00084	Acetaldehyde; Ethanal
+C00085	D-Fructose 6-phosphate; D-Fructose 6-phosphoric acid; Neuberg ester
+C00103	D-Glucose 1-phosphate; alpha-D-Glucose 1-phosphate; Cori ester; D-Glucose alpha-1-phosphate
+C00111	Glycerone phosphate; Dihydroxyacetone phosphate; 3-Hydroxy-2-oxopropyl phosphate
+C00118	D-Glyceraldehyde 3-phosphate; (2R)-2-Hydroxy-3-(phosphonooxy)-propanal; Glyceraldehyde 3-phosphate
+C00186	(S)-Lactate; L-Lactate; L-Lactic acid
+C00197	3-Phospho-D-glycerate; D-Glycerate 3-phosphate; 3-Phospho-(R)-glycerate; 3-Phosphoglycerate
+C00221	beta-D-Glucose; beta-D-Glucopyranose
+C00236	3-Phospho-D-glyceroyl phosphate; 1,3-Bisphospho-D-glycerate; (R)-2-Hydroxy-3-(phosphonooxy)-1-monoanhydride with phosphoric propanoic acid; D-Glycerate 1,3-diphosphate
+C00267	alpha-D-Glucose
+C00354	D-Fructose 1,6-bisphosphate
+C00469	Ethanol; Ethyl alcohol; Methylcarbinol
+C00631	2-Phospho-D-glycerate; D-Glycerate 2-phosphate; 2-Phospho-(R)-glycerate
+C00668	alpha-D-Glucose 6-phosphate
+C01159	2,3-Bisphospho-D-glycerate; 2,3-Diphospho-D-glycerate; D-Greenwald ester; DPG
+C01172	beta-D-Glucose 6-phosphate
+C01451	Salicin; Salicoside
+C05125	2-(alpha-Hydroxyethyl)thiamine diphosphate; 2-Hydroxyethyl-ThPP
+C06186	Arbutin; Ursin; Uvasol; Hydroquinone-O-beta-D-glucopyranoside
+C06187	Arbutin 6-phosphate; Arbutin-6P
+C06188	Salicin 6-phosphate; Salicin-6P
+C15972	Enzyme N6-(lipoyl)lysine; Lipoamide-E; [E2 protein]-N6-lipoyl-L-lysine; [Lipoyl-carrier protein E2]-N6-lipoyl-L-lysine
+C15973	Enzyme N6-(dihydrolipoyl)lysine; Dihydrolipoamide-E; [E2 protein]-N6-[(R)-dihydrolipoyl]-L-lysine; [Lipoyl-carrier protein E2]-N6-[(R)-dihydrolipoyl]-L-lysine
+C16255	[Dihydrolipoyllysine-residue acetyltransferase] S-acetyldihydrolipoyllysine; S-Acetyldihydrolipoamide-E; Enzyme N6-(S-acetyldihydrolipoyl)lysine

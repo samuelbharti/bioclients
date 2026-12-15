@@ -14,7 +14,7 @@ dgidb_genes(symbols, ...)
 \value{
 A biohttp envelope whose \code{data} is a tibble with one row per entry in
 \code{symbols}, in the same order. See \code{\link[=dgidb_parse_genes]{dgidb_parse_genes()}} for the columns and
-for why an unknown gene is \code{NA} rather than \code{0}.
+for why an unknown gene is \code{NA} instead of \code{0}.
 }
 \description{
 One request for the whole list, because DGIdb's \code{genes} query already takes an

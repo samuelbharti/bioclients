@@ -16,16 +16,15 @@ highest first. \code{channel} names the channel the winning score came from.
 \code{NULL} when there is nothing to combine.
 }
 \description{
-Pure.
+Needs no network.
 }
-\section{This is a combining convention, not the source's own answer}{
+\section{The combined score}{
 
 DISEASES scores each channel separately and does not publish a combined
 figure. Taking the maximum treats curated and mined evidence as
-interchangeable, which suits a screen looking for any support at all and
-suits nothing that cares where the support came from. Use
-\code{\link[=diseases_channel]{diseases_channel()}} and keep the channels apart if that distinction
-matters.
+interchangeable, which suits a screen that looks for any support at all. To
+know where the support came from, use \code{\link[=diseases_channel]{diseases_channel()}} and keep the
+channels separate.
 }
 
 \examples{

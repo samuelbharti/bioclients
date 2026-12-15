@@ -12,11 +12,11 @@ string_parse_network(body)
 \value{
 A tibble of \code{gene_a}, \code{gene_b}, and \code{score}, upper-cased. A zero-row
 tibble when there are no edges, because "no high-confidence edges" is a real
-answer about a set rather than an absence of one.
+answer about the set.
 }
 \description{
-Pure. Edge endpoints come back in STRING's \code{preferredName} space; see
-\code{\link[=string_reconcile_edges]{string_reconcile_edges()}} for why that matters.
+Needs no network. Edge endpoints come back in STRING's \code{preferredName} space;
+see \code{\link[=string_reconcile_edges]{string_reconcile_edges()}} for why that matters.
 }
 \examples{
 body <- list(list(

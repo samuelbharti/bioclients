@@ -8,20 +8,22 @@ monarch_parse_associations(body)
 }
 \arguments{
 \item{body}{A parsed Monarch association response, or the \code{items} list from
-one.}
+one. A response is told from a bare list by its names: a response has
+them, a list of items does not.}
 }
 \value{
 A tibble of \code{subject}, \code{subject_label}, \code{subject_category},
 \code{predicate}, \code{object}, \code{object_label}, \code{object_category},
 \code{primary_knowledge_source}, \code{knowledge_level}, and \code{publications}. \code{NULL}
-when there are no associations.
+when there are no associations, including a response whose \code{items} is
+\code{null} or absent.
 }
 \description{
-Pure.
+Needs no network.
 }
 \details{
-One row per association, exactly as Monarch sent it. Nothing is dropped and
-nothing is merged. \code{publications} is a list column because an association
+One row per association, as Monarch sent it, with nothing dropped or
+merged. \code{publications} is a list column because an association
 carries any number of them, and \code{null} and an array both occur.
 }
 \examples{

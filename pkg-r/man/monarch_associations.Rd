@@ -7,7 +7,8 @@
 monarch_associations(entity, end = c("subject", "object"), limit = 200, ...)
 }
 \arguments{
-\item{entity}{An entity CURIE, for example \code{"MONDO:0007947"}.}
+\item{entity}{One entity CURIE, for example \code{"MONDO:0007947"}. More than
+one value is an error.}
 
 \item{end}{\code{"subject"} or \code{"object"}.}
 
@@ -26,9 +27,8 @@ Associations with an entity on one end
 
 \code{end} picks which end of the association the entity sits on. Both directions
 are two calls, and concatenating them returns any association that has the
-entity on both ends \strong{twice}. Collapsing those, and deciding what to do with
-the publications on each copy, is the caller's model rather than Monarch's
-answer, so this function does neither.
+entity on both ends twice. Collapsing those, and deciding what to do with
+the publications on each copy, is left to the caller.
 }
 
 \examples{

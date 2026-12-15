@@ -1,0 +1,109 @@
+---
+title: "Services by category"
+---
+
+bioclients has one client for each of 36 services. This page groups them by the
+kind of question they answer, from the gene and the variant out to the
+literature, and names the identifier each one takes and the functions that call
+it. The [reference](../reference/index.html) has the same grouping.
+
+Most services take an identifier that is not a gene symbol. `mygene_gene()` and
+`mygene_genes()` turn a symbol or an alias into the Entrez, Ensembl, UniProt and
+HGNC ids the others need, so a lookup usually starts there.
+
+## Genes and identifiers
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| MyGene | Official symbol, name and identifiers for a gene | Symbol, alias, Ensembl gene id or Entrez id | `mygene_gene()`, `mygene_genes()` |
+
+## Variants
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| Ensembl VEP | Predicted consequence, transcript, HGVS and scores such as AlphaMissense, CADD and REVEL | `chrom`, `pos`, `ref`, `alt` | `vep_variants()`, `vep_variants_all()` |
+| Ensembl REST | VEP by variant id, and the exon model of a gene | rsID; Ensembl gene id | `ensembl_vep_id()`, `ensembl_gene_model()` |
+| VariantValidator | A validated, normalised HGVS description | HGVS | `variantvalidator_normalize()` |
+| ClinGen Allele Registry | The canonical allele id, and the matching dbSNP and ClinVar ids | HGVS | `clingen_alleles()` |
+| MyVariant | dbNSFP scores (REVEL, CADD, ClinPred, AlphaMissense) and ClinVar significance in one record | MyVariant id, built by `myvariant_id()` | `myvariant_variants()` |
+
+## Population genetics
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| gnomAD | Allele frequency by genetic ancestry group, and gene constraint (pLI, LOEUF) | `chrom-pos-ref-alt` id or rsID; gene symbol | `gnomad_frequencies()`, `gnomad_frequency()`, `gnomad_constraints()` |
+| GWAS Catalog | Published trait associations: trait and ontology id, p-value, odds ratio or beta, risk allele, study accession and PubMed id | rsID; gene symbol | `gwas_associations()` |
+
+## Clinical genetics
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| ClinVar | Germline classification, somatic clinical impact and oncogenicity of a variant | rsID, HGVS, SPDI or VCV accession | `clinvar_classification()` |
+| ClinGen gene validity | Curated strength of a gene-disease relationship | The whole table, filtered by gene symbol | `clingen_gene_validity()`, `clingen_validity_for()` |
+| PanelApp | Diagnostic gene panels and each gene's rating | Panel id | `panelapp_all_panels()`, `panelapp_panel()` |
+| CIViC | Counts of curated clinical evidence in cancer | Gene symbol | `civic_gene()` |
+
+## Disease and phenotype
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| Open Targets | Gene-disease association scores, in both directions | Ensembl gene id; MONDO or EFO id; free text | `opentargets_gene_diseases()`, `opentargets_disease_targets()`, `opentargets_resolve_disease()` |
+| JensenLab DISEASES | Genes associated with a disease, curated and text-mined | Disease Ontology id | `diseases_gene_associations()` |
+| Human Phenotype Ontology | Phenotype terms, and the diseases and phenotypes HPO links to a gene | Free text; HP id; Entrez id | `hpo_search()`, `hpo_term()`, `hpo_gene_annotation()` |
+| Monarch Initiative | Entities and the associations between them, across species | Free text; any CURIE; HGNC id | `monarch_search()`, `monarch_associations()`, `monarch_gene_phenotypes()` |
+| IMPC | Mouse knockout phenotypes for a human gene | Gene symbol | `impc_gene_phenotypes()`, `impc_mouse_ortholog()` |
+
+## Drugs and targets
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| Open Targets | Known drugs and clinical candidates for a gene, and pharmacogenomics | Ensembl gene id | `opentargets_drugs()`, `opentargets_pgx()` |
+| DGIdb | Counts of curated drug-gene interactions | Gene symbol | `dgidb_gene()`, `dgidb_genes()` |
+| Pharos | Target Development Level | Gene symbol | `pharos_target()`, `pharos_targets()` |
+
+## Small molecules and metabolites
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| PubChem | Identity and properties of a compound: CID, formula, weight, SMILES, InChIKey, IUPAC name | Compound name or PubChem CID | `pubchem_compounds()` |
+
+## Clinical trials
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| ClinicalTrials.gov | Registered studies for a condition or a drug: status, phase, conditions, interventions, start date, whether results are posted | Condition, intervention or other terms as free text | `clinicaltrials_studies()` |
+
+## Proteins and structure
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| UniProt | Diseases curated for a protein, and its sequence features | UniProt accession | `uniprot_diseases()`, `uniprot_features()`, `uniprot_features_at()` |
+| InterPro | Protein families, domains and sites on a protein, and where they sit | UniProt accession | `interpro_entries()` |
+| ProtVar | Function and known variants at one residue | UniProt accession and residue | `protvar_function()`, `protvar_population()` |
+| AlphaFold | The predicted structure and its confidence | UniProt accession | `alphafold_model()` |
+| PDBe | Experimental structures that cover a protein | UniProt accession | `pdbe_structures()` |
+| Human Protein Atlas | Protein class and disease involvement | Ensembl gene id | `hpa_gene()` |
+
+## Expression
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| GTEx | Median expression across tissues | Gene symbol or Ensembl gene id | `gtex_median_expression()`, `gtex_gene_reference()` |
+
+## Function, pathways and networks
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| QuickGO | Gene Ontology annotations | UniProt accession | `quickgo_annotations()` |
+| g:Profiler | GO terms, pathways and other term sets over-represented in a gene list | Gene symbols, Ensembl gene ids or Entrez ids, mixed | `gprofiler_enrich()` |
+| Reactome | Pathways a gene takes part in | Gene symbol | `reactome_pathways()` |
+| KEGG | Pathways a human gene is in, and the compounds in a pathway (academic use only) | Entrez id; KEGG pathway id | `kegg_gene_pathways()`, `kegg_pathway_compounds()` |
+| STRING | Interaction partners and the network within a gene set | Gene symbols | `string_partners()`, `string_network()`, `string_map_ids()` |
+| OmniPath | Directed, signed interactions (who acts on whom, stimulation or inhibition) with their resources and PubMed ids | Gene symbols or UniProt accessions | `omnipath_interactions()` |
+
+## Literature
+
+| Service | Answers | Takes | Functions |
+| --- | --- | --- | --- |
+| Europe PMC | Publications matching a query, and their count | Query string, built by `europepmc_query()` | `europepmc_search()`, `europepmc_count()` |
+| PubTator3 | Articles where a gene is tagged as an entity | Gene symbol | `pubtator_gene_literature()` |

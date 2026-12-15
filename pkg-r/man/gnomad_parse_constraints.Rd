@@ -13,13 +13,13 @@ gnomad_parse_constraints(body, symbols)
 }
 \value{
 A tibble with one row per entry in \code{symbols}, same order. A gene with
-no constraint block gets a row of \code{NA} rather than being dropped.
+no constraint block gets a row of \code{NA} instead of being dropped.
 }
 \description{
-Pure. The batched query uses GraphQL aliases \code{g1}, \code{g2}, and so on, so the
-response is keyed by alias rather than by symbol. Rows are mapped back by
-alias index rather than by the echoed symbol, so the result stays aligned
-even for a gene gnomAD does not return a symbol for.
+Needs no network. The batched query uses GraphQL aliases \code{g1}, \code{g2}, and so
+on, so the response is keyed by alias instead of by symbol. Rows are mapped
+back by alias index instead of by the echoed symbol, so the result stays
+aligned even for a gene gnomAD does not return a symbol for.
 }
 \examples{
 body <- list(data = list(

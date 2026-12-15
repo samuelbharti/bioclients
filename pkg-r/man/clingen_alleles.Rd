@@ -14,11 +14,18 @@ clingen_alleles(hgvs, throttle = CLINGEN_THROTTLE, ...)
 \item{...}{Passed to \code{\link[biohttp:perform]{biohttp::perform()}} indirectly through the request.}
 }
 \value{
-A biohttp envelope whose \code{data} is the tibble described in
-\code{\link[=clingen_parse_allele]{clingen_parse_allele()}}.
+A biohttp envelope whose \code{data} is a tibble with one row per entry
+in \code{hgvs}, in the same order: an \code{hgvs} column holding the input, then the
+columns described in \code{\link[=clingen_parse_allele]{clingen_parse_allele()}}.
 }
 \description{
 One batched POST. The response comes back in input order.
+}
+\details{
+Only the usable inputs are sent. An \code{NA} or a blank input still gets its
+row, with \code{resolved = FALSE}, so row \code{i} always answers \code{hgvs[i]}. If
+ClinGen sends back a different number of records than it was sent, the rows
+cannot be matched to the inputs, so the result is an \code{error} envelope.
 }
 \examples{
 \donttest{

@@ -1,6 +1,6 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported HPA fixture parses to the curated tags", {
+test_that("the recorded HPA fixture parses to the curated tags", {
   body <- read_fixture("hpa_tp53.json")
   out <- hpa_parse_gene(body, "ENSG00000141510")
 
@@ -17,12 +17,9 @@ test_that("the ported HPA fixture parses to the curated tags", {
   )
 })
 
-# --- Editorial judgement is not this package's job ---------------------------
+# --- Tags as HPA sends them -------------------------------------------------
 
 test_that("tags come back as they are, uncounted and unfiltered", {
-  # genescout keeps a list of which tags it treats as disease-relevant and
-  # counts the matches. Which tags count is an opinion about what makes a gene
-  # interesting, and it belongs to the app holding the opinion.
   body <- read_fixture("hpa_tp53.json")
   out <- hpa_parse_gene(body, "ENSG00000141510")
 
@@ -77,8 +74,8 @@ test_that("hpa_gene returns an ok envelope carrying the table", {
 })
 
 test_that("only an Ensembl gene id is accepted", {
-  # HPA's path is the id with .json appended, so anything else is a request for
-  # an arbitrary page on proteinatlas.org rather than a gene lookup.
+  # HPA's path is the id with .json appended, so anything else would fetch some
+  # other page on proteinatlas.org.
   reset_transport()
   expect_identical(hpa_gene("TP53")$status, "no_data")
   expect_identical(hpa_gene("")$status, "no_data")

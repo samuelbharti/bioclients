@@ -15,11 +15,11 @@ A tibble of \code{rsid}, \code{genotype_id}, \code{drugs}, \code{phenotype},
 is the normal case for most genes.
 }
 \description{
-Pure.
+Needs no network.
 }
 \details{
 \code{drugs} is a list column because one annotation can name several. \code{rsid} is
-\code{NA} where the annotation is keyed on a genotype rather than a variant, which
+\code{NA} where the annotation is keyed on a genotype instead of a variant, which
 is common.
 }
 \examples{

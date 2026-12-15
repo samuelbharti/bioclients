@@ -1,0 +1,66 @@
+{
+  "PropertyTable": {
+    "Properties": [
+      {
+        "CID": 26945,
+        "MolecularFormula": "C34H32FeN4O4",
+        "MolecularWeight": "616.5",
+        "SMILES": "CC1=C(C2=CC3=C(C(=C([N-]3)C=C4C(=C(C(=N4)C=C5C(=C(C(=N5)C=C1[N-]2)C)C=C)C)C=C)C)CCC(=O)O)CCC(=O)O.[Fe+2]",
+        "ConnectivitySMILES": "CC1=C(C2=CC3=C(C(=C([N-]3)C=C4C(=C(C(=N4)C=C5C(=C(C(=N5)C=C1[N-]2)C)C=C)C)C=C)C)CCC(=O)O)CCC(=O)O.[Fe+2]",
+        "InChIKey": "KABFMIBPWCXCRK-UHFFFAOYSA-L",
+        "IUPACName": "3-[18-(2-carboxyethyl)-8,13-bis(ethenyl)-3,7,12,17-tetramethylporphyrin-21,24-diid-2-yl]propanoic acid;iron(2+)",
+        "Title": "Hemin"
+      },
+      {
+        "CID": 4973,
+        "MolecularFormula": "C34H32FeN4O4",
+        "MolecularWeight": "616.5",
+        "SMILES": "CC1=C(C2=CC3=NC(=CC4=C(C(=C([N-]4)C=C5C(=C(C(=N5)C=C1[N-]2)C)C=C)C)C=C)C(=C3CCC(=O)O)C)CCC(=O)O.[Fe+2]",
+        "ConnectivitySMILES": "CC1=C(C2=CC3=NC(=CC4=C(C(=C([N-]4)C=C5C(=C(C(=N5)C=C1[N-]2)C)C=C)C)C=C)C(=C3CCC(=O)O)C)CCC(=O)O.[Fe+2]",
+        "InChIKey": "KABFMIBPWCXCRK-UHFFFAOYSA-L",
+        "IUPACName": "3-[18-(2-carboxyethyl)-8,13-bis(ethenyl)-3,7,12,17-tetramethylporphyrin-21,23-diid-2-yl]propanoic acid;iron(2+)",
+        "Title": "Heme"
+      },
+      {
+        "CID": 444098,
+        "MolecularFormula": "C34H32FeN4O4",
+        "MolecularWeight": "616.5",
+        "SMILES": "CC1=C(C2=CC3=NC(=CC4=C(C(=C([N-]4)C=C5C(=C(C(=N5)C=C1[N-]2)C)C=C)C)C=C)C(=C3CCC(=O)O)C)CCC(=O)O.[Fe+2]",
+        "ConnectivitySMILES": "CC1=C(C2=CC3=NC(=CC4=C(C(=C([N-]4)C=C5C(=C(C(=N5)C=C1[N-]2)C)C=C)C)C=C)C(=C3CCC(=O)O)C)CCC(=O)O.[Fe+2]",
+        "InChIKey": "KABFMIBPWCXCRK-UHFFFAOYSA-L",
+        "IUPACName": "3-[18-(2-carboxyethyl)-8,13-bis(ethenyl)-3,7,12,17-tetramethylporphyrin-21,23-diid-2-yl]propanoic acid;iron(2+)",
+        "Title": "Protoporphyrin IX containing fe"
+      },
+      {
+        "CID": 444097,
+        "MolecularFormula": "C34H32FeN4O4",
+        "MolecularWeight": "616.5",
+        "SMILES": "CC1=C(C2=CC3=NC(=CC4=C(C(=C([N-]4)C=C5C(=C(C(=N5)C=C1[N-]2)C=C)C)C=C)C)C(=C3CCC(=O)O)C)CCC(=O)O.[Fe+2]",
+        "ConnectivitySMILES": "CC1=C(C2=CC3=NC(=CC4=C(C(=C([N-]4)C=C5C(=C(C(=N5)C=C1[N-]2)C=C)C)C=C)C)C(=C3CCC(=O)O)C)CCC(=O)O.[Fe+2]",
+        "InChIKey": "KABFMIBPWCXCRK-UHFFFAOYSA-L",
+        "IUPACName": "3-[18-(2-carboxyethyl)-7,12-bis(ethenyl)-3,8,13,17-tetramethylporphyrin-21,23-diid-2-yl]propanoic acid;iron(2+)",
+        "Title": "Protoheme"
+      },
+      {
+        "CID": 162640511,
+        "MolecularFormula": "C34H32FeN4O4",
+        "MolecularWeight": "616.5",
+        "SMILES": "[H+].[H+].CC1=C(C2=CC3=NC(=CC4=C(C(=C([N-]4)C=C5C(=C(C(=N5)C=C1[N-]2)C=C)C)C=C)C)C(=C3CCC(=O)[O-])C)CCC(=O)[O-].[Fe+2]",
+        "ConnectivitySMILES": "[H+].[H+].CC1=C(C2=CC3=NC(=CC4=C(C(=C([N-]4)C=C5C(=C(C(=N5)C=C1[N-]2)C=C)C)C=C)C)C(=C3CCC(=O)[O-])C)CCC(=O)[O-].[Fe+2]",
+        "InChIKey": "KABFMIBPWCXCRK-UHFFFAOYSA-L",
+        "IUPACName": "3-[18-(2-carboxylatoethyl)-7,12-bis(ethenyl)-3,8,13,17-tetramethylporphyrin-21,23-diid-2-yl]propanoate;hydron;iron(2+)",
+        "Title": "Ferroheme"
+      },
+      {
+        "CID": 53356659,
+        "MolecularFormula": "C34H32FeN4O4-2",
+        "MolecularWeight": "616.5",
+        "SMILES": "CC1=C(C2=CC3=NC(=CC4=C(C(=C([N-]4)C=C5C(=C(C(=N5)C=C1[N-]2)C=C)C)C=C)C)C(=C3CCC(=O)O)C)CCC(=O)O.[Fe]",
+        "ConnectivitySMILES": "CC1=C(C2=CC3=NC(=CC4=C(C(=C([N-]4)C=C5C(=C(C(=N5)C=C1[N-]2)C=C)C)C=C)C)C(=C3CCC(=O)O)C)CCC(=O)O.[Fe]",
+        "InChIKey": "RNQMHXMGXVQRMV-UHFFFAOYSA-L",
+        "IUPACName": "3-[18-(2-carboxyethyl)-7,12-bis(ethenyl)-3,8,13,17-tetramethylporphyrin-21,23-diid-2-yl]propanoic acid;iron",
+        "Title": "Ferroprotoporphyrin IX"
+      }
+    ]
+  }
+}

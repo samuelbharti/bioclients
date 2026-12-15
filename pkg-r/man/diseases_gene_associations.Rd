@@ -24,11 +24,10 @@ combined score.
 }
 \section{A failed channel fails the call}{
 
-If either channel errors, its envelope is returned rather than a combined
-score built from the other one. A result that silently dropped the curated
-channel would look like a weaker association rather than a partial answer,
-and the envelope has no status that says "half of this is missing". Call
-\code{\link[=diseases_channel]{diseases_channel()}} per channel to handle the halves separately.
+If either channel errors, the call returns that channel's envelope. A score
+built from the other channel alone would look like a weaker association, and
+the envelope has no status for a partial answer. Call \code{\link[=diseases_channel]{diseases_channel()}}
+once per channel to handle each one on its own.
 }
 
 \examples{

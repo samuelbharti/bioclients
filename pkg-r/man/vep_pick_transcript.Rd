@@ -13,7 +13,8 @@ vep_pick_transcript(element)
 One transcript consequence, or \code{NULL} when there are none.
 }
 \description{
-Pure. A variant hits many transcripts and only one row can be reported.
+Needs no network. A variant hits many transcripts and only one row can be
+reported.
 }
 \details{
 The order is MANE Select first, because that is the community's designated

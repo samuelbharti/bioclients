@@ -13,7 +13,8 @@ protvar_parse_function(body)
 A single string, or \code{NA_character_} when there is no function comment.
 }
 \description{
-Pure. Returns the first \code{FUNCTION} comment, with citations stripped.
+Needs no network. Returns the first \code{FUNCTION} comment, with citations
+stripped.
 }
 \examples{
 body <- list(comments = list(list(

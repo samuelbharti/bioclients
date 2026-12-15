@@ -15,20 +15,22 @@ A one-row tibble of \code{rsid}, \code{gnomadg_af}, \code{gnomade_af},
 element has no dbSNP record.
 }
 \description{
-Pure. A VEP element lists the known variants at the same site under
-\code{colocated_variants}: the dbSNP record, and COSMIC and HGMD entries beside
-it. The dbSNP record is the one carrying population frequencies and
-clinical significance, so that is the record read. When several dbSNP
-records are listed, the one with frequencies wins.
+Needs no network. A VEP element lists the known variants at the same site
+under \code{colocated_variants}: the dbSNP record, and COSMIC and HGMD entries
+beside it. The dbSNP record is the one carrying population frequencies and
+clinical significance, so that is the record read. When several dbSNP records
+are listed, the one with frequencies wins.
 }
 \details{
 Frequencies are only present when \code{af}, \code{af_gnomade} or \code{af_gnomadg} was
 requested, see \code{\link[=vep_default_options]{vep_default_options()}}. \code{gnomadg_af_max} and
 \code{gnomade_af_max} are the largest per-population frequency of that source,
-which is what a rarity filter wants rather than the overall frequency.
+which is what a rarity filter wants instead of the overall frequency.
 \code{clin_sig} is the significance of the element's own allele where VEP
 reports it per allele, so the alleles of a multi-allelic site do not share
-one answer.
+one answer. When the per-allele form lists other alleles but not this one,
+\code{clin_sig} is \code{NA}. VEP's \code{clin_sig} field, the union over all alleles, is
+read only when there is no per-allele form at all.
 }
 \examples{
 element <- list(

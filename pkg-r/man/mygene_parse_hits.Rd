@@ -23,8 +23,7 @@ none of them is. Picking it needs \code{genomic_pos} in the body, which
 gives \code{NA} for any gene with several ids.
 }
 \description{
-Pure. Takes an already-parsed response body and never touches the network, so
-it is tested directly against a stored response.
+Needs no network. Takes an already-parsed response body.
 }
 \examples{
 body <- list(hits = list(list(

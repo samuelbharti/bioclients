@@ -7,7 +7,7 @@
 monarch_gene_phenotypes(hgnc, limit = 50, ...)
 }
 \arguments{
-\item{hgnc}{An HGNC id, bare or prefixed. See \code{\link[=monarch_hgnc_id]{monarch_hgnc_id()}}.}
+\item{hgnc}{One HGNC id, bare or prefixed. See \code{\link[=monarch_hgnc_id]{monarch_hgnc_id()}}.}
 
 \item{limit}{Maximum associations to return.}
 

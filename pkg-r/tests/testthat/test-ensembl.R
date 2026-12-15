@@ -1,6 +1,6 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported Ensembl VEP fixture parses as expected", {
+test_that("the recorded Ensembl VEP fixture parses as expected", {
   body <- read_fixture("ensembl_vep_rs113488022.json")
   out <- ensembl_parse_vep(body)
 
@@ -23,9 +23,7 @@ test_that("the SIFT and PolyPhen calls come through", {
 # --- Every biotype is returned -----------------------------------------------
 
 test_that("non-coding transcripts are kept, with their biotype", {
-  # variant-reviewer filters to protein_coding as "the rows worth showing".
-  # Which biotypes are worth showing is the caller's call, and filtering here
-  # would hide them from a caller that wanted them.
+  # Non-coding rows are kept, so the caller decides which biotypes to show.
   consequences <- list(
     list(transcript_id = "ENST1", biotype = "protein_coding"),
     list(transcript_id = "ENST2", biotype = "retained_intron")
@@ -37,7 +35,7 @@ test_that("non-coding transcripts are kept, with their biotype", {
 })
 
 test_that("several consequence terms on one transcript are all kept", {
-  # Taking the first drops the rest with no sign it happened.
+  # Taking only the first term would drop the rest with no warning.
   consequences <- list(list(
     transcript_id = "ENST1",
     consequence_terms = list("splice_region_variant", "intron_variant")
@@ -151,8 +149,8 @@ test_that("an exon with no coordinates is dropped", {
 
 test_that("an array body and a single-record body both work", {
   # The endpoint answers with an array, but the stored response is a bare
-  # record. Taking [[1]] blindly on a record returns its first FIELD, which
-  # parses to a row of NA rather than to an error.
+  # record. Taking [[1]] blindly on a record returns its first field, which
+  # parses to a row of NA, not to an error.
   record <- read_fixture("ensembl_vep_rs113488022.json")
 
   expect_identical(ensembl_first_record(list(record)), record)
@@ -211,4 +209,32 @@ test_that("a malformed id never reaches the network", {
   expect_identical(ensembl_vep_id("")$status, "no_data")
   expect_identical(ensembl_gene_model("BRAF")$status, "no_data")
   expect_identical(ensembl_gene_model(NULL)$status, "no_data")
+})
+
+# --- One value per call ------------------------------------------------------
+
+test_that("more than one id is refused before any request", {
+  # Without the check, a vector fails with "the condition has length > 1".
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json("[]")
+  })
+
+  expect_error(
+    ensembl_vep_id(c("rs113488022", "rs121913529")),
+    "`rsid` expects one value"
+  )
+  expect_error(
+    ensembl_gene_model(c("ENSG00000157764", "ENSG00000141510")),
+    "`gene_id` expects one value"
+  )
+  expect_identical(calls, 0L)
+})
+
+test_that("an empty vector is no_data, not an error", {
+  reset_transport()
+  expect_identical(ensembl_vep_id(character())$status, "no_data")
+  expect_identical(ensembl_gene_model(character())$status, "no_data")
 })

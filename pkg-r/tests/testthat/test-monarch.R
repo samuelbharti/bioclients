@@ -1,6 +1,6 @@
-# --- The ported fixtures, which must pass unchanged ---------------------------
+# --- Recorded fixtures -------------------------------------------------------
 
-test_that("the ported Monarch disease search fixture parses as expected", {
+test_that("the recorded Monarch disease search fixture parses as expected", {
   body <- read_fixture("monarch_search_marfan.json")
   out <- monarch_parse_search(body)
 
@@ -10,7 +10,7 @@ test_that("the ported Monarch disease search fixture parses as expected", {
   expect_identical(out$category[1], "biolink:Disease")
 })
 
-test_that("the ported Monarch association fixture parses as expected", {
+test_that("the recorded Monarch association fixture parses as expected", {
   body <- read_fixture("monarch_disease_phenotype.json")
   out <- monarch_parse_associations(body)
 
@@ -38,7 +38,7 @@ test_that("a gene search returns the orthologs under the same symbol", {
   expect_identical(out$id[1], "HGNC:3603")
 })
 
-test_that("a disease match has no taxon rather than a wrong one", {
+test_that("a disease match has no taxon instead of a wrong one", {
   body <- read_fixture("monarch_search_marfan.json")
   expect_true(all(is.na(monarch_parse_search(body)$taxon)))
 })
@@ -83,6 +83,29 @@ test_that("no items is NULL for both parsers", {
   expect_null(monarch_parse_search(list()))
 })
 
+test_that("items null or absent is no rows, not a row per top-level key", {
+  # If a body with "items": null fell back to the whole body, each top-level
+  # key, such as total, would become a row of NA.
+  skip_if_not_installed("jsonlite")
+  null_items <- jsonlite::fromJSON(
+    '{"total":0,"limit":20,"offset":0,"items":null}',
+    simplifyVector = FALSE
+  )
+  expect_null(monarch_parse_associations(null_items))
+  expect_null(monarch_parse_associations(list(total = 0L, limit = 20L)))
+  expect_null(monarch_parse_associations(NULL))
+})
+
+test_that("an association response with items null is no_data", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json('{"total":0,"limit":20,"offset":0,"items":null}')
+  })
+
+  expect_identical(monarch_associations("MONDO:0007947")$status, "no_data")
+  expect_identical(monarch_gene_phenotypes("11998")$status, "no_data")
+})
+
 # --- The HGNC CURIE ----------------------------------------------------------
 
 test_that("an HGNC id is normalised to the CURIE Monarch expects", {
@@ -99,6 +122,38 @@ test_that("anything that is not an HGNC id is refused", {
   expect_null(monarch_hgnc_id(""))
   expect_null(monarch_hgnc_id(NULL))
   expect_null(monarch_hgnc_id("11998/../../x"))
+})
+
+test_that("more than one HGNC id is refused before any request", {
+  # Without the check it stops with "the condition has length > 1".
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"total":0,"items":[]}')
+  })
+
+  expect_error(monarch_hgnc_id(c("11998", "1100")), "one value")
+  expect_error(monarch_gene_phenotypes(c("11998", "1100")), "one value")
+  expect_identical(calls, 0L)
+})
+
+test_that("more than one search text or entity is refused before any request", {
+  # Without the check, both stop inside httr2 with an error about vector
+  # lengths that does not name the argument.
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"total":0,"items":[]}')
+  })
+
+  expect_error(monarch_search(c("FBN1", "TP53")), "`text` expects one value")
+  expect_error(
+    monarch_associations(c("MONDO:0007947", "MONDO:0017309")),
+    "`entity` expects one value"
+  )
+  expect_identical(calls, 0L)
 })
 
 # --- The client half ---------------------------------------------------------
@@ -132,14 +187,14 @@ test_that("the association end is the parameter that changes", {
   expect_match(urls[2], "object=MONDO", fixed = TRUE)
 })
 
-test_that("an unknown end is refused rather than sent", {
+test_that("an unknown end is refused, not sent", {
   reset_transport()
   expect_error(monarch_associations("MONDO:1", end = "predicate"))
 })
 
 test_that("the CURIE colon reaches Monarch unencoded", {
-  # Both path segments are CURIEs, and Monarch wants the colon verbatim rather
-  # than as %3A. This pins that the request builder leaves it alone.
+  # Both path segments are CURIEs, and Monarch wants the colon verbatim, not
+  # as %3A. This pins that the request builder leaves it alone.
   reset_transport()
   url <- NULL
   httr2::local_mocked_responses(function(req) {

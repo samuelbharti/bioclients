@@ -8,7 +8,7 @@ europepmc_count(query, ...)
 }
 \arguments{
 \item{query}{A query string. Build one with \code{\link[=europepmc_query]{europepmc_query()}} to get the
-quoting right.}
+quoting right. One value: more than one is an error.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -18,8 +18,14 @@ A biohttp envelope whose \code{data} is a list of \code{count}, \code{query}, an
 }
 \description{
 Asks for one row with \code{resultType = "idlist"}, because only the count is
-wanted. Read the note in the file header: a count of 0 comes back as \code{ok},
-not as \code{no_data}.
+wanted.
+}
+\details{
+A count of 0 comes back as \code{ok}, not as \code{no_data}. It means Europe PMC has
+no papers for the query, which is a real measurement, and \code{no_data} would
+make a gene with no literature look the same as an outage.
+\code{\link[=europepmc_search]{europepmc_search()}} does return \code{no_data} for an empty result list, because
+there are no rows to hand back.
 }
 \examples{
 \donttest{

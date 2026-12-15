@@ -7,24 +7,31 @@
 clinvar_category(significance)
 }
 \arguments{
-\item{significance}{A ClinVar clinical significance string.}
+\item{significance}{ClinVar clinical significance strings.}
 }
 \value{
-One of \code{"Conflicting"}, \code{"Pathogenic / likely"},
-\code{"Benign / likely"}, \code{"Uncertain"}, or \code{"Other"}.
+A character vector the length of \code{significance}, each element one
+of \code{"Conflicting"}, \code{"Pathogenic / likely"}, \code{"Benign / likely"},
+\code{"Uncertain"}, \code{"Other"}, or \code{NA}. \code{NULL} gives \code{"Other"}.
 }
 \description{
-Pure. For colouring and grouping, where the full free-text significance is
-too granular to plot.
+Needs no network. For colouring and grouping, where the full free-text
+significance is too granular to plot.
 }
 \details{
 The order of the checks matters. A conflicting record usually contains the
-word "pathogenic" too, so conflicting has to be tested first or every
+word "pathogenic" too, so conflicting has to win over pathogenic or every
 conflicting record reads as pathogenic.
+
+Vectorised: one category per value. A missing significance is \code{NA}, not
+\code{"Other"}. That is the case for a somatic-only record, which has no
+germline classification, so it is not grouped with drug response or risk
+factor.
 }
 \examples{
 clinvar_category("Pathogenic")
 clinvar_category("Conflicting interpretations of pathogenicity")
+clinvar_category(c("Likely benign", NA, "drug response"))
 
 }
 \references{

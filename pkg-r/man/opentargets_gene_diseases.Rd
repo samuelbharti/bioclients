@@ -7,7 +7,9 @@
 opentargets_gene_diseases(ensembl_id, size = 20, ...)
 }
 \arguments{
-\item{ensembl_id}{An Ensembl gene id, for example \code{"ENSG00000141510"}.}
+\item{ensembl_id}{One Ensembl gene id, for example \code{"ENSG00000141510"}. A
+versioned id such as \code{"ENSG00000141510.17"} is sent without its version.
+More than one value is an error.}
 
 \item{size}{How many associations to ask for.}
 
@@ -18,14 +20,14 @@ A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=opentargets_parse_diseases]{opentargets_parse_diseases()}}.
 }
 \description{
-Takes an \strong{Ensembl gene id}, not a symbol, because that is what the Open
+Takes an Ensembl gene id, not a symbol, because that is what the Open
 Targets \code{target} query accepts. Resolve a symbol first with \code{\link[=mygene_gene]{mygene_gene()}}
 and read its \code{ensembl_gene} column.
 }
 \details{
-Keeping the resolution out of this function is deliberate. A client that
-silently made a second call to a different service would make one failure look
-like the other's, and a MyGene outage would read as an Open Targets outage.
+The function makes no call to MyGene itself. A second call to a different
+service would make one failure look like the other's: a MyGene outage would
+read as an Open Targets outage.
 }
 \examples{
 \donttest{

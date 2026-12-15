@@ -1,41 +1,22 @@
 # Genomics England PanelApp: curated diagnostic gene panels.
 #
-# Ported from genescout/R/tools/panelapp.R.
-#
-# THE PANEL INDEX HAS NO WORKING SEARCH.
-#
-# `panels/` accepts a `search` parameter and answers HTTP 200 to it, but the
-# result is the unfiltered index. Sending a disease name there and reading the
-# first result gives whichever panel sorts first overall, for every query. That
-# is why [panelapp_all_panels()] exists at all: the index has to be walked and
-# matched by the caller.
-#
-# WHAT IS DELIBERATELY NOT HERE.
-#
-# Two things, and both are the same kind of thing.
-#
-# genescout picks the panel matching a disease name, using a stop-word list and
-# a rule requiring a strict majority of the disease's tokens to match. Which
-# panel answers a clinical question is the review's judgement.
-#
-# genescout also maps the confidence level to a 0 to 1 weight, green to 1.0 and
-# amber to 0.5, and drops red. This client returns the level PanelApp publishes,
-# for every gene including red. Turning a curation rating into a weight, or
-# deciding red is not worth seeing, is scoring, and it belongs to whatever is
-# doing the scoring.
+# The panel index has no working search. `panels/` accepts a `search` parameter
+# and answers HTTP 200 to it, but the result is the unfiltered index, so the
+# first result is the same panel for every query. [panelapp_all_panels()] walks
+# the whole index, and the caller matches panels by name.
 #
 # Endpoint: https://panelapp.genomicsengland.co.uk/api/v1
 
 PANELAPP_URL <- "https://panelapp.genomicsengland.co.uk/api/v1"
 PANELAPP_WEB <- "https://panelapp.genomicsengland.co.uk/panels"
 
-# PanelApp's traffic-light rating. The API sends the number; the colour is what
-# the curators and the web interface actually use.
+# PanelApp's traffic-light rating. The API sends the number; curators and the
+# web interface use the colour.
 PANELAPP_LEVELS <- c("3" = "green", "2" = "amber", "1" = "red")
 
 #' Turn a PanelApp panel index page into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @param body A parsed PanelApp `panels/` response.
 #'
@@ -66,8 +47,11 @@ panelapp_parse_index <- function(body) {
     return(NULL)
   }
   records <- records[keep]
+  # A variable of its own, because tibble() evaluates its columns in order:
+  # `id[keep]` written after an `id` column would subset the column again.
+  ids <- id[keep]
   tibble::tibble(
-    id = id[keep],
+    id = ids,
     name = col_chr(records, "name"),
     version = col_chr(records, "version"),
     disorders = lapply(records, function(rec) {
@@ -76,16 +60,15 @@ panelapp_parse_index <- function(body) {
         use.names = FALSE
       ))
     }),
-    source_url = paste0(PANELAPP_WEB, "/", id[keep], "/")
+    source_url = paste0(PANELAPP_WEB, "/", ids, "/")
   )
 }
 
 #' Turn a PanelApp panel detail into a table of genes
 #'
-#' Pure.
+#' Needs no network.
 #'
-#' Every gene on the panel is returned, red included. See the note in the file
-#' header on why the confidence level is not converted to a weight here.
+#' Every gene on the panel is returned, red included.
 #'
 #' @param body A parsed PanelApp panel detail response.
 #'
@@ -187,8 +170,8 @@ panelapp_panels <- function(page = 1, page_size = 100, ...) {
 
 #' The whole PanelApp panel index
 #'
-#' Walks the paginated index and stacks the pages. Stops at `max_pages`, which
-#' is a guard against an unbounded walk rather than a tuned number.
+#' Walks the paginated index and stacks the pages. The walk stops after
+#' `max_pages` pages, so it always ends.
 #'
 #' @param max_pages Maximum pages to fetch.
 #' @param page_size Panels per page.
@@ -259,8 +242,8 @@ panelapp_all_panels <- function(max_pages = 6, page_size = 100, ...) {
 #' @export
 panelapp_panel <- function(panel_id, ...) {
   id <- trimws(as.character(panel_id %||% ""))
-  # The id goes straight into the path, so anything that is not one is refused
-  # rather than turned into a request for some other resource.
+  # The id goes straight into the path, so anything that is not a number is
+  # refused before a request is made.
   if (!grepl("^[0-9]+$", id)) {
     return(biohttp::status_no_data(
       source = "PanelApp",

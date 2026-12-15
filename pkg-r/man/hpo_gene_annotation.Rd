@@ -7,17 +7,19 @@
 hpo_gene_annotation(entrez, ...)
 }
 \arguments{
-\item{entrez}{An NCBI Gene id, for example \code{7157}. See the note on the
-lookup key in the file header: nothing else works here.}
+\item{entrez}{An NCBI Gene id, for example \code{7157}. A symbol, an Ensembl id
+or an HGNC id finds nothing here, so resolve a symbol first with
+\code{\link[=mygene_gene]{mygene_gene()}}, which returns \code{entrez}. One value: more than one is an
+error.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
 \value{
 A biohttp envelope whose \code{data} is a list of two tibbles, \code{diseases}
-and \code{phenotypes}, either of which may be \code{NULL}. Two tables rather than one,
-because they are independent arrays in the response and joining them would
-invent a disease-to-phenotype mapping the response does not carry. It also
-carries \code{source_url}. See \code{\link[=hpo_parse_diseases]{hpo_parse_diseases()}} and
+and \code{phenotypes}, either of which may be \code{NULL}, and \code{source_url}. The two
+tables are kept separate because they are independent arrays in the
+response, and joining them would invent a disease-to-phenotype mapping the
+response does not carry. See \code{\link[=hpo_parse_diseases]{hpo_parse_diseases()}} and
 \code{\link[=hpo_parse_phenotypes]{hpo_parse_phenotypes()}}.
 }
 \description{

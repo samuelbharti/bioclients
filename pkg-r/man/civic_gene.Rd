@@ -7,7 +7,8 @@
 civic_gene(symbol, ...)
 }
 \arguments{
-\item{symbol}{A HUGO gene symbol.}
+\item{symbol}{A HUGO gene symbol, in HGNC case. CIViC matches the case, so
+\code{"C9orf72"} is found and \code{"C9ORF72"} is not.}
 
 \item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}, for example \code{throttle}.}
 }
@@ -18,14 +19,12 @@ A biohttp envelope whose \code{data} is a one-row tibble. See
 \description{
 Curated clinical evidence counts for a gene
 }
-\section{On the interpolated query}{
+\section{The symbol in the query}{
 
-CIViC's \code{gene} query takes the symbol as an inline string rather than a
-GraphQL variable, so the symbol is substituted into the query text. It is run
-through this package's internal \code{clean_symbol()} first, which strips
-everything outside \verb{[A-Za-z0-9._-]}. That is what stops a crafted symbol
-closing the string and appending its own query. Do not remove it, and do not
-switch to \code{paste0()} without it.
+CIViC's \code{gene} query takes the symbol as an inline string, with no GraphQL
+variable, so the symbol is written into the query text. Everything outside
+\verb{[A-Za-z0-9._-]} is stripped from it first, so a symbol cannot close the
+string and add a query of its own.
 }
 
 \examples{

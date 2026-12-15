@@ -1,0 +1,3 @@
+hsa:4763	path:hsa01521
+hsa:4763	path:hsa04010
+hsa:4763	path:hsa04014

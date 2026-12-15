@@ -12,7 +12,7 @@ variantvalidator_normalize(
 )
 }
 \arguments{
-\item{hgvs}{An HGVS transcript variant.}
+\item{hgvs}{One HGVS transcript variant. More than one value is an error.}
 
 \item{build}{A genome build.}
 
@@ -25,7 +25,8 @@ A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=variantvalidator_parse]{variantvalidator_parse()}}.
 }
 \description{
-Validate and normalize one HGVS variant
+The HGVS string is percent-encoded before it goes into the URL path, so
+characters like \verb{?}, \code{(} and \code{*} reach VariantValidator intact.
 }
 \examples{
 \donttest{

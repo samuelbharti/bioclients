@@ -16,8 +16,9 @@ A biohttp envelope whose \code{data} is a one-row tibble. See
 \code{\link[=alphafold_parse_model]{alphafold_parse_model()}}.
 }
 \description{
-Metadata only. No coordinates are downloaded; use \code{pdb_url} from the result
-for that, and only when something is actually going to render it.
+Fetches metadata only, so checking whether a model exists, and how confident
+it is, does not download a multi-megabyte structure file. Use \code{pdb_url} from
+the result when something needs the coordinates.
 }
 \examples{
 \donttest{

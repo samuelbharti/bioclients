@@ -14,7 +14,7 @@ A tibble of \code{go_id}, \code{go_name}, \code{evidence}, \code{reference}, \co
 and \code{source_url}, one row per distinct GO term. \code{NULL} when there are none.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 body <- list(results = list(list(

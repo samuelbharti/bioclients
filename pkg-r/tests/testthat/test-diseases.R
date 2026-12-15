@@ -1,6 +1,6 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported DISEASES fixture parses as expected", {
+test_that("the recorded DISEASES fixture parses as expected", {
   body <- read_fixture("diseases_nf1.json")
   out <- diseases_parse_channel(body, "Knowledge")
 
@@ -42,8 +42,8 @@ test_that("an empty first element is NULL", {
 
 test_that("the columns carry no names from the protein-keyed map", {
   # The map is keyed by ENSP, so vapply over it names every column. A named
-  # numeric breaks equality against a plain one, silently, in whatever joins
-  # the result later.
+  # numeric breaks equality against a plain one in whatever joins the result
+  # later.
   body <- read_fixture("diseases_nf1.json")
   out <- diseases_parse_channel(body, "Knowledge")
 
@@ -52,7 +52,7 @@ test_that("the columns carry no names from the protein-keyed map", {
   expect_identical(out$score, c(5.0, 4.2, 3.5, 2.7))
 })
 
-test_that("a row with no symbol or no usable score is dropped, quietly", {
+test_that("a row with no symbol or no usable score is dropped silently", {
   # A dropped row should not also emit a bare coercion warning naming neither
   # the field nor the service.
   body <- list(list(
@@ -109,7 +109,7 @@ test_that("the result is ordered by score, highest first", {
 test_that("the query carries the Disease Ontology and human type codes", {
   # type1 = -26 selects a Disease Ontology term and type2 = 9606 selects human.
   # Both are positional magic numbers, so getting either wrong returns a
-  # perfectly well-formed answer about something else.
+  # well-formed answer about something else.
   reset_transport()
   url <- NULL
   httr2::local_mocked_responses(function(req) {
@@ -125,7 +125,7 @@ test_that("the query carries the Disease Ontology and human type codes", {
   expect_match(url, "/Knowledge", fixed = TRUE)
 })
 
-test_that("the channel is checked rather than pasted into the path", {
+test_that("the channel is checked before it goes into the path", {
   reset_transport()
   expect_error(diseases_channel("DOID:1", "Experiments"))
 })
@@ -147,8 +147,8 @@ test_that("both channels are queried for a combined lookup", {
 })
 
 test_that("a failed channel fails the combined call", {
-  # A combined score quietly missing the curated channel looks like a weaker
-  # association, not a partial answer.
+  # A combined score missing the curated channel would look like a weaker
+  # association.
   reset_transport()
   httr2::local_mocked_responses(function(req) {
     if (grepl("Textmining", req$url, fixed = TRUE)) {

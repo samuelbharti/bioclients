@@ -1,6 +1,6 @@
 name: cran
 
-# The check as CRAN actually runs it, which is not what r.yml runs.
+# The check the way CRAN runs it, which differs from what r.yml runs.
 #
 # r-lib/actions/check-r-package sets _R_CHECK_CRAN_INCOMING_=false, so the
 # checks that only CRAN performs never happen there: the URL check, the DOI
@@ -19,11 +19,8 @@ name: cran
 # tests/testthat/test-live.R is what checks the services, and no workflow runs
 # it.
 #
-# This one stays on pull requests into main. The other workflows now run on
-# every pull request, but this is the one that runs the \donttest{} examples,
-# so each run makes 56 real requests to services we do not own. Running that on
-# every push to a branch would be a lot of traffic for them, and it would not
-# tell us anything r.yml has not already told us.
+# This one runs only on pull requests into main, plus the weekly run, because
+# each run sends live requests to every service.
 on:
   pull_request:
     branches: [main]

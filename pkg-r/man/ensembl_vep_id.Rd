@@ -7,7 +7,8 @@
 ensembl_vep_id(rsid, ...)
 }
 \arguments{
-\item{rsid}{A variant id, for example \code{"rs113488022"}.}
+\item{rsid}{A variant id, for example \code{"rs113488022"}. One value: more than
+one is an error.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -20,7 +21,8 @@ Run VEP for a variant id
 }
 \section{An rsID does not identify an allele}{
 
-The same caveat as \code{\link[=gnomad_frequency]{gnomad_frequency()}} and \code{\link[=clinvar_classification]{clinvar_classification()}}.
+The same caveat applies to \code{\link[=gnomad_frequency]{gnomad_frequency()}} and
+\code{\link[=clinvar_classification]{clinvar_classification()}}.
 \code{7:g.140753336A>T} and \code{7:g.140753336A>C} share \code{rs113488022}, so Ensembl may
 answer for more than one allele. The first record is used. Post coordinates
 with \code{\link[=vep_variants]{vep_variants()}} when the allele matters.

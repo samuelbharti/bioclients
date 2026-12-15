@@ -19,6 +19,13 @@ A biohttp envelope whose \code{data} is a tibble with one row per entry in
 One request for the whole list, because Pharos's \code{targets} query already takes
 an array.
 }
+\details{
+Pharos sends 10 targets unless asked for more, and one symbol can name more
+than one target (CDKN2A names two). So the request asks for twice as many
+targets as symbols. When Pharos reports more targets than that, a second
+request asks for all of them, so no symbol is left \code{NA} because the list was
+cut short.
+}
 \examples{
 \donttest{
 biohttp::body_or_null(pharos_targets(c("NF1", "EGFR")))

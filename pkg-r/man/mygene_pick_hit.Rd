@@ -15,18 +15,17 @@ mygene_pick_hit(hits, token)
 One hit record, or \code{NULL} when \code{hits} is empty.
 }
 \description{
-MyGene's \verb{_score} can rank a fuzzy alias or retired match to a \strong{different}
-gene above the exact symbol match. Querying \code{"TTN"} with the alias and retired
-scopes returns TTR (entrez 7276, score 19.07) ahead of TTN (7273, score
-18.29). Taking the top-scored hit therefore returns the wrong gene, quietly.
+MyGene's \verb{_score} can rank a fuzzy alias or retired match to a different
+gene above the exact symbol match. Querying \code{"TTN"} with the alias and
+retired scopes returns TTR (entrez 7276) ahead of TTN (7273). Taking the
+top-scored hit therefore returns the wrong gene, silently.
 }
 \details{
 So a hit whose official symbol equals the token wins, case-insensitively.
-Only when none does, which is the case for a deliberate alias such as
-\code{"p53"}, does MyGene's own best-scored hit get used.
+Only when none does, as for an alias such as \code{"p53"}, does MyGene's own
+best-scored hit get used.
 
-This is the single most important thing in this file. It is exported so a
-caller assembling its own hits can apply the same rule.
+It is exported so a caller assembling its own hits can apply the same rule.
 }
 \examples{
 hits <- list(

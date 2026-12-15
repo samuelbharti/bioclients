@@ -14,16 +14,15 @@ gnomad_parse_constraint(body, symbol = NA_character_)
 \value{
 A one-row tibble with \code{symbol}, \code{pli}, \code{loeuf}, \code{oe_lof}, \code{oe_mis},
 \code{mis_z}, \code{syn_z}, and \code{lof_z}. \code{NULL} when the gene has no constraint
-block, which is common and is an answer rather than a fault.
+block, which is common.
 }
 \description{
-Pure. Takes an already-parsed response body and never touches the network.
+Needs no network. Takes an already-parsed response body.
 }
 \details{
-\code{loeuf} is gnomAD's \code{oe_lof_upper}. The two names are the same number, and
-the field is called \code{oe_lof_upper} in the API but LOEUF everywhere else,
-including in the ranking models that consume it. Both names appear here so a
-reader of either can find it.
+\code{loeuf} is gnomAD's \code{oe_lof_upper}. The API calls the field \code{oe_lof_upper},
+and most other places call the same number LOEUF. Both names appear here so
+a reader who knows either can find it.
 }
 \examples{
 body <- list(data = list(gene = list(

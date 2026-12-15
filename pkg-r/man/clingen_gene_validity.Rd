@@ -14,8 +14,8 @@ A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=clingen_parse_validity]{clingen_parse_validity()}}.
 }
 \description{
-Fetches the whole published CSV. See the note in the file header on why this
-is one download rather than a request per gene, and use
+Fetches the whole published CSV. ClinGen has no per-gene endpoint, and the
+download is cached, so it happens once per session. Use
 \code{\link[=clingen_validity_for]{clingen_validity_for()}} to narrow the result.
 }
 \examples{

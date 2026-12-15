@@ -16,8 +16,8 @@ A tibble of \code{symbol}, \code{ensembl_id}, \code{score}, and \code{source_url
 \code{NULL} when the disease is absent or has no associations.
 }
 \description{
-Pure. The discovery direction: the genes Open Targets associates with a
-disease, each with its overall association score.
+Needs no network. This is the discovery direction: the genes Open Targets
+associates with a disease, each with its association score.
 }
 \examples{
 body <- list(data = list(disease = list(

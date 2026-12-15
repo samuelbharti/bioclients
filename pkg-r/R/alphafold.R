@@ -1,12 +1,5 @@
 # AlphaFold DB: predicted protein structure.
 #
-# Ported from variant-reviewer/R/api_alphafold.R.
-#
-# The metadata lookup is kept separate from the coordinate download on purpose.
-# A caller that wants to know whether a model exists, and how confident it is,
-# should not pull a multi-megabyte structure file to find out. Only a viewer
-# needs the coordinates.
-#
 # Endpoint: https://alphafold.ebi.ac.uk/api/prediction
 
 ALPHAFOLD_URL <- "https://alphafold.ebi.ac.uk/api/prediction"
@@ -14,10 +7,10 @@ ALPHAFOLD_WEB <- "https://alphafold.ebi.ac.uk/entry"
 
 #' Turn an AlphaFold prediction response into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @section The one-element array:
-#' The API returns a JSON **array** of model records, not an object, even for a
+#' The API returns a JSON array of model records, not an object, even for a
 #' single accession. Reading it as an object yields `NULL` for every field while
 #' looking like a successful parse. This handles either shape.
 #'
@@ -61,8 +54,9 @@ alphafold_parse_model <- function(body, accession = NA_character_) {
 
 #' The predicted structure for a UniProt accession
 #'
-#' Metadata only. No coordinates are downloaded; use `pdb_url` from the result
-#' for that, and only when something is actually going to render it.
+#' Fetches metadata only, so checking whether a model exists, and how confident
+#' it is, does not download a multi-megabyte structure file. Use `pdb_url` from
+#' the result when something needs the coordinates.
 #'
 #' @param accession A UniProt accession, for example `"P15056"`.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.

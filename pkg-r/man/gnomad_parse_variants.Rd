@@ -16,10 +16,10 @@ A tibble with one row per entry in \code{variant_ids}, same order. See
 \code{\link[=gnomad_parse_variant]{gnomad_parse_variant()}} for the columns.
 }
 \description{
-Pure. The batched query uses aliases \code{v1}, \code{v2}, and so on, so rows are
-mapped back by alias index rather than by the echoed id. A variant gnomAD
-has not seen comes back as \code{null} under its alias, with a
-"Variant not found" entry in \code{errors}, and becomes a row of \code{NA}.
+Needs no network. The batched query uses aliases \code{v1}, \code{v2}, and so on, so
+rows are mapped back by alias index instead of by the echoed id. A variant
+gnomAD has not seen comes back as \code{null} under its alias, with a "Variant not
+found" entry in \code{errors}, and becomes a row of \code{NA}.
 }
 \examples{
 body <- list(data = list(

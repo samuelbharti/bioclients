@@ -1,6 +1,6 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported HPO fixture parses as expected", {
+test_that("the recorded HPO fixture parses as expected", {
   body <- read_fixture("hpo_tp53.json")
   out <- hpo_parse_diseases(body)
 
@@ -21,7 +21,7 @@ test_that("the same body carries phenotypes as a separate table", {
 
 test_that("an explicit null description reads as NA, not an error", {
   # Every disease in the fixture sends description: null, so a parser that
-  # assumed prose here would fail on the common case rather than the rare one.
+  # assumed prose here would fail on the common case.
   body <- read_fixture("hpo_tp53.json")
   expect_true(all(is.na(hpo_parse_diseases(body)$description)))
 })
@@ -64,7 +64,7 @@ test_that("the request is keyed by NCBI Gene id", {
   expect_match(url, "network/annotation/NCBIGene:7157", fixed = TRUE)
 })
 
-test_that("a symbol is refused rather than sent as an id", {
+test_that("a symbol is refused, not sent as an id", {
   # TP53 in the id slot would be a live request that comes back empty, which
   # reads as "HPO has nothing for this gene".
   reset_transport()
@@ -110,7 +110,7 @@ test_that("a gene HPO has no annotation for is no_data", {
 
 # --- Term search -------------------------------------------------------------
 
-test_that("the ported HPO search fixture parses as expected", {
+test_that("the recorded HPO search fixture parses as expected", {
   body <- read_fixture("hpo_search_seizure.json")
   out <- hpo_parse_search(body)
 
@@ -148,7 +148,7 @@ test_that("the search sends the text and the limit", {
 
 # --- Term lookup -------------------------------------------------------------
 
-test_that("the ported HPO term fixture parses as expected", {
+test_that("the recorded HPO term fixture parses as expected", {
   body <- read_fixture("hpo_term_HP0001250.json")
   out <- hpo_parse_term(body)
 
@@ -200,4 +200,31 @@ test_that("anything that is not an HP id never reaches the network", {
   expect_identical(hpo_term("seizure")$status, "no_data")
   expect_identical(hpo_term("HP:0001250/../../x")$status, "no_data")
   expect_identical(hpo_search("")$status, "no_data")
+})
+
+# --- One value per call ------------------------------------------------------
+
+test_that("more than one value is refused before any request", {
+  # Without the check, a vector fails with "the condition has length > 1" or an
+  # httr2 error that does not say what is wrong.
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json("{}")
+  })
+
+  expect_error(
+    hpo_term(c("HP:0001250", "HP:0001251")),
+    "`id` expects one value"
+  )
+  expect_error(hpo_search(c("seizure", "ataxia")), "`query` expects one value")
+  expect_error(hpo_gene_annotation(c(7157, 4763)), "`entrez` expects one value")
+  expect_identical(calls, 0L)
+})
+
+test_that("an empty vector is no_data, not an error", {
+  reset_transport()
+  expect_identical(hpo_term(character())$status, "no_data")
+  expect_identical(hpo_gene_annotation(character())$status, "no_data")
 })

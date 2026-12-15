@@ -16,18 +16,17 @@ A tibble of \code{symbol}, \code{concept_id}, \code{interaction_count}, and
 \code{source_url}, one row per entry in \code{symbols}.
 }
 \description{
-Pure. Rows come back in \code{symbols} order, one per input.
+Needs no network. Rows come back in \code{symbols} order, one per input.
 }
-\section{A real zero is not a miss}{
+\section{Zero counts}{
 
-The distinction this parser exists to preserve. A gene DGIdb knows about with
-no recorded interactions has \code{interaction_count = 0}: that is an answer, and
-it means the gene is not currently druggable. A gene DGIdb has never heard of
-has \code{interaction_count = NA}: that is an absence of evidence.
+A gene DGIdb knows about with no recorded interactions has
+\code{interaction_count = 0}: that is an answer, and it means the gene is not
+currently druggable. A gene DGIdb has never heard of has
+\code{interaction_count = NA}: that is an absence of evidence.
 
 Collapsing the two would tell a caller that an unknown gene is known not to be
-druggable, which is a different and much stronger claim than the data
-supports.
+druggable, a much stronger claim than the data supports.
 }
 
 \examples{

@@ -24,10 +24,9 @@ Interaction partners for one gene
 }
 \section{On STRING's content type}{
 
-STRING serves JSON as \code{text/json} rather than \code{application/json}. A client
-that trusts the content-type header rejects a perfectly good body. \code{biohttp}
-parses with \code{check_type = FALSE}, so this works, but it is the reason not to
-"tidy" that up.
+STRING serves JSON as \code{text/json}, not \code{application/json}. A client that
+trusts the content-type header rejects a valid body. \code{biohttp} parses with
+\code{check_type = FALSE}, so STRING's responses are read.
 }
 
 \examples{

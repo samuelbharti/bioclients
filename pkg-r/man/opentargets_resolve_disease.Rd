@@ -7,7 +7,9 @@
 opentargets_resolve_disease(term, limit = 5, ...)
 }
 \arguments{
-\item{term}{Free text, or an EFO/MONDO/HP/Orphanet id.}
+\item{term}{Free text, or an EFO/MONDO/HP/Orphanet id. An id is matched in
+any case and sent in the form \code{\link[=opentargets_disease_targets]{opentargets_disease_targets()}} describes.
+More than one value is an error.}
 
 \item{limit}{How many candidates to return for a free-text search.}
 
@@ -19,12 +21,8 @@ A biohttp envelope whose \code{data} is the tibble described in
 }
 \description{
 Free text is searched; something that already looks like an ontology id is
-looked up directly, which is both exact and cheaper. \code{\link[=opentargets_is_id]{opentargets_is_id()}} is
-what decides.
-}
-\details{
-This is the \code{resolve_disease} that exists twice in the family, once in
-\code{genescout/R/tools/disease_resolver.R} and once in a sibling app.
+looked up directly, which is exact and cheaper. \code{\link[=opentargets_is_id]{opentargets_is_id()}}
+decides which.
 }
 \examples{
 \donttest{

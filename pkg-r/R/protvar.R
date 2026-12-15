@@ -1,11 +1,8 @@
 # ProtVar (EBI): protein-level context at a residue.
 #
-# Ported from variant-reviewer/R/api_protvar.R.
-#
-# Two per-position endpoints, both keyed by UniProt accession plus protein
-# position: /function/{acc}/{pos} and /population/{acc}/{pos}. They are separate
-# entry points here rather than one combined call, because a caller often wants
-# only one of them and the combined version made two requests either way.
+# ProtVar has two per-position endpoints, both keyed by UniProt accession plus
+# protein position: /function/{acc}/{pos} and /population/{acc}/{pos}. Each has
+# its own entry point, because a caller often wants only one of them.
 #
 # Endpoint: https://www.ebi.ac.uk/ProtVar/api
 
@@ -13,8 +10,8 @@ PROTVAR_URL <- "https://www.ebi.ac.uk/ProtVar/api"
 
 #' Pull a residue position out of a protein-change string
 #'
-#' Pure. Accepts the several forms these arrive in: `"R175H"`, `"p.Arg175His"`,
-#' `"Arg175His"`, or a bare `"175"`.
+#' Needs no network. Accepts the several forms these arrive in: `"R175H"`,
+#' `"p.Arg175His"`, `"Arg175His"`, or a bare `"175"`.
 #'
 #' @param variant A protein-change string.
 #'
@@ -44,7 +41,7 @@ protvar_position <- function(variant) {
 
 #' Strip inline citations out of a UniProt function comment
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' UniProt FUNCTION comments carry their evidence inline, as
 #' `(PubMed:11025664, PubMed:12524540, ...)`. For a well-studied protein the
@@ -87,7 +84,8 @@ protvar_strip_citations <- function(text) {
 
 #' Turn a ProtVar function response into its text
 #'
-#' Pure. Returns the first `FUNCTION` comment, with citations stripped.
+#' Needs no network. Returns the first `FUNCTION` comment, with citations
+#' stripped.
 #'
 #' @param body A parsed ProtVar `/function` response.
 #'
@@ -122,13 +120,12 @@ protvar_parse_function <- function(body) {
 
 #' Turn a ProtVar population response into a table
 #'
-#' Pure. Known variants at the residue.
+#' Needs no network. Lists the known variants at the residue.
 #'
 #' @section Sources are deduplicated:
 #' A variant carries one cross-reference per supporting record, so the same
-#' source name recurs many times: the TP53 175 fixture lists `NCI-TCGA` four
-#' times for a single change. Reporting them raw makes a single database look
-#' like corroboration from several.
+#' source name can recur many times for a single change. Reporting them raw
+#' makes a single database look like corroboration from several.
 #'
 #' @param body A parsed ProtVar `/population` response.
 #'

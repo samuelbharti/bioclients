@@ -17,7 +17,7 @@ given.}
 
 \item{gencode_id}{A versioned GENCODE id, for example \code{"ENSG00000141510.16"}.}
 
-\item{dataset}{The GTEx dataset. Must match the reference the id came from.}
+\item{dataset}{The GTEx dataset. Use the one the reference id came from.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -26,7 +26,8 @@ A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=gtex_parse_expression]{gtex_parse_expression()}}.
 }
 \description{
-Two requests: one to resolve the versioned GENCODE id, one for the expression.
+Makes two requests: one to resolve the versioned GENCODE id, one for the
+expression.
 See \code{\link[=gtex_gene_reference]{gtex_gene_reference()}} for why the first is unavoidable.
 }
 \details{

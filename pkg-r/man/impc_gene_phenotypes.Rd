@@ -17,8 +17,12 @@ A biohttp envelope whose \code{data} is a list of \code{mgi}, \code{marker_symbo
 }
 \description{
 Resolves the mouse ortholog first, then queries the phenotype core by its MGI
-accession. See the note in the file header on why the second query cannot be
-made from the human symbol.
+accession, because the phenotype core has no human symbol field.
+}
+\details{
+A gene IMPC never phenotyped and a gene phenotyped with no significant
+abnormality both come back with zero associations, and the response does not
+distinguish them. Both are \code{no_data}, never a count of 0.
 }
 \examples{
 \donttest{

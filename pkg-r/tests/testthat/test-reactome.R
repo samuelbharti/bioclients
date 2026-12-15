@@ -1,6 +1,6 @@
-# --- The ported fixtures, which must pass unchanged ---------------------------
+# --- The recorded fixtures --------------------------------------------------
 
-test_that("the ported Reactome fixture parses as expected", {
+test_that("the recorded Reactome fixture parses as expected", {
   body <- read_fixture("reactome_nf1.json")
   out <- reactome_parse_pathways(body)
 
@@ -10,7 +10,7 @@ test_that("the ported Reactome fixture parses as expected", {
   expect_match(out$source_url[1], "R-HSA-5658442", fixed = TRUE)
 })
 
-test_that("the second ported fixture parses too", {
+test_that("the second recorded fixture parses too", {
   out <- reactome_parse_pathways(read_fixture("reactome_ttn.json"))
 
   expect_s3_class(out, "tbl_df")
@@ -47,8 +47,8 @@ test_that("a record with no stable id is dropped", {
 # --- The disease flag --------------------------------------------------------
 
 test_that("isInDisease is carried through as a logical", {
-  # It is Reactome's flag on the pathway. Which pathways matter to a review is
-  # the review's call, so the flag is reported rather than used to filter.
+  # It is Reactome's flag on the pathway. The flag is reported, and no pathway
+  # is filtered out.
   body <- list(
     list(stId = "R-HSA-1", displayName = "a", isInDisease = TRUE),
     list(stId = "R-HSA-2", displayName = "b", isInDisease = FALSE),
@@ -98,4 +98,23 @@ test_that("no usable symbol never reaches the network", {
   reset_transport()
   expect_identical(reactome_pathways("")$status, "no_data")
   expect_identical(reactome_pathways(NULL)$status, "no_data")
+})
+
+# --- Each row's link points at its own pathway -------------------------------
+
+test_that("source_url names the pathway on its own row", {
+  # tibble() sees an earlier column, not the local variable of the same name,
+  # so pathway_id[keep] inside it would subset the kept ids a second time.
+  # After a record with no stable id, the links would be shifted or NA.
+  body <- list(
+    list(stId = "R-HSA-1", displayName = "a"),
+    list(stId = "", displayName = "no id"),
+    list(stId = "R-HSA-2", displayName = "b"),
+    list(displayName = "no id either"),
+    list(stId = "R-HSA-3", displayName = "c")
+  )
+  out <- reactome_parse_pathways(body)
+
+  expect_identical(out$pathway_id, c("R-HSA-1", "R-HSA-2", "R-HSA-3"))
+  expect_identical(basename(out$source_url), out$pathway_id)
 })

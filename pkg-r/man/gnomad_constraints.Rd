@@ -16,19 +16,39 @@ gnomad_constraints(
 
 \item{reference_genome}{\code{"GRCh38"} or \code{"GRCh37"}.}
 
-\item{chunk_size}{Genes per request.}
+\item{chunk_size}{Genes per request, between 1 and 25. A larger value is
+refused with an error, because gnomAD refuses a query over its cost cap.}
 
 \item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}, for example \code{throttle}.}
 }
 \value{
 A biohttp envelope whose \code{data} is a tibble with one row per entry in
-\code{symbols}, in the same order.
+\code{symbols}, in the same order: the columns of \code{\link[=gnomad_parse_constraint]{gnomad_parse_constraint()}}
+plus \code{status}. \code{status} is \code{"ok"} for a row whose chunk was answered, the
+failing envelope's status for a row whose chunk failed, and \code{"no_data"}
+for an entry with no usable symbol, which is never sent. When every chunk
+failed, the first failing envelope comes back instead of a table.
 }
 \description{
-Batched through GraphQL aliases, so a gene list costs a handful of requests
-rather than one per gene. Chunked at \code{chunk_size} to stay under gnomAD's
-query cost cap of 25. See \code{GNOMAD_CHUNK}.
+The genes go out in batches through GraphQL aliases, so a gene list costs a
+handful of requests and not one per gene. Each request carries at most
+\code{chunk_size} genes, which keeps it under gnomAD's query cost cap of 25. The
+default of 20 leaves some headroom under the cap.
 }
+\section{Failed chunks}{
+
+Each chunk's envelope is checked on its own. A chunk that failed gives a row
+of \code{NA} per gene, with the envelope status in \code{status}, and the chunks that
+succeeded are parsed as usual. The first failing envelope comes back only
+when every chunk failed, so an outage still reads as one.
+
+A chunk counts as failed only when gnomAD sent no \code{data} at all. gnomAD
+answers an unknown symbol in a batch with a 200, that alias \code{null} in
+\code{data} and "Gene not found" in \code{errors}, while the other genes in the chunk
+still get their answer. That gene is a row of \code{NA} with status \code{"ok"},
+because the chunk was answered.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(gnomad_constraints(c("BRAF", "TP53", "EGFR")))

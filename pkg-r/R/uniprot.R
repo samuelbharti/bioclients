@@ -1,28 +1,15 @@
 # UniProt: curated disease involvement, and protein sequence features.
 #
-# Ported from genescout/R/tools/uniprot.R (curated diseases) and the two copies
-# of the features client in variant-reviewer/R/api_proteins.R and
-# a sibling app's api_proteins.R.
-#
-# TWO HOSTS, ON PURPOSE.
-#
 # The curated-disease data comes from rest.uniprot.org and the sequence features
 # from the EBI Proteins API at www.ebi.ac.uk. They are different services with
 # different availability, so they carry different `source` labels and land on
-# different circuit breakers. One being down must not take the other out.
-#
-# WHAT IS DELIBERATELY NOT HERE.
-#
-# genescout also matches disease names against a review's context, with a
-# stop-word list so two unrelated diseases do not match on a shared word like
-# "syndrome". That is relevance judgement for a particular review, and it stays
-# with the app doing the reviewing.
+# different circuit breakers. One being down does not take the other out.
 
 UNIPROT_URL <- "https://rest.uniprot.org/uniprotkb"
 UNIPROT_DISEASE_WEB <- "https://www.uniprot.org/diseases"
 PROTEINS_URL <- "https://www.ebi.ac.uk/proteins/api"
 
-# The feature types worth asking for when placing a variant in a protein's
+# The feature types to ask for when placing a variant in a protein's
 # architecture. UniProt has many more, most of which are noise for that question.
 UNIPROT_FEATURE_TYPES <- c(
   "DOMAIN",
@@ -55,14 +42,16 @@ UNIPROT_FEATURE_LABELS <- c(
 
 #' Turn a UniProtKB entry into a curated-disease table
 #'
-#' Pure. Reads the `DISEASE` comments of an entry.
+#' Needs no network. Reads the `DISEASE` comments of an entry.
 #'
 #' @section The causal distinction:
 #' UniProt's disease notes separate two very different claims. "The disease is
 #' caused by variants affecting the gene" is a Mendelian statement; "may be
-#' involved in the pathogenesis" is far weaker. Both arrive as `DISEASE`
-#' comments, so treating them alike would promote a speculative association to a
-#' causal one. `causal` carries the distinction, read from the note text.
+#' involved in the pathogenesis" is far weaker, and so is "The disease may be
+#' caused by variants affecting the gene". All arrive as `DISEASE` comments, so
+#' treating them alike would promote a speculative association to a causal
+#' one. `causal` carries the distinction, read from the note text: it is `TRUE`
+#' when the note says "caused by" without "may be" in front of it.
 #'
 #' @param body A parsed UniProtKB entry.
 #'
@@ -122,7 +111,9 @@ uniprot_parse_diseases <- function(body) {
         biohttp::pluck_at(disease, "acronym", default = "")
       ),
       mim = mim,
-      causal = grepl("caused by", note, fixed = TRUE)
+      # "may be caused by" also holds "caused by", and it is the weaker claim.
+      # A note with a plain "caused by" anywhere still counts as causal.
+      causal = grepl("(?<!may be )caused by", note, perl = TRUE)
     )
   }
   if (length(rows) == 0) {
@@ -141,7 +132,7 @@ uniprot_parse_diseases <- function(body) {
 
 #' Turn an EBI Proteins features response into a table
 #'
-#' Pure. Sorted by start position.
+#' Needs no network. Sorted by start position.
 #'
 #' @param body A parsed EBI Proteins `features` response.
 #'
@@ -174,8 +165,8 @@ uniprot_parse_features <- function(body) {
   labelled <- unname(UNIPROT_FEATURE_LABELS[type])
   out <- tibble::tibble(
     type = type,
-    # An unmapped code falls back to itself rather than becoming NA, so a new
-    # UniProt feature type still reads sensibly.
+    # An unmapped code falls back to itself, so a new UniProt feature type still
+    # gets a label.
     label = ifelse(is.na(labelled), type, labelled),
     description = col_chr(features, "description"),
     # begin and end arrive as strings.
@@ -187,8 +178,8 @@ uniprot_parse_features <- function(body) {
 
 #' The features spanning a residue position
 #'
-#' Pure. Which annotated domains, sites, or regions contain a given residue,
-#' which is the question a variant reviewer actually asks.
+#' Needs no network. Returns the annotated domains, sites, or regions that
+#' contain a given residue.
 #'
 #' @param features A feature tibble from [uniprot_parse_features()].
 #' @param position A residue position.
@@ -225,7 +216,10 @@ uniprot_features_at <- function(features, position) {
 
 #' Diseases UniProt curates for an accession
 #'
-#' @param accession A UniProt accession, for example `"P04637"`.
+#' @param accession One UniProt accession, for example `"P04637"`. An isoform
+#'   suffix (`"P04637-2"`) is kept and a trailing version (`"P15056.255"`, the
+#'   form VEP writes) is dropped. Any other punctuation makes the accession
+#'   unusable and gives `no_data`. More than one value is an error.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
@@ -277,8 +271,8 @@ uniprot_diseases <- function(accession, ...) {
 #'
 #' From the EBI Proteins API, which is a different host to [uniprot_diseases()].
 #'
-#' @param accession A UniProt accession.
-#' @param types Feature types to request. Defaults to the set worth showing when
+#' @inheritParams uniprot_diseases
+#' @param types Feature types to request. Defaults to the set that helps when
 #'   placing a variant in a protein's architecture.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'

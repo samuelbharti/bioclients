@@ -1,9 +1,8 @@
 # PDBe: experimentally determined structures covering a protein.
 #
-# Ported from genescout/R/tools/pdbe.R.
-#
-# One GET to the SIFTS best-structures mapping, keyed by UniProt accession. Every
-# row is a real PDB accession, so the result is fully grounded.
+# The client makes one GET to the SIFTS best-structures mapping, keyed by
+# UniProt accession. Every row is a real PDB accession, so the result is fully
+# grounded.
 #
 # Endpoint: https://www.ebi.ac.uk/pdbe/api
 
@@ -12,11 +11,11 @@ PDBE_WEB <- "https://www.ebi.ac.uk/pdbe/entry/pdb"
 
 #' Turn a PDBe best-structures response into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
-#' @section One entry per structure, not per chain:
-#' The response is keyed by the accession, and each value is a list of **per
-#' chain** mappings. A single PDB entry therefore recurs once for every chain it
+#' @section One entry per structure:
+#' The response is keyed by the accession, and each value is a list of per-chain
+#' mappings. A single PDB entry therefore recurs once for every chain it
 #' resolved, so 3 structures across 12 chains arrive as 12 records. Counting them
 #' raw overstates structural coverage several-fold.
 #'
@@ -44,7 +43,7 @@ PDBE_WEB <- "https://www.ebi.ac.uk/pdbe/entry/pdb"
 pdbe_parse_structures <- function(body, accession = NA_character_) {
   records <- biohttp::pluck_at(body, accession)
   # PDBe keys the object by the accession it resolved, which is not always the
-  # exact string that was asked for. Fall back to the only value present.
+  # same string that was asked for. Fall back to the only value present.
   if (is.null(records) && length(body) > 0) {
     records <- body[[1]]
   }
@@ -56,12 +55,16 @@ pdbe_parse_structures <- function(body, accession = NA_character_) {
   if (!any(keep)) {
     return(NULL)
   }
+  # The kept ids go into a variable of their own. tibble() evaluates its
+  # columns in order, so `pdb_id[keep]` written after a `pdb_id` column would
+  # subset the column a second time and give each URL another row's id.
+  ids <- pdb_id[keep]
   tibble::tibble(
-    pdb_id = pdb_id[keep],
+    pdb_id = ids,
     method = col_chr(records, "experimental_method")[keep],
     resolution = col_num(records, "resolution")[keep],
     coverage = col_num(records, "coverage")[keep],
-    source_url = paste0(PDBE_WEB, "/", pdb_id[keep])
+    source_url = paste0(PDBE_WEB, "/", ids)
   )
 }
 

@@ -1,37 +1,25 @@
 # JensenLab DISEASES: disease-to-gene associations with a confidence score.
 #
-# Ported from genescout/R/tools/diseases.R.
-#
 # DISEASES publishes its associations in separate channels. Two are queried here:
 # `Knowledge`, which is curated, and `Textmining`, which is mined from the
 # literature. Each answers with its own confidence score on a 0 to 5 scale.
 #
-# THE RESPONSE IS AN ARRAY WHOSE FIRST ELEMENT IS THE DATA.
+# The body is a JSON array, and the associations are a map inside `[[1]]`,
+# keyed by Ensembl protein id. Element two is an empty object. Reading the top
+# level as the list of records finds two things, neither of them an
+# association, and reports zero genes for every disease with no error.
 #
-# The body is a JSON array, and the associations are a map inside `[[1]]`, keyed
-# by Ensembl protein id. Element two is an empty object. Reading the top level as
-# the list of records therefore finds two things, neither of which is an
-# association, and reports zero genes for every disease without failing.
-#
-# THE QUERY TYPE CODES ARE NOT SELF-DESCRIBING.
-#
-# `type1 = -26` means the id is a Disease Ontology term and `type2 = 9606` means
-# only human genes are wanted. Both are positional magic numbers in the API, so
-# they are named constants here.
-#
-# WHAT IS DELIBERATELY NOT HERE.
-#
-# The DOID itself. genescout resolves it upstream from the disease context, and
-# turning a disease name into an ontology id is a resolution step with its own
-# judgement in it.
+# The query type codes are positional numbers in the API: `type1 = -26` means
+# the id is a Disease Ontology term, and `type2 = 9606` means human genes only.
+# They are named constants below.
 #
 # Endpoint: https://api.jensenlab.org
 
 DISEASES_URL <- "https://api.jensenlab.org"
 DISEASES_WEB <- "https://diseases.jensenlab.org"
 
-# Curated knowledge and mined literature. Named, because a caller reading the
-# result needs to know which channel a score came from.
+# The curated channel and the text-mined channel. Each result row names its
+# channel, so a caller can tell where a score came from.
 DISEASES_CHANNELS <- c("Knowledge", "Textmining")
 
 # -26 selects a Disease Ontology term, 9606 selects human.
@@ -40,7 +28,7 @@ DISEASES_HUMAN_TAXON <- 9606L
 
 #' Turn one DISEASES channel response into a table
 #'
-#' Pure.
+#' Needs no network.
 #'
 #' @param body A parsed response from one DISEASES channel.
 #' @param channel The channel the body came from, recorded in the result.
@@ -60,13 +48,13 @@ DISEASES_HUMAN_TAXON <- 9606L
 #'
 #' @export
 diseases_parse_channel <- function(body, channel = NA_character_) {
-  # See the file header: the associations are one level down, not at the top.
+  # The associations sit in the first element of the array.
   entries <- if (is.list(body) && length(body) >= 1) body[[1]] else NULL
   if (is.null(entries) || length(entries) == 0) {
     return(NULL)
   }
   symbol <- col_chr(entries, "name")
-  # A score that is not a number is dropped by the is.finite() guard below. The
+  # A score that is not a number is dropped by the is.finite() check below. The
   # coercion warning that gets there first names neither the field nor the
   # service, so it is noise on a row that is already being discarded.
   score <- suppressWarnings(col_num(entries, "score"))
@@ -76,7 +64,7 @@ diseases_parse_channel <- function(body, channel = NA_character_) {
   }
   # The map is keyed by Ensembl protein id, which is the only grounding the
   # response carries for a row. vapply over a named list keeps those names on
-  # every column, so they are stripped here rather than in each caller.
+  # every column, so they are stripped here once.
   protein <- names(entries) %||% rep(NA_character_, length(entries))
   tibble::tibble(
     symbol = unname(symbol[keep]),
@@ -88,15 +76,14 @@ diseases_parse_channel <- function(body, channel = NA_character_) {
 
 #' Combine DISEASES channels, keeping the strongest score per gene
 #'
-#' Pure.
+#' Needs no network.
 #'
-#' @section This is a combining convention, not the source's own answer:
+#' @section The combined score:
 #' DISEASES scores each channel separately and does not publish a combined
 #' figure. Taking the maximum treats curated and mined evidence as
-#' interchangeable, which suits a screen looking for any support at all and
-#' suits nothing that cares where the support came from. Use
-#' [diseases_channel()] and keep the channels apart if that distinction
-#' matters.
+#' interchangeable, which suits a screen that looks for any support at all. To
+#' know where the support came from, use [diseases_channel()] and keep the
+#' channels separate.
 #'
 #' @param tables A list of tibbles from [diseases_parse_channel()]. `NULL`
 #'   entries are ignored.
@@ -214,11 +201,10 @@ diseases_query <- function(doid, limit) {
 #' @inheritParams diseases_channel
 #'
 #' @section A failed channel fails the call:
-#' If either channel errors, its envelope is returned rather than a combined
-#' score built from the other one. A result that silently dropped the curated
-#' channel would look like a weaker association rather than a partial answer,
-#' and the envelope has no status that says "half of this is missing". Call
-#' [diseases_channel()] per channel to handle the halves separately.
+#' If either channel errors, the call returns that channel's envelope. A score
+#' built from the other channel alone would look like a weaker association, and
+#' the envelope has no status for a partial answer. Call [diseases_channel()]
+#' once per channel to handle each one on its own.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
 #'   [diseases_merge_channels()], with `source_url` added.

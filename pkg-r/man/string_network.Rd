@@ -31,16 +31,15 @@ A biohttp envelope whose \code{data} is a list of \code{edges} (see
 \code{n_dropped}.
 }
 \description{
-High-confidence edges among the genes you asked about, with the endpoints
-reconciled back to your symbols.
+Returns the high-confidence edges among the given genes, with the endpoints
+reconciled back to the queried symbols.
 }
 \section{Knowing what was asked}{
 
-The result carries \code{queried}, the exact symbol set STRING was asked about
-after the 500-identifier cap, plus \code{truncated} and \code{n_dropped}. That is
-what lets a caller tell a gene measured to have no partners from a gene that
-was never sent. Reporting the second as the first would invent a negative
-result.
+The result carries \code{queried}, the symbol set sent to STRING after the
+500-identifier cap, plus \code{truncated} and \code{n_dropped}. With them a caller can
+tell a gene measured to have no partners from a gene that was never sent.
+Reporting the second as the first would invent a negative result.
 }
 
 \examples{

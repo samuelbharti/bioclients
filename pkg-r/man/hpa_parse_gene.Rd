@@ -16,7 +16,7 @@ A one-row tibble of \code{symbol}, \code{ensembl}, \code{uniprot}, \code{protein
 \code{disease_involvement}, and \code{source_url}. \code{NULL} when the record is empty.
 }
 \description{
-Pure.
+Needs no network.
 }
 \details{
 \code{protein_class} and \code{disease_involvement} are list columns, because a gene

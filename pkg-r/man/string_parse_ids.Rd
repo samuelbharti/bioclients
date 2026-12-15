@@ -14,7 +14,7 @@ A tibble of \code{query}, \code{preferred}, and \code{string_id}, with \code{que
 \code{preferred} upper-cased.
 }
 \description{
-Pure. One row per queried identifier.
+Needs no network. One row per queried identifier.
 }
 \examples{
 body <- list(list(

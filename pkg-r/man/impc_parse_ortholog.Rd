@@ -15,7 +15,7 @@ has no IMPC mouse ortholog, which includes a document carrying no usable
 accession.
 }
 \description{
-Pure.
+Needs no network.
 }
 \examples{
 body <- list(response = list(docs = list(

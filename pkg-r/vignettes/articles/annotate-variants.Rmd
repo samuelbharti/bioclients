@@ -1,0 +1,284 @@
+---
+title: "Annotate a list of variants"
+---
+
+A sequencing report or a VCF gives you variants as a chromosome, a position, a
+reference allele and an alternate allele. The first questions about each one
+are the same: which gene and what change, how common it is, and what ClinVar
+says about it. Three services answer them, and each takes a different key:
+Ensembl VEP and gnomAD take the coordinates, and ClinVar takes a search term.
+
+This article builds one table with one row per variant from all three. Two
+things make that harder than it looks. The rows have to stay aligned across
+three services, and an rsID names a position, not an allele, so a lookup by
+rsID can return the wrong variant.
+
+
+``` r
+library(bioclients)
+library(dplyr)
+```
+
+## The input
+
+Five variants on GRCh38. They are well studied, so every answer below can be
+checked against what is already known about them.
+
+
+``` r
+variants <- tibble::tribble(
+  ~chrom, ~pos,      ~ref,   ~alt,
+  "7",    140753336, "A",    "T",
+  "17",   7675088,   "C",    "T",
+  "13",   32340300,  "GT",   "G",
+  "7",    117559590, "ATCT", "A",
+  "17",   7676154,   "G",    "C"
+)
+```
+
+## Consequence, from Ensembl VEP
+
+`vep_variants_all()` takes any number of variants and splits them into requests
+of at most 200, the most VEP accepts in one. The default flags ask for the
+MANE transcript and AlphaMissense. HGVS notation, CADD and REVEL are extra
+flags, added to the defaults. The CADD and REVEL plugins make VEP slower, so
+the call raises the request timeout from its default of 20 seconds to two
+minutes:
+
+
+``` r
+vep <- vep_variants_all(
+  variants$chrom,
+  variants$pos,
+  variants$ref,
+  variants$alt,
+  options = c(vep_default_options(), list(hgvs = 1, CADD = 1, REVEL = 1)),
+  timeout = 120
+)
+vep$status
+#> [1] "ok"
+vep_tbl <- biohttp::body_or_null(vep)
+vep_tbl |>
+  select(key, gene, consequence, impact, hgvsp, rsid)
+#> # A tibble: 5 × 6
+#>   key                gene  consequence        impact   hgvsp                         rsid
+#>   <chr>              <chr> <chr>              <chr>    <chr>                         <chr>
+#> 1 7-140753336-A-T    BRAF  missense_variant   MODERATE ENSP00000493543.1:p.Val600Glu rs11…
+#> 2 17-7675088-C-T     TP53  missense_variant   MODERATE ENSP00000269305.4:p.Arg175His rs28…
+#> 3 13-32340300-GT-G   BRCA2 frameshift_variant HIGH     ENSP00000369497.3:p.Ser1982A… rs80…
+#> 4 7-117559590-ATCT-A CFTR  inframe_deletion   MODERATE ENSP00000003084.6:p.Phe508del rs11…
+#> 5 17-7676154-G-C     TP53  missense_variant   MODERATE ENSP00000269305.4:p.Pro72Arg  rs10…
+```
+
+VEP reports every transcript a variant touches. The parser keeps one per
+variant, the MANE Select transcript when there is one, so the table has one row
+per input. The scores sit on the same row:
+
+
+``` r
+vep_tbl |>
+  select(gene, alphamissense, alphamissense_class, cadd_phred, revel)
+#> # A tibble: 5 × 5
+#>   gene  alphamissense alphamissense_class cadd_phred  revel
+#>   <chr>         <dbl> <chr>                    <dbl>  <dbl>
+#> 1 BRAF         0.993  likely_pathogenic         29.8 NA
+#> 2 TP53         0.986  likely_pathogenic         25.9  0.922
+#> 3 BRCA2       NA      <NA>                      29   NA
+#> 4 CFTR        NA      <NA>                      17.6 NA
+#> 5 TP53         0.0724 likely_benign             12.9  0.368
+```
+
+The predictors only score what they were built for. AlphaMissense and REVEL
+score missense changes, so the frameshift and the in-frame deletion get `NA`
+from both. REVEL is `NA` for BRAF V600E as well, although it is a missense
+change. VEP reports REVEL per transcript, and for this variant only
+ENST00000288602 has a score (0.931), not the MANE Select transcript
+ENST00000646891 that the parser keeps. A missing score is not a low score.
+
+## Frequency, from gnomAD
+
+gnomAD takes a variant id of the form `chrom-pos-ref-alt`. One id names one
+allele, so there is no ambiguity here:
+
+
+``` r
+ids <- gnomad_variant_id(variants$chrom, variants$pos, variants$ref, variants$alt)
+freq <- gnomad_frequencies(ids)
+freq$status
+#> [1] "ok"
+freq_tbl <- biohttp::body_or_null(freq)
+freq_tbl |>
+  select(variant_id, exome_af, genome_af, grpmax_af, grpmax_id, faf95)
+#> # A tibble: 5 × 6
+#>   variant_id           exome_af   genome_af  grpmax_af grpmax_id       faf95
+#>   <chr>                   <dbl>       <dbl>      <dbl> <chr>           <dbl>
+#> 1 7-140753336-A-T    0.00000137 NA          0.0000116  sas       NA
+#> 2 17-7675088-C-T     0.00000410  0.00000657 0.00000593 nfe        0.00000194
+#> 3 13-32340300-GT-G   0.000136    0.000171   0.0000297  nfe        0.0000376
+#> 4 7-117559590-ATCT-A 0.0124      0.00788    0.0149     nfe        0.0148
+#> 5 17-7676154-G-C     0.716       0.627      0.748      nfe        0.746
+```
+
+`grpmax_af` is the frequency in the genetic ancestry group where the variant is
+most common, and `grpmax_id` names that group. Like gnomAD, the package leaves
+out the groups with strong founder effects when it picks that group. `faf95` is
+the filtering allele frequency: the frequency you can be 95% sure the true one
+is above, taking the higher of the exome and genome values. It is the column to
+filter on, because a variant seen a few times in a small group can have a high
+point estimate by chance.
+
+## Classification, from ClinVar
+
+The ClinVar client takes a search term, and the term most pipelines have at
+this point is the rsID that VEP returned. But an rsID names a position, and one
+position can carry several alleles. The BRAF rsID shows the problem:
+
+
+``` r
+braf <- clinvar_classification("rs113488022")
+biohttp::body_or_null(braf) |>
+  select(accession, title, significance, n_matches)
+#> # A tibble: 1 × 4
+#>   accession    title                                     significance n_matches
+#>   <chr>        <chr>                                     <chr>            <int>
+#> 1 VCV000040389 NM_004333.6(BRAF):c.1799T>G (p.Val600Gly) Pathogenic           2
+```
+
+The variant asked for is A>T, which is p.Val600Glu. The record returned is
+p.Val600Gly, a different allele at the same position. `n_matches` is 2, which is
+the warning: the term matched two records and the first was kept.
+
+The `allele` argument picks the record with a given protein change. VEP has
+already given that change for every variant, in `hgvsp`:
+
+
+``` r
+protein_change <- sub(".*:", "", vep_tbl$hgvsp)
+protein_change
+#> [1] "p.Val600Glu"         "p.Arg175His"         "p.Ser1982ArgfsTer22"
+#> [4] "p.Phe508del"         "p.Pro72Arg"
+```
+
+With the allele named, the BRAF lookup returns the right record:
+
+
+``` r
+v600e <- biohttp::body_or_null(
+  clinvar_classification("rs113488022", allele = protein_change[[1]])
+)
+v600e |>
+  select(accession, title, n_matches)
+#> # A tibble: 1 × 3
+#>   accession    title                                     n_matches
+#>   <chr>        <chr>                                         <int>
+#> 1 VCV000013961 NM_004333.6(BRAF):c.1799T>A (p.Val600Glu)         1
+```
+
+A record can carry three classifications. `significance` is the germline one,
+and for V600E it is conflicting. V600E matters as a somatic driver in cancer,
+and the somatic classifications are in two more columns:
+
+
+``` r
+v600e |>
+  select(significance, clinical_impact, oncogenicity)
+#> # A tibble: 1 × 3
+#>   significance                                 clinical_impact oncogenicity
+#>   <chr>                                        <chr>           <chr>
+#> 1 Conflicting classifications of pathogenicity Tier I - Strong Oncogenic
+```
+
+The same call for every variant, keeping a row of `NA` when ClinVar has no
+match, so the table stays one row per input:
+
+
+``` r
+clinvar_row <- function(rsid, change) {
+  res <- clinvar_classification(rsid, allele = change)
+  if (res$status != "ok") {
+    return(tibble::tibble(
+      clinvar = NA_character_,
+      significance = NA_character_,
+      clinvar_status = res$status
+    ))
+  }
+  tibble::tibble(
+    clinvar = res$data$accession,
+    significance = res$data$significance,
+    clinvar_status = res$status
+  )
+}
+
+clin_tbl <- bind_rows(Map(clinvar_row, vep_tbl$rsid, protein_change))
+clin_tbl
+#> # A tibble: 5 × 3
+#>   clinvar      significance                                 clinvar_status
+#>   <chr>        <chr>                                        <chr>
+#> 1 VCV000013961 Conflicting classifications of pathogenicity ok
+#> 2 VCV000012374 Pathogenic                                   ok
+#> 3 VCV000009325 Pathogenic                                   ok
+#> 4 VCV000007105 Pathogenic                                   ok
+#> 5 VCV000012351 Benign                                       ok
+```
+
+## One table
+
+Every step returned one row per input, in input order, so the three tables can
+be bound side by side. A check that the keys agree costs one line and catches a
+mistake before it reaches a report:
+
+
+``` r
+stopifnot(identical(vep_tbl$key, freq_tbl$variant_id))
+
+annotated <- bind_cols(
+  vep_tbl |> select(key, gene, consequence, impact, hgvsp = hgvsp),
+  freq_tbl |> select(grpmax_af, faf95),
+  clin_tbl |> select(clinvar, significance)
+) |>
+  mutate(hgvsp = sub(".*:", "", hgvsp))
+annotated
+#> # A tibble: 5 × 9
+#>   key               gene  consequence impact hgvsp grpmax_af    faf95 clinvar significance
+#>   <chr>             <chr> <chr>       <chr>  <chr>     <dbl>    <dbl> <chr>   <chr>
+#> 1 7-140753336-A-T   BRAF  missense_v… MODER… p.Va…   1.16e-5 NA       VCV000… Conflicting…
+#> 2 17-7675088-C-T    TP53  missense_v… MODER… p.Ar…   5.93e-6  1.94e-6 VCV000… Pathogenic
+#> 3 13-32340300-GT-G  BRCA2 frameshift… HIGH   p.Se…   2.97e-5  3.76e-5 VCV000… Pathogenic
+#> 4 7-117559590-ATCT… CFTR  inframe_de… MODER… p.Ph…   1.49e-2  1.48e-2 VCV000… Pathogenic
+#> 5 17-7676154-G-C    TP53  missense_v… MODER… p.Pr…   7.48e-1  7.46e-1 VCV000… Benign
+```
+
+## Filtering
+
+A common first filter keeps protein-altering variants that are rare in every
+ancestry group:
+
+
+``` r
+annotated |>
+  filter(impact %in% c("HIGH", "MODERATE"), is.na(faf95) | faf95 < 0.001)
+#> # A tibble: 3 × 9
+#>   key              gene  consequence  impact hgvsp grpmax_af    faf95 clinvar significance
+#>   <chr>            <chr> <chr>        <chr>  <chr>     <dbl>    <dbl> <chr>   <chr>
+#> 1 7-140753336-A-T  BRAF  missense_va… MODER… p.Va…   1.16e-5 NA       VCV000… Conflicting…
+#> 2 17-7675088-C-T   TP53  missense_va… MODER… p.Ar…   5.93e-6  1.94e-6 VCV000… Pathogenic
+#> 3 13-32340300-GT-G BRCA2 frameshift_… HIGH   p.Se…   2.97e-5  3.76e-5 VCV000… Pathogenic
+```
+
+Two variants drop out, for different reasons. The TP53 variant at position
+7676154 is common, with a filtering frequency of 0.75, and ClinVar calls it
+benign. The CFTR in-frame deletion drops out too, although ClinVar calls it
+pathogenic. Its filtering frequency is above 1%, and it is the most common CFTR
+variant in cystic fibrosis. A carrier frequency that high is expected for a
+recessive disease, so a frequency cut-off has to follow the inheritance model
+you are testing. The package gives you the numbers. The threshold is your
+decision.
+
+## Summary
+
+- Keep each batch result in input order and bind by position. A check on the
+  keys makes a misalignment fail loudly.
+- Look ClinVar up by an allele, not a position. An SPDI or a VCV accession
+  names one record. An rsID with `allele` set to the protein change works when
+  that is all you have.
+- Filter on `faf95`, and choose the threshold for the inheritance model.

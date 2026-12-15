@@ -7,7 +7,8 @@
 impc_mouse_ortholog(symbol, ...)
 }
 \arguments{
-\item{symbol}{A human gene symbol, for example \code{"NF1"}.}
+\item{symbol}{A human gene symbol, for example \code{"NF1"}, in HGNC case. IMPC
+matches the case, so \code{"C9orf72"} is found and \code{"C9ORF72"} is not.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }

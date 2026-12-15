@@ -1,6 +1,6 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported PDBe fixture parses to distinct structures", {
+test_that("the recorded PDBe fixture parses to distinct structures", {
   body <- read_fixture("pdbe_nf1.json")
   out <- pdbe_parse_structures(body, "P21359")
 
@@ -24,8 +24,27 @@ test_that("a structure is counted once however many chains it resolved", {
   out <- pdbe_parse_structures(body, "P21359")
 
   expect_false(any(duplicated(out$pdb_id)))
-  # More raw records than distinct structures, which is the point.
+  # The fixture has more raw records than distinct structures.
   expect_true(length(body[["P21359"]]) > nrow(out))
+})
+
+test_that("every source_url points at its own structure", {
+  # tibble() evaluates its columns in order, so a source_url built from
+  # `pdb_id[keep]` after the pdb_id column exists would subset the ids twice.
+  # The first row would still match, so every row is checked.
+  body <- list(
+    P00000 = list(
+      list(pdb_id = "1abc", chain_id = "A"),
+      list(pdb_id = "1abc", chain_id = "B"),
+      list(pdb_id = "2def", chain_id = "A"),
+      list(pdb_id = "3ghi", chain_id = "A"),
+      list(pdb_id = "3ghi", chain_id = "B")
+    )
+  )
+  out <- pdbe_parse_structures(body, "P00000")
+
+  expect_identical(out$pdb_id, c("1abc", "2def", "3ghi"))
+  expect_identical(basename(out$source_url), out$pdb_id)
 })
 
 test_that("the first occurrence is kept, which is PDBe's best chain", {
@@ -45,7 +64,7 @@ test_that("the first occurrence is kept, which is PDBe's best chain", {
 
 test_that("the body is read even when keyed by a different accession", {
   # PDBe keys the object by the accession it resolved, which is not always the
-  # exact string asked for.
+  # same string asked for.
   body <- list(P21359 = list(list(pdb_id = "7pgp", coverage = 1)))
   expect_identical(pdbe_parse_structures(body, "P99999")$pdb_id, "7pgp")
 })

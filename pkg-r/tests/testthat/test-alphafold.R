@@ -1,6 +1,6 @@
-# --- The ported fixture, which must pass unchanged ---------------------------
+# --- The recorded fixture ---------------------------------------------------
 
-test_that("the ported AlphaFold fixture parses to the model metadata", {
+test_that("the recorded AlphaFold fixture parses to the model metadata", {
   body <- read_fixture("alphafold_p15056.json")
   out <- alphafold_parse_model(body, "P15056")
 
@@ -58,8 +58,9 @@ test_that("alphafold_model returns an ok envelope carrying the table", {
 })
 
 test_that("the metadata lookup downloads no coordinates", {
-  # A caller asking whether a model exists must not pull a multi-megabyte
-  # structure file to find out. One request, to the prediction endpoint.
+  # A caller asking whether a model exists should not have to pull a
+  # multi-megabyte structure file to find out. The call makes one request, to
+  # the prediction endpoint.
   reset_transport()
   urls <- character()
   httr2::local_mocked_responses(function(req) {
@@ -74,7 +75,9 @@ test_that("the metadata lookup downloads no coordinates", {
   expect_false(grepl("\\.pdb$", urls[1]))
 })
 
-test_that("an accession is sanitized before it reaches the url path", {
+test_that("an accession is checked before it reaches the url path", {
+  # A path-like value is refused, not stripped and joined into an accession
+  # nobody asked for. A lower-case accession is upper-cased.
   reset_transport()
   urls <- character()
   httr2::local_mocked_responses(function(req) {
@@ -82,9 +85,12 @@ test_that("an accession is sanitized before it reaches the url path", {
     mock_json('[{"pdbUrl":"https://example.org/x.pdb"}]')
   })
 
-  alphafold_model("p15056/../../etc")
+  expect_identical(alphafold_model("p15056/../../etc")$status, "no_data")
+  expect_length(urls, 0)
 
-  expect_match(urls[1], "/P15056ETC$")
+  alphafold_model("p15056")
+
+  expect_match(urls[1], "/P15056$")
 })
 
 test_that("a blank accession is no_data and never reaches the network", {
