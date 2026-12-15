@@ -1,0 +1,119 @@
+---
+title: "Place a missense variant on the protein"
+---
+
+A missense variant changes one amino acid. Whether that matters depends on
+where the residue sits: in a domain or a loop, in a region solved by
+crystallography or one no structure covers, at a position where other changes
+are already known. Each of those facts lives in a different service, and each
+service keys proteins on a UniProt accession and a residue number.
+
+This article collects them for one variant, TP53 c.524G>A, p.Arg175His, starting
+from its genomic coordinates.
+
+```{r setup, message = FALSE}
+library(bioclients)
+library(dplyr)
+```
+
+## From coordinates to a residue
+
+Ensembl VEP gives the gene, the transcript and the residue:
+
+```{r vep}
+vep <- vep_variants("17", 7675088, "C", "T", options = c(vep_default_options(), list(hgvs = 1)))
+variant <- biohttp::body_or_null(vep)
+variant |>
+  select(gene, transcript, mane, protein_pos, amino_acids, hgvsp)
+```
+
+VEP numbers the residue on the transcript it picked. UniProt numbers residues on
+its canonical isoform. The two agree when the transcript encodes the canonical
+isoform, as the MANE Select transcript of TP53 does. For a gene where they may
+differ, check the isoform before you trust a residue number.
+
+MyGene gives the UniProt accession:
+
+```{r accession}
+gene <- biohttp::body_or_null(mygene_gene(variant$gene))
+accession <- gene$uniprot
+position <- as.integer(variant$protein_pos)
+accession
+position
+```
+
+## Domains and regions, from UniProt
+
+`uniprot_features()` fetches the protein's annotated features, and
+`uniprot_features_at()` keeps the ones that span a residue:
+
+```{r features}
+features <- biohttp::body_or_null(uniprot_features(accession))
+uniprot_features_at(features, position)
+```
+
+Residue 175 sits in the DNA-binding domain and in several regions that mediate
+binding to other proteins.
+
+## Diseases, from UniProt
+
+```{r diseases}
+diseases <- biohttp::body_or_null(uniprot_diseases(accession))
+diseases |>
+  select(name, acronym, causal)
+```
+
+`causal` separates diseases UniProt says variants in this gene cause from those
+it says they may be involved in.
+
+## Other changes at the same residue, from ProtVar
+
+A residue where other substitutions have been seen, and classified, tells you
+more than the variant alone. ProtVar lists every change observed at a position
+and the databases that report it:
+
+```{r population}
+biohttp::body_or_null(protvar_population(accession, position))
+```
+
+## Structure, from AlphaFold and PDBe
+
+AlphaFold has a predicted model for nearly every human protein. The client
+returns the model files and the mean pLDDT, AlphaFold's confidence score from 0
+to 100 averaged over the whole chain:
+
+```{r alphafold}
+biohttp::body_or_null(alphafold_model(accession)) |>
+  select(accession, version, mean_plddt, cif_url)
+```
+
+The mean hides a lot. TP53 has disordered regions at both ends, and those pull
+the mean down even where the folded core is predicted well. The per-residue
+values are in the model file, in the B-factor column.
+
+PDBe lists the experimental structures that cover the protein, one row per
+structure:
+
+```{r pdbe}
+structures <- biohttp::body_or_null(pdbe_structures(accession))
+nrow(structures)
+count(structures, method, sort = TRUE)
+structures |>
+  arrange(resolution) |>
+  select(pdb_id, method, resolution, coverage) |>
+  head(5)
+```
+
+`coverage` is the fraction of the UniProt sequence the structure covers, so a
+structure with low coverage may not include residue 175. PDBe sorts the
+structures by coverage, then by resolution, and the rows keep that order.
+
+## Summary
+
+- Get the residue from VEP, and the accession from MyGene. Check that the
+  transcript and the UniProt isoform agree on numbering.
+- `uniprot_features_at()` places a residue in the protein's annotated domains
+  and regions.
+- `protvar_population()` shows the other changes seen at the same residue.
+- AlphaFold and PDBe show whether there is a model or a solved structure to look
+  at the residue in.

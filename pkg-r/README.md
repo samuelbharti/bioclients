@@ -100,6 +100,25 @@ Every client exports its parser separately, so a caller that already holds a
 response body never has to make the request again, and every parser is tested
 against a stored body instead of a live service.
 
+## Articles
+
+[Services by category](https://www.samuelbharti.com/bioclients/articles/services.html)
+lists the 29 services grouped by the question they answer, with the identifier
+each one takes. Worked examples, run against the live services:
+
+- [Get started](https://www.samuelbharti.com/bioclients/articles/bioclients.html):
+  the envelope, batch calls, identifiers and parsers.
+- [Annotate a list of variants](https://www.samuelbharti.com/bioclients/articles/annotate-variants.html):
+  Ensembl VEP, gnomAD and ClinVar in one table, one row per variant.
+- [Profile a list of candidate genes](https://www.samuelbharti.com/bioclients/articles/gene-list.html):
+  constraint, curated validity and disease association for each gene.
+- [From a disease to a gene list](https://www.samuelbharti.com/bioclients/articles/disease-genes.html):
+  what Open Targets, ClinGen and PanelApp each say about one disease.
+- [Place a missense variant on the protein](https://www.samuelbharti.com/bioclients/articles/protein-context.html):
+  domains, structures and other changes at one residue.
+- [Large jobs](https://www.samuelbharti.com/bioclients/articles/large-jobs.html):
+  failed requests, caching and rate limits.
+
 ## Known service quirks
 
 Behaviour that cost real debugging time to establish is recorded as a comment at

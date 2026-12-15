@@ -1,0 +1,185 @@
+---
+title: "From a disease to a gene list"
+---
+
+Going from a disease to a list of genes is a common first step: for a
+diagnostic panel, for filtering a patient's variants, or for a literature
+review. Several services answer the question, and they answer it differently.
+Open Targets scores every gene with any kind of evidence. ClinGen curates a
+small number of gene-disease pairs in depth. PanelApp holds the gene panels
+that Genomics England and the NHS Genomic Medicine Service test.
+
+This article asks all three about Marfan syndrome and compares the answers. The
+package fetches and parses. Deciding which genes go on your list is the part
+that stays with you, and the comparison shows why.
+
+```{r setup, message = FALSE}
+library(bioclients)
+library(dplyr)
+```
+
+## Name the disease
+
+Every service keys diseases on an ontology id. Open Targets turns free text into
+ranked candidates:
+
+```{r resolve}
+matches <- biohttp::body_or_null(opentargets_resolve_disease("Marfan syndrome"))
+matches |>
+  select(id, name)
+```
+
+The first match is the one meant here. Its id is a MONDO id, written with an
+underscore:
+
+```{r disease-id}
+disease_id <- matches$id[[1]]
+disease_id
+```
+
+## Open Targets: every gene with any evidence
+
+```{r targets}
+targets <- biohttp::body_or_null(opentargets_disease_targets(disease_id, size = 15))
+targets |>
+  select(symbol, score)
+```
+
+FBN1 comes first, as it should. Further down are genes such as AGTR1, ADRB1 and
+ACE, which are not known causes of Marfan syndrome. The association score
+combines several kinds of evidence, and one of them is drugs: a gene whose
+product a drug acts on picks up evidence from trials of that drug in the
+disease. AGTR1 shows it:
+
+```{r drugs}
+agtr1 <- biohttp::body_or_null(opentargets_drugs(targets$ensembl_id[targets$symbol == "AGTR1"]))
+mentions_marfan <- vapply(
+  agtr1$disease_ids,
+  function(ids) disease_id %in% ids,
+  logical(1)
+)
+agtr1$drug[mentions_marfan]
+```
+
+Losartan and irbesartan block the angiotensin II type 1 receptor, which AGTR1
+encodes. For a list of disease-causing genes, the Open Targets score alone is
+the wrong filter.
+
+## ClinGen: curated, and few
+
+ClinGen publishes its gene-disease validity curations as one file.
+`clingen_gene_validity()` downloads it, and `clingen_validity_for()` or a plain
+filter selects the rows you want. ClinGen writes MONDO ids with a colon, so the
+Open Targets id has to be converted first:
+
+```{r clingen}
+validity <- biohttp::body_or_null(clingen_gene_validity())
+
+mondo <- sub("_", ":", disease_id)
+validity |>
+  filter(mondo == !!mondo) |>
+  select(gene, disease, moi, classification)
+```
+
+One gene, with the strongest classification there is. Expert curation is slow,
+so ClinGen answers fewer questions, but each answer has been reviewed against a
+published standard.
+
+## PanelApp: what a clinical lab tests
+
+PanelApp has no Marfan syndrome panel. The relevant panel is named for the
+clinical presentation, an aortic aneurysm, so a search on the disease name alone
+finds nothing. PanelApp's own search parameter does not filter the index, so
+`panelapp_all_panels()` walks the whole index and you match it yourself, on
+the panel name and on the disorders each panel lists:
+
+```{r panelapp-index}
+panels <- biohttp::body_or_null(panelapp_all_panels())
+nrow(panels)
+
+lists_marfan <- vapply(
+  panels$disorders,
+  function(d) any(grepl("marfan", d, ignore.case = TRUE)),
+  logical(1)
+)
+panels |>
+  filter(grepl("aort", name, ignore.case = TRUE) | lists_marfan) |>
+  select(id, name, version)
+```
+
+The panel marked GMS is the one the NHS Genomic Medicine Service uses. Each
+gene on a panel has a traffic-light rating, and green means the evidence is
+strong enough for diagnostic use:
+
+```{r panelapp-panel}
+gms_id <- panels$id[grepl("aort", panels$name, ignore.case = TRUE) &
+  grepl("GMS", panels$name)]
+panel <- biohttp::body_or_null(panelapp_panel(gms_id))
+count(panel, level)
+
+green <- panel$symbol[panel$level == "green"]
+green
+```
+
+The client returns red and amber genes too. Dropping them is a choice the
+caller makes, as it is here.
+
+## Side by side
+
+One row per gene that any of the three named, with a column for each source:
+
+```{r compare}
+compare <- tibble::tibble(
+  symbol = unique(c(targets$symbol, green, "FBN1"))
+) |>
+  mutate(
+    open_targets_top15 = symbol %in% targets$symbol,
+    panelapp_green = symbol %in% green,
+    clingen_marfan = symbol %in% validity$gene[validity$mondo == mondo]
+  )
+
+compare |>
+  filter(open_targets_top15) |>
+  arrange(desc(panelapp_green))
+```
+
+Seven genes are in the Open Targets top 15 and green on the panel. Only FBN1 is
+in all three sources. For the genes that only Open Targets lists, the same
+check as for AGTR1 shows which drugs tested in Marfan syndrome act on them:
+
+```{r only-ot}
+marfan_drugs <- function(symbol) {
+  res <- opentargets_drugs(targets$ensembl_id[targets$symbol == symbol])
+  if (res$status != "ok") {
+    return("")
+  }
+  hit <- vapply(res$data$disease_ids, function(ids) disease_id %in% ids, logical(1))
+  toString(unique(res$data$drug[hit]))
+}
+only_ot <- compare$symbol[compare$open_targets_top15 & !compare$panelapp_green]
+tibble::tibble(symbol = only_ot, marfan_drugs = vapply(only_ot, marfan_drugs, ""))
+```
+
+Half of them are drug targets. The other half have no drug for Marfan
+syndrome, and their scores come from other kinds of evidence.
+
+The comparison also runs the other way:
+
+```{r panel-only}
+sum(compare$panelapp_green & !compare$open_targets_top15)
+```
+
+That is 28 of the 35 green genes. The panel is for thoracic aortic aneurysm
+and dissection from any cause, the disorder PanelApp lists for it, so it
+covers more than Marfan syndrome.
+
+## Summary
+
+- Resolve free text to an ontology id first, and watch the format: Open Targets
+  writes `MONDO_0007947`, ClinGen writes `MONDO:0007947`.
+- An association score is evidence of any kind, drugs included. Check what a
+  high score is made of before using it as a filter.
+- Curated sources are smaller and slower to grow. A gene missing from ClinGen
+  may not have been curated yet.
+- Panels are named for the clinical question. Search the disorders they list,
+  not only their names.

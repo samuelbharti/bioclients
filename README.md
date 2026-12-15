@@ -70,6 +70,25 @@ biohttp::body_or_null(res)
 A miss keeps its row, because a shorter table silently shifts every row after it
 onto the wrong gene.
 
+## Articles
+
+[Services by category](https://www.samuelbharti.com/bioclients/articles/services.html)
+lists the 29 services grouped by the question they answer, with the identifier
+each one takes. Worked examples, run against the live services:
+
+- [Get started](https://www.samuelbharti.com/bioclients/articles/bioclients.html):
+  the envelope, batch calls, identifiers and parsers.
+- [Annotate a list of variants](https://www.samuelbharti.com/bioclients/articles/annotate-variants.html):
+  Ensembl VEP, gnomAD and ClinVar in one table, one row per variant.
+- [Profile a list of candidate genes](https://www.samuelbharti.com/bioclients/articles/gene-list.html):
+  constraint, curated validity and disease association for each gene.
+- [From a disease to a gene list](https://www.samuelbharti.com/bioclients/articles/disease-genes.html):
+  what Open Targets, ClinGen and PanelApp each say about one disease.
+- [Place a missense variant on the protein](https://www.samuelbharti.com/bioclients/articles/protein-context.html):
+  domains, structures and other changes at one residue.
+- [Large jobs](https://www.samuelbharti.com/bioclients/articles/large-jobs.html):
+  failed requests, caching and rate limits.
+
 ## Motivation
 
 Apps that annotate genes and variants tend to carry their own copy of each

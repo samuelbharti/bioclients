@@ -1,0 +1,206 @@
+---
+title: "Profile a list of candidate genes"
+---
+
+A screen, a linkage region or a colleague hands you a list of genes. Before
+reading papers about any of them, it helps to put the same few facts side by
+side for each one: how tolerant the gene is to loss of function, whether an
+expert panel has curated a disease for it, and which disease the literature and
+data most often tie it to.
+
+This article builds that table for a short list. It also shows the problems a
+real list brings: aliases, a typo, and a gene with more than one Ensembl id.
+
+
+``` r
+library(bioclients)
+library(dplyr)
+```
+
+## Start from MyGene
+
+The list mixes official symbols with an alias, `p53`, and has one entry that is
+not a gene at all:
+
+
+``` r
+candidates <- c("NF1", "PTEN", "p53", "BRCA1", "TTN", "HLA-A", "NOT_A_GENE")
+
+ids <- biohttp::body_or_null(mygene_genes(candidates))
+ids |>
+  mutate(query = candidates, .before = 1) |>
+  select(query, symbol, entrez, ensembl_gene, uniprot)
+#> # A tibble: 7 × 5
+#>   query      symbol     entrez ensembl_gene    uniprot
+#>   <chr>      <chr>      <chr>  <chr>           <chr>
+#> 1 NF1        NF1        4763   ENSG00000196712 P21359
+#> 2 PTEN       PTEN       5728   ENSG00000171862 P60484
+#> 3 p53        TP53       7157   ENSG00000141510 P04637
+#> 4 BRCA1      BRCA1      672    ENSG00000012048 P38398
+#> 5 TTN        TTN        7273   ENSG00000155657 Q8WZ42
+#> 6 HLA-A      HLA-A      3105   ENSG00000206503 P04439
+#> 7 NOT_A_GENE NOT_A_GENE <NA>   <NA>            <NA>
+```
+
+Every later step needs one of these columns, so this table is the spine of the
+profile. Three details in it matter:
+
+- `p53` resolved to TP53. MyGene's own ranking can put a different gene first
+  for an alias, so the client prefers a hit whose official symbol equals the
+  query and falls back to MyGene's best hit only when none does.
+- `NOT_A_GENE` kept its row, filled with `NA`. Every later table is bound to
+  this one by position, so a dropped row would shift every gene after it.
+- HLA-A has eight Ensembl ids in MyGene, seven of them on alternate haplotypes
+  of the MHC region. The client keeps the one on chromosome 6 itself, which is
+  the id Open Targets and the Human Protein Atlas know.
+
+The rest of the article works on the genes that resolved:
+
+
+``` r
+found <- filter(ids, !is.na(entrez))
+```
+
+## Constraint, from gnomAD
+
+`gnomad_constraints()` asks for every gene in one request, or a few for a long
+list. It takes official symbols, so pass the resolved `symbol` column and not
+the raw input:
+
+
+``` r
+constraint <- biohttp::body_or_null(gnomad_constraints(found$symbol))
+constraint |>
+  select(symbol, pli, loeuf, mis_z)
+#> # A tibble: 6 × 4
+#>   symbol        pli loeuf mis_z
+#>   <chr>       <dbl> <dbl> <dbl>
+#> 1 NF1    1.000e+  0 0.435  9.31
+#> 2 PTEN   3.38 e-  1 0.597  5.21
+#> 3 TP53   1.000e+  0 0.418  1.12
+#> 4 BRCA1  5.52 e- 38 0.928  1.73
+#> 5 TTN    3.98 e-115 0.494  5.40
+#> 6 HLA-A  1.64 e-  7 0.956  1.91
+```
+
+LOEUF is the upper bound of the observed over expected ratio for
+loss-of-function variants. A low value means the gene has fewer such variants
+in the population than expected, so losing one copy is likely to be harmful.
+The two measures can disagree, as they do for TTN: a pLI near zero and a LOEUF
+below 0.5. pLI is a probability that sits close to either 0 or 1, while LOEUF
+is continuous, and gnomAD recommends LOEUF for that reason.
+
+## Curated validity, from ClinGen
+
+ClinGen expert panels grade how well the evidence supports a gene-disease pair.
+There is no per-gene endpoint, so `clingen_gene_validity()` downloads the whole
+table once, and `clingen_validity_for()` filters it in memory:
+
+
+``` r
+validity_table <- biohttp::body_or_null(clingen_gene_validity())
+nrow(validity_table)
+#> [1] 3749
+
+validity <- clingen_validity_for(validity_table, found$symbol)
+validity |>
+  select(gene, disease, moi, classification)
+#> # A tibble: 13 × 4
+#>    gene  disease                                                   moi   classification
+#>    <chr> <chr>                                                     <chr> <chr>
+#>  1 BRCA1 BRCA1-related cancer predisposition                       AD    Definitive
+#>  2 NF1   familial ovarian cancer                                   AD    No Known Disease…
+#>  3 BRCA1 Fanconi anemia, complementation group S                   AR    Definitive
+#>  4 NF1   neurofibromatosis type 1                                  AD    Definitive
+#>  5 TP53  Li-Fraumeni syndrome                                      AD    Definitive
+#>  6 PTEN  PTEN hamartoma tumor syndrome                             AD    Definitive
+#>  7 TTN   arrhythmogenic right ventricular cardiomyopathy           AD    Disputed
+#>  8 TTN   myopathy, myofibrillar, 9, with early respiratory failure AD    Definitive
+#>  9 TTN   hypertrophic cardiomyopathy                               AD    Limited
+#> 10 TTN   tibial muscular dystrophy                                 AD    Moderate
+#> 11 TTN   dilated cardiomyopathy 1G                                 AD    Definitive
+#> 12 TTN   TTN-related myopathy, dominant-negative TTNsv             AD    Moderate
+#> 13 TTN   TTN-related myopathy                                      AR    Definitive
+```
+
+One download serves any number of genes, so for a long list this is the cheapest
+step. A gene with no row here has not been curated. That is different from a
+gene curated as having no disease relationship, which has a row that says so.
+
+## Top disease association, from Open Targets
+
+Open Targets scores gene-disease associations from genetics, literature,
+expression and drug data. It takes an Ensembl gene id, one gene per request:
+
+
+``` r
+top_disease <- function(ensembl_id) {
+  res <- opentargets_gene_diseases(ensembl_id, size = 1)
+  if (res$status != "ok") {
+    return(tibble::tibble(top_disease = NA_character_, ot_score = NA_real_))
+  }
+  tibble::tibble(top_disease = res$data$disease, ot_score = res$data$score)
+}
+
+ot <- bind_rows(lapply(found$ensembl_gene, top_disease))
+ot
+#> # A tibble: 6 × 2
+#>   top_disease                   ot_score
+#>   <chr>                            <dbl>
+#> 1 neurofibromatosis type 1         0.886
+#> 2 Cowden syndrome 1                0.873
+#> 3 Li-Fraumeni syndrome             0.876
+#> 4 breast cancer                    0.844
+#> 5 dilated cardiomyopathy           0.838
+#> 6 diffuse large B-cell lymphoma    0.543
+```
+
+The helper turns anything other than `ok` into a row of `NA`, so the result has
+one row per gene even when a request fails. That keeps it safe to bind by
+position.
+
+## One table
+
+The ClinGen table can have several rows per gene, one per curated disease. For
+the profile, collapse it to the strongest classification per gene:
+
+
+``` r
+strength <- c(
+  "Definitive", "Strong", "Moderate", "Limited", "Disputed", "Refuted",
+  "No Known Disease Relationship"
+)
+best_validity <- validity |>
+  mutate(rank = match(classification, strength)) |>
+  arrange(gene, rank) |>
+  distinct(gene, .keep_all = TRUE) |>
+  select(symbol = gene, clingen = classification, clingen_disease = disease)
+```
+
+Then bind the per-gene tables by position and join the ClinGen one by symbol:
+
+
+``` r
+profile <- bind_cols(
+  found |> select(symbol, ensembl_gene),
+  constraint |> select(loeuf),
+  ot
+) |>
+  left_join(best_validity, by = "symbol")
+
+profile |>
+  select(symbol, loeuf, clingen, clingen_disease, top_disease, ot_score)
+#> # A tibble: 6 × 6
+#>   symbol loeuf clingen    clingen_disease                             top_disease ot_score
+#>   <chr>  <dbl> <chr>      <chr>                                       <chr>          <dbl>
+#> 1 NF1    0.435 Definitive neurofibromatosis type 1                    neurofibro…    0.886
+#> 2 PTEN   0.597 Definitive PTEN hamartoma tumor syndrome               Cowden syn…    0.873
+#> 3 TP53   0.418 Definitive Li-Fraumeni syndrome                        Li-Fraumen…    0.876
+#> 4 BRCA1  0.928 Definitive BRCA1-related cancer predisposition         breast can…    0.844
+#> 5 TTN    0.494 Definitive myopathy, myofibrillar, 9, with early resp… dilated ca…    0.838
+#> 6 HLA-A  0.956 <NA>       <NA>                                        diffuse la…    0.543
+```
+
+The order of the rows is still the order of the input. Sorting or scoring them
+is the next step, and it is yours: which column matters depends on the
+question the list came from. bioclients stops at fetching and parsing.
