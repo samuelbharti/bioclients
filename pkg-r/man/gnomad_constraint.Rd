@@ -15,7 +15,9 @@ gnomad_constraint(symbol, reference_genome = "GRCh38", ...)
 }
 \value{
 A biohttp envelope whose \code{data} is a one-row tibble. See
-\code{\link[=gnomad_parse_constraint]{gnomad_parse_constraint()}}.
+\code{\link[=gnomad_parse_constraint]{gnomad_parse_constraint()}}. \code{no_data} when gnomAD has no gene by that
+symbol, or has the gene but no constraint for it. Any other error from
+gnomAD is an \code{error} envelope.
 }
 \description{
 How intolerant a gene is to variation. \code{pli} and \code{loeuf} summarize

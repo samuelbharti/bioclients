@@ -9,12 +9,14 @@ myvariant_id(chrom, pos, ref, alt)
 \arguments{
 \item{chrom}{A chromosome, with or without a \code{chr} prefix.}
 
-\item{pos}{A 1-based position.}
+\item{pos}{A 1-based VCF position.}
 
-\item{ref, alt}{Reference and alternate alleles.}
+\item{ref, alt}{Reference and alternate alleles, VCF style, with the anchor
+base for an insertion or a deletion.}
 }
 \value{
-A single string.
+A character vector with one id per variant. A variant with a
+missing or empty part gets \code{NA}.
 }
 \description{
 Pure. MyVariant indexes variants by an HGVS \code{g.} string, so a caller holding
@@ -26,11 +28,20 @@ This formats a variant the way one service wants it written. It is not a
 canonical variant key and it does not normalize anything. The canonical key
 is \verb{(assembly, chromosome, position, ref, alt)}, and turning arbitrary input
 into one is \code{vcfcanon}'s job, not this package's.
+
+Vectorised: give one value per variant in each argument, or a single value
+to use for every variant, and get one id per variant back. This is the way
+to build the \code{ids} for \code{\link[=myvariant_variants]{myvariant_variants()}}.
+
+A deletion is written the way MyVariant indexes it: \verb{g.<n>del} for one base
+and \verb{g.<start>_<end>del} for more. MyVariant answers \code{notfound} for the
+range form of a 1-base deletion.
 }
 
 \examples{
 myvariant_id("17", 7676154, "G", "C")
 myvariant_id("chr1", 100, "AT", "A")
+myvariant_id(c("17", "13"), c(7676154, 32340300), c("G", "GT"), c("C", "G"))
 
 }
 \references{

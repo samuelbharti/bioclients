@@ -9,7 +9,8 @@ myvariant_parse_batch(body, ids)
 \arguments{
 \item{body}{A parsed MyVariant batch response, a flat array.}
 
-\item{ids}{The MyVariant ids that were requested, in order.}
+\item{ids}{The MyVariant ids that were requested, in order. An \code{NA} or
+blank id gets a row of \code{NA}.}
 }
 \value{
 A tibble with one row per entry in \code{ids}, plus an \code{id} column.

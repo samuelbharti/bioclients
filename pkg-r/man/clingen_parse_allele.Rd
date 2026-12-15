@@ -10,7 +10,9 @@ clingen_parse_allele(element)
 \item{element}{One parsed Allele Registry element.}
 }
 \value{
-A one-row tibble.
+A one-row tibble of \code{resolved}, \code{caid}, \code{reason}, \code{rsid},
+\code{clinvar_allele_id}, \code{clinvar_variation_id}, \code{myvariant_hg38}, \code{chrom},
+\code{pos}, \code{ref}, \code{alt}, and \code{title}.
 }
 \description{
 Pure.
@@ -22,6 +24,24 @@ ClinGen answers an input it could not resolve with an object carrying no
 \code{resolved = FALSE} and the reason, instead of being dropped. Dropping it
 would shift every later row onto the wrong variant, and would lose the reason
 the input was rejected.
+}
+
+\section{A valid allele can be unregistered}{
+
+ClinGen answers a valid HGVS string for an allele nobody has registered
+with the blank-node id \code{"_:CA"} and the loci filled in. That row has
+\code{resolved = TRUE} and the GRCh38 locus, but \code{caid} is \code{NA} and \code{reason}
+says the allele is not registered.
+}
+
+\section{The GRCh38 position}{
+
+ClinGen sends interbase (0-based) coordinates. \code{pos} is the VCF POS, which
+is 1-based. For an SNV, or any change with bases on both sides, it is the
+first base of \code{ref}. For an insertion or a deletion it is the base before
+the event, where VCF puts its anchor base. ClinGen sends no anchor base, so
+\code{ref} and \code{alt} are as ClinGen gives them, and one of them is \code{""} for an
+insertion or a deletion.
 }
 
 \examples{

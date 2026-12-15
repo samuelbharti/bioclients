@@ -40,8 +40,11 @@ MYGENE_BATCH_SCOPES <- "symbol,alias,ensembl.gene,entrezgene,retired"
 MYGENE_BATCH <- 1000L
 
 # Build the query term, detecting Ensembl gene and Entrez ids so they resolve
-# precisely instead of as free-text symbol matches.
+# precisely instead of as free-text symbol matches. A versioned Ensembl id
+# (ENSG00000141510.17) loses its version first: MyGene indexes the bare id
+# and finds nothing for the other.
 mygene_query_term <- function(symbol) {
+  symbol <- strip_gene_version(symbol)
   if (grepl("^ENSG\\d+", symbol, ignore.case = TRUE)) {
     paste0("ensembl.gene:", symbol)
   } else if (grepl("^\\d+$", symbol)) {
@@ -243,6 +246,10 @@ mygene_row <- function(hit, fallback_symbol = NA_character_) {
 #' of `NA` instead of being dropped, because a shorter table would silently
 #' shift every row after it.
 #'
+#' A versioned Ensembl id in `symbols`, such as `"ENSG00000141510.17"`, is
+#' matched against the hits for the bare id, which is what [mygene_genes()]
+#' sends. An unmatched row still carries the id as the caller wrote it.
+#'
 #' @param body A parsed MyGene batch response, a flat list of hit records.
 #' @param symbols The identifiers that were queried, in the order asked.
 #'
@@ -276,7 +283,10 @@ mygene_parse_batch <- function(body, symbols) {
     if (is.null(cleaned)) {
       return(mygene_empty_row(as.character(symbol)))
     }
-    row <- mygene_row(mygene_pick_hit(by_query[[cleaned]], cleaned), cleaned)
+    # Hits echo the id that was sent, which has no version. The row keeps the
+    # caller's own id.
+    key <- strip_gene_version(cleaned)
+    row <- mygene_row(mygene_pick_hit(by_query[[key]], key), cleaned)
     row %||% mygene_empty_row(cleaned)
   })
   do.call(rbind, rows)
@@ -299,7 +309,9 @@ mygene_empty_row <- function(symbol) {
 
 #' Look up one gene
 #'
-#' @param symbol A gene symbol, Ensembl gene id, or Entrez id.
+#' @param symbol One gene symbol, Ensembl gene id, or Entrez id. A versioned
+#'   Ensembl id such as `"ENSG00000141510.17"` is looked up without its
+#'   version. More than one value is an error: use [mygene_genes()] for many.
 #' @param species Passed through to MyGene.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
@@ -365,17 +377,29 @@ mygene_gene <- function(symbol, species = "human", ...) {
 #' MyGene takes at most 1000 identifiers per POST, see `MYGENE_BATCH`. A
 #' longer list is chunked, the chunks are dispatched through
 #' [biohttp::post_json_many()], and the hits are merged back onto `symbols`
-#' in input order. A chunk that failed yields a row of `NA` per identifier
-#' instead of taking the whole call down, following [gnomad_constraints()];
-#' only when every chunk failed is the failing envelope returned.
+#' in input order.
 #'
-#' @param symbols Gene symbols, Ensembl gene ids, or Entrez ids.
+#' @section A failed chunk is rows of NA with a status:
+#' Following [vep_variants_all()]. A chunk that failed yields a row of `NA` per
+#' identifier instead of taking the whole call down, and `status` on those rows
+#' carries the failing envelope's status, such as `"rate_limited"`. A gene
+#' MyGene does not know is also a row of `NA`, with `status` `"ok"`, so the
+#' column is what tells an outage from a miss. A blank identifier is never
+#' sent, and its row has `status` `"no_data"`. Only when every chunk failed is
+#' the first failing envelope returned, so an outage still reads as one.
+#'
+#' @param symbols Gene symbols, Ensembl gene ids, or Entrez ids. A versioned
+#'   Ensembl id such as `"ENSG00000141510.17"` is sent without its version,
+#'   and its row still carries the id as written.
 #' @inheritParams mygene_gene
 #' @param chunk_size Identifiers per request, at most `MYGENE_BATCH`.
 #' @param ... Passed to [biohttp::post_json_many()].
 #'
 #' @return A biohttp envelope whose `data` is a tibble with one row per entry in
-#'   `symbols`, in the same order.
+#'   `symbols`, in the same order: the columns of [mygene_parse_batch()] plus
+#'   `status`. `status` is `"ok"` for a row whose chunk was answered, the
+#'   failing envelope's status for a row whose chunk failed, and `"no_data"`
+#'   for a blank identifier, which is never sent.
 #'
 #' @inherit mygene_gene references
 #'
@@ -398,7 +422,10 @@ mygene_genes <- function(
     character(1),
     USE.NAMES = FALSE
   )
-  usable <- unique(cleaned[!is.na(cleaned)])
+  # What is sent. mygene_parse_batch() strips the version the same way when
+  # it maps the hits back, so each row still lines up with its input.
+  keys <- strip_gene_version(cleaned)
+  usable <- unique(keys[!is.na(keys)])
   if (length(usable) == 0) {
     return(biohttp::status_no_data(
       source = "MyGene",
@@ -434,15 +461,29 @@ mygene_genes <- function(
   }
   # Every answered chunk is a flat array of hits echoing its query, so the
   # arrays concatenate into one and the batch parser maps them back onto the
-  # caller's input. A hit from a failed chunk is simply absent, and its
-  # identifier gets the NA row the parser gives any unmatched token.
+  # caller's input. A hit from a failed chunk is absent, and its identifier
+  # gets the NA row the parser gives any unmatched token.
   hits <- unlist(
     lapply(answered, function(res) res$data),
     recursive = FALSE,
     use.names = FALSE
   )
-  biohttp::status_ok(
-    data = mygene_parse_batch(hits, symbols),
-    source = "MyGene"
+  out <- mygene_parse_batch(hits, symbols)
+
+  # A FAILED CHUNK IS NOT A MISS.
+  #
+  # Both give a row of NA, so `status` says which. Each row looks up the chunk
+  # its identifier went out in. A blank identifier went out in none, so it is
+  # "no_data", as in gnomad_constraints().
+  chunk_status <- vapply(
+    results,
+    function(res) {
+      if (isTRUE(res$ok)) "ok" else as.character(res$status %||% "error")
+    },
+    character(1),
+    USE.NAMES = FALSE
   )
+  row_chunk <- ceiling(match(keys, usable) / chunk_size)
+  out$status <- ifelse(is.na(row_chunk), "no_data", chunk_status[row_chunk])
+  biohttp::status_ok(data = out, source = "MyGene")
 }

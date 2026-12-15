@@ -15,7 +15,8 @@ gnomad_frequency(rsid, dataset = GNOMAD_DATASET, ...)
 }
 \value{
 A biohttp envelope whose \code{data} is the list described in
-\code{\link[=gnomad_parse_frequency]{gnomad_parse_frequency()}}.
+\code{\link[=gnomad_parse_frequency]{gnomad_parse_frequency()}}. \code{no_data} when gnomAD has no record of the
+rsID. Any other error from gnomAD is an \code{error} envelope.
 }
 \description{
 Looked up by rsID, which is what gnomAD's variant query takes.

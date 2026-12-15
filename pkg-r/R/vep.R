@@ -154,6 +154,23 @@ vep_query_string <- function(options) {
   paste(parts, collapse = "&")
 }
 
+# The four variant components have to line up one to one. R would recycle a
+# shorter vector into variants nobody asked for, or order() would fail
+# halfway through, so unequal lengths are refused before anything is sent.
+vep_check_lengths <- function(chrom, pos, ref, alt) {
+  sizes <- c(length(chrom), length(pos), length(ref), length(alt))
+  if (length(unique(sizes)) > 1) {
+    stop(
+      "chrom, pos, ref and alt have to be the same length, not ",
+      paste(sizes[1:3], collapse = ", "),
+      " and ",
+      sizes[[4]],
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}
+
 #' Build a VEP region string from variant components
 #'
 #' Pure. VEP's region endpoint takes a VCF-like string.
@@ -491,43 +508,45 @@ vep_max_population_af <- function(frequencies, prefix) {
 # Clinical significance for the element's allele. `clin_sig_allele` is the
 # per-allele form, "C:pathogenic;T:benign", and is what separates the alleles
 # of a multi-allelic site. A deletion's allele is "-" and its prefix in that
-# string is empty. `clin_sig` is the union over all alleles and is the fallback
-# when the per-allele form is absent.
+# string is empty. `clin_sig` is the union over all alleles and is read only
+# when the per-allele form is absent. When the per-allele form is there but
+# has no entry for this allele, the answer is NA: the union belongs to the
+# alleles that are listed, and reading it would hand their significance to
+# an allele ClinVar has no entry for.
 vep_clin_sig <- function(record, element) {
   per_allele <- chr_at(record, "clin_sig_allele")
-  if (!is.na(per_allele) && nzchar(per_allele)) {
-    allele <- vep_element_allele(element)
-    if (!is.na(allele)) {
-      prefix <- if (identical(allele, "-")) "" else allele
-      entries <- strsplit(per_allele, ";", fixed = TRUE)[[1]]
-      mine <- vapply(
-        entries,
-        function(entry) {
-          pair <- regmatches(
-            entry,
-            regexpr(":", entry, fixed = TRUE),
-            invert = TRUE
-          )[[1]]
-          if (length(pair) == 2 && identical(pair[[1]], prefix)) {
-            pair[[2]]
-          } else {
-            NA_character_
-          }
-        },
-        character(1),
-        USE.NAMES = FALSE
-      )
-      mine <- unique(mine[!is.na(mine)])
-      if (length(mine) > 0) {
-        return(paste(mine, collapse = ";"))
-      }
-    }
+  if (is.na(per_allele) || !nzchar(per_allele)) {
+    all <- unique(as.character(unlist(
+      biohttp::pluck_at(record, "clin_sig", default = list()),
+      use.names = FALSE
+    )))
+    return(if (length(all) == 0) NA_character_ else paste(all, collapse = ";"))
   }
-  all <- unique(as.character(unlist(
-    biohttp::pluck_at(record, "clin_sig", default = list()),
-    use.names = FALSE
-  )))
-  if (length(all) == 0) NA_character_ else paste(all, collapse = ";")
+  allele <- vep_element_allele(element)
+  if (is.na(allele)) {
+    return(NA_character_)
+  }
+  prefix <- if (identical(allele, "-")) "" else allele
+  entries <- strsplit(per_allele, ";", fixed = TRUE)[[1]]
+  mine <- vapply(
+    entries,
+    function(entry) {
+      pair <- regmatches(
+        entry,
+        regexpr(":", entry, fixed = TRUE),
+        invert = TRUE
+      )[[1]]
+      if (length(pair) == 2 && identical(pair[[1]], prefix)) {
+        pair[[2]]
+      } else {
+        NA_character_
+      }
+    },
+    character(1),
+    USE.NAMES = FALSE
+  )
+  mine <- unique(mine[!is.na(mine)])
+  if (length(mine) == 0) NA_character_ else paste(mine, collapse = ";")
 }
 
 #' Turn the colocated variants of a VEP element into a table row
@@ -544,7 +563,9 @@ vep_clin_sig <- function(record, element) {
 #' which is what a rarity filter wants instead of the overall frequency.
 #' `clin_sig` is the significance of the element's own allele where VEP
 #' reports it per allele, so the alleles of a multi-allelic site do not share
-#' one answer.
+#' one answer. When the per-allele form lists other alleles but not this one,
+#' `clin_sig` is `NA`. VEP's `clin_sig` field, the union over all alleles, is
+#' read only when there is no per-allele form at all.
 #'
 #' @param element One parsed VEP result element.
 #'
@@ -655,7 +676,9 @@ vep_parse_batch <- function(body, keys) {
 
 #' Consequence predictions for many variants
 #'
-#' @param chrom,pos,ref,alt Variant components, all the same length.
+#' @param chrom,pos,ref,alt Variant components, all the same length. Unequal
+#'   lengths are refused with an error before any request, instead of being
+#'   recycled into variants nobody asked for.
 #' @param options A named list of VEP request flags. See
 #'   [vep_default_options()] for the supported flags and what each one adds to
 #'   the result.
@@ -688,6 +711,7 @@ vep_variants <- function(
   options = vep_default_options(),
   ...
 ) {
+  vep_check_lengths(chrom, pos, ref, alt)
   n <- length(chrom)
   if (n == 0) {
     return(biohttp::status_no_data(
@@ -790,6 +814,7 @@ vep_variants_all <- function(
   throttle = vep_default_throttle(),
   ...
 ) {
+  vep_check_lengths(chrom, pos, ref, alt)
   n <- length(chrom)
   if (n == 0) {
     return(biohttp::status_no_data(

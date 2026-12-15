@@ -458,6 +458,21 @@ test_that("clin_sig falls back to the union when there is no per-allele form", {
   )
 })
 
+test_that("an allele missing from clin_sig_allele gets NA, not the union", {
+  # Modelled on rs113488022: the site is A/C/G/T and clin_sig_allele lists
+  # only T and C. The union in clin_sig belongs to those two alleles, so
+  # handing it to G would give G a significance ClinVar never gave it.
+  element <- list(
+    allele_string = "A/G",
+    colocated_variants = list(list(
+      id = "rs1",
+      clin_sig_allele = "T:pathogenic;C:likely_pathogenic",
+      clin_sig = list("pathogenic", "likely_pathogenic")
+    ))
+  )
+  expect_true(is.na(vep_parse_colocated(element)$clin_sig))
+})
+
 test_that("the batch row carries both halves and the empty row matches", {
   body <- read_fixture("vep_region_indels_freq.json")
   out <- vep_parse_batch(body, c(vep_key("17", 7676154, "G", "C"), "9-1-A-T"))
@@ -569,6 +584,26 @@ test_that("no variants is no_data and never reaches the network", {
     vep_variants(character(), integer(), character(), character())$status,
     "no_data"
   )
+})
+
+test_that("components of unequal length are refused before any request", {
+  # R would recycle the shorter vectors into variants nobody asked for.
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json("[]")
+  })
+
+  expect_error(
+    vep_variants(c("1", "2"), 1, "A", "T"),
+    "chrom, pos, ref and alt have to be the same length"
+  )
+  expect_error(
+    vep_variants_all(c("1", "2"), c(1, 2), "A", "T"),
+    "chrom, pos, ref and alt have to be the same length"
+  )
+  expect_false(called)
 })
 
 # --- Chunking through post_json_many -----------------------------------------

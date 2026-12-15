@@ -16,7 +16,9 @@ vep_variants_all(
 )
 }
 \arguments{
-\item{chrom, pos, ref, alt}{Variant components, all the same length.}
+\item{chrom, pos, ref, alt}{Variant components, all the same length. Unequal
+lengths are refused with an error before any request, instead of being
+recycled into variants nobody asked for.}
 
 \item{chunk_size}{Variants per request, at most \code{VEP_BATCH} (200).}
 

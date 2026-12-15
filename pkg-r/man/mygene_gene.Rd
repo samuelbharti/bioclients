@@ -7,7 +7,9 @@
 mygene_gene(symbol, species = "human", ...)
 }
 \arguments{
-\item{symbol}{A gene symbol, Ensembl gene id, or Entrez id.}
+\item{symbol}{One gene symbol, Ensembl gene id, or Entrez id. A versioned
+Ensembl id such as \code{"ENSG00000141510.17"} is looked up without its
+version. More than one value is an error: use \code{\link[=mygene_genes]{mygene_genes()}} for many.}
 
 \item{species}{Passed through to MyGene.}
 

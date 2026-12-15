@@ -15,7 +15,7 @@ gnomad_frequency_by_id(
 \item{variant_id}{A gnomAD variant id, see \code{\link[=gnomad_variant_id]{gnomad_variant_id()}}.}
 
 \item{dataset}{The gnomAD dataset. \code{gnomad_r4} is GRCh38; the \code{gnomad_r2}
-datasets are GRCh37.}
+datasets and \code{exac} are GRCh37.}
 
 \item{reference_genome}{The assembly the id is on. The variant query is
 keyed by dataset alone, so this is checked against \code{dataset} and a
