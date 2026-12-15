@@ -47,8 +47,8 @@ GPROFILER_SCOPES <- c("annotated", "known", "custom", "custom_annotated")
 # How many identifiers `detail` names before it points at the attribute.
 GPROFILER_DETAIL_MAX <- 20L
 
-# An Ensembl gene, transcript or protein id with its version, for any species:
-# ENSG00000157764.14, ENSMUSG00000017167.15, ENST00000288602.11.
+# An Ensembl gene, transcript or protein id (ENS...) with its version, such as
+# ENSG00000157764.14, ENSMUSG00000017167.15 or ENST00000288602.11.
 GPROFILER_ENSEMBL_VERSION <- "^(ENS[A-Z]*[GTP][0-9]{11})\\.[0-9]+$"
 
 # Identifiers ready to send: numbers written out in full, trimmed, blanks
@@ -401,7 +401,7 @@ gprofiler_parse_enrich <- function(body) {
 #'
 #' @param genes A vector of gene identifiers: symbols, Ensembl gene ids, or
 #'   Entrez gene ids, mixed if need be. Blanks are dropped, and an Ensembl
-#'   gene, transcript or protein id of any species loses its version. A number
+#'   gene, transcript or protein id (`ENS...`) loses its version. A number
 #'   is read as an Entrez id and has to be whole. Duplicates are sent, and
 #'   g:Profiler counts each gene once.
 #' @param organism A g:Profiler organism id, such as `"hsapiens"` or
