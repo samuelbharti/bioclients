@@ -68,7 +68,8 @@ civic_parse_gene <- function(body) {
 #' closing the string and appending its own query. Do not remove it, and do not
 #' switch to `paste0()` without it.
 #'
-#' @param symbol A HUGO gene symbol.
+#' @param symbol A HUGO gene symbol, in HGNC case. CIViC matches the case, so
+#'   `"C9orf72"` is found and `"C9ORF72"` is not.
 #' @param ... Passed to [biohttp::post_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is a one-row tibble. See
@@ -95,7 +96,8 @@ civic_gene <- function(symbol, ...) {
       detail = "no usable gene symbol was supplied"
     ))
   }
-  cleaned <- toupper(cleaned)
+  # Sent in the case it was given, not upper-cased. CIViC matches the case:
+  # C9orf72 is found and C9ORF72 is gene = null.
   query <- sprintf(
     paste0(
       "{ gene(entrezSymbol: \"%s\") { id name entrezId link ",

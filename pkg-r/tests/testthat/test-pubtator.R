@@ -115,3 +115,26 @@ test_that("no usable gene never reaches the network", {
   expect_identical(pubtator_gene_literature("")$status, "no_data")
   expect_identical(pubtator_gene_literature(NULL, NULL)$status, "no_data")
 })
+
+# --- The year ----------------------------------------------------------------
+
+test_that("year is the four-digit year, not the full date", {
+  # PubTator3 sends `date` as an ISO time, "2022-12-15T00:00:00Z" in the
+  # fixture.
+  body <- read_fixture("pubtator_search_tp53.json")
+  out <- pubtator_parse_results(body)
+
+  expect_identical(body$results[[1]]$date, "2022-12-15T00:00:00Z")
+  expect_identical(out$year[1], "2022")
+  expect_true(all(is.na(out$year) | grepl("^[0-9]{4}$", out$year)))
+})
+
+test_that("a date with no year in front is NA", {
+  body <- list(
+    results = list(
+      list(pmid = 1, date = "unknown"),
+      list(pmid = 2)
+    )
+  )
+  expect_identical(pubtator_parse_results(body)$year, c(NA_character_, NA))
+})

@@ -14,7 +14,8 @@ A single logical.
 }
 \description{
 Open Targets takes an exact id for a direct lookup and free text for a search,
-and the two are different queries. This check picks between them.
+and the two are different queries. This check picks between them. The
+prefix is matched in any case, so \code{"mondo:0018975"} is an id too.
 }
 \examples{
 opentargets_is_id("MONDO:0018975")

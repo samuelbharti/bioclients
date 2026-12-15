@@ -8,7 +8,7 @@ europepmc_search(query, limit = 15, ...)
 }
 \arguments{
 \item{query}{A query string. Build one with \code{\link[=europepmc_query]{europepmc_query()}} to get the
-quoting right.}
+quoting right. One value: more than one is an error.}
 
 \item{limit}{Maximum results to return.}
 

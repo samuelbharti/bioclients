@@ -11,8 +11,10 @@ pubtator_parse_results(body)
 }
 \value{
 A tibble of \code{pmid}, \code{title}, \code{journal}, \code{authors} (a list column, as
-an article has any number), \code{year}, and \code{source_url}. \code{NULL} when there are
-no results.
+an article has any number), \code{year}, and \code{source_url}. \code{year} is the
+four-digit year as a string, taken from the front of PubTator3's ISO
+\code{date}, and \code{NA} when the date does not start with one. \code{NULL} when there
+are no results.
 }
 \description{
 Pure.

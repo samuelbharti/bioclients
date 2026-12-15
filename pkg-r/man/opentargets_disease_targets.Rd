@@ -7,7 +7,8 @@
 opentargets_disease_targets(disease_id, size = 1000, ...)
 }
 \arguments{
-\item{disease_id}{An EFO, MONDO, HP, or Orphanet id.}
+\item{disease_id}{One EFO, MONDO, HP, or Orphanet id. More than one value
+is an error.}
 
 \item{size}{How many associations to ask for.}
 
@@ -19,7 +20,9 @@ A biohttp envelope whose \code{data} is the tibble described in
 }
 \description{
 The discovery direction. \code{disease_id} is an Open Targets id in either
-separator form; \code{MONDO:0018975} and \code{MONDO_0018975} both work.
+separator form and any case; \code{MONDO:0018975}, \code{MONDO_0018975} and
+\code{mondo:0018975} all work. The prefix is sent upper-case, except
+\code{Orphanet}, which Open Targets writes in mixed case.
 }
 \examples{
 \donttest{

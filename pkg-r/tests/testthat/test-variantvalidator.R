@@ -95,3 +95,71 @@ test_that("a blank HGVS is no_data and never reaches the network", {
   expect_identical(variantvalidator_normalize("")$status, "no_data")
   expect_identical(variantvalidator_normalize(NULL)$status, "no_data")
 })
+
+# --- A rejected variant is not resolved --------------------------------------
+
+test_that("a variant VariantValidator rejected is not reported as resolved", {
+  # Recorded live with variantvalidator_normalize("NM_000546.6:c.215A>G"). The
+  # reference base is wrong, so VariantValidator answers flag "warning" and
+  # keys the record validation_warning_1. That key is not a variant.
+  body <- read_fixture("variantvalidator_tp53_ref_mismatch.json")
+  out <- variantvalidator_parse(body, "NM_000546.6:c.215A>G")
+
+  expect_false(out$resolved)
+  expect_true(is.na(out$normalized))
+  expect_identical(out$submitted, "NM_000546.6:c.215A>G")
+  expect_match(out$warnings[[1]][1], "ReferenceMismatchError")
+})
+
+test_that("an error flag or a validation_warning key also means not resolved", {
+  error_flag <- list(flag = "error", `NM_1:c.1A>T` = list(gene_symbol = "X"))
+  warning_key <- list(flag = "gene_variant", validation_warning_1 = list())
+
+  expect_false(variantvalidator_parse(error_flag)$resolved)
+  expect_true(is.na(variantvalidator_parse(error_flag)$normalized))
+  expect_false(variantvalidator_parse(warning_key)$resolved)
+})
+
+test_that("the recorded good variant is still resolved", {
+  body <- read_fixture("variantvalidator_tp53.json")
+  out <- variantvalidator_parse(body, "NM_000546.6:c.215C>G")
+
+  expect_true(out$resolved)
+  expect_identical(out$normalized, "NM_000546.6:c.215C>G")
+})
+
+# --- The HGVS string in the path ---------------------------------------------
+
+test_that("the HGVS string is percent-encoded in the path", {
+  # Sent as is, the ? in an uncertain range ends the path, so VariantValidator
+  # gets a cut variant and the rest is read as a query string.
+  reset_transport()
+  url <- NULL
+  httr2::local_mocked_responses(function(req) {
+    url <<- req$url
+    mock_json('{"flag":"warning","metadata":{}}')
+  })
+
+  variantvalidator_normalize("NM_004006.2:c.(?_-1)_(*1_?)del")
+
+  expect_match(
+    url,
+    "GRCh38/NM_004006.2:c.%28%3F_-1%29_%28%2A1_%3F%29del/all?",
+    fixed = TRUE
+  )
+})
+
+test_that("more than one HGVS string is refused before any request", {
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json("{}")
+  })
+
+  expect_error(
+    variantvalidator_normalize(c("NM_1:c.1A>T", "NM_2:c.2C>G")),
+    "`hgvs` expects one value"
+  )
+  expect_identical(calls, 0L)
+})

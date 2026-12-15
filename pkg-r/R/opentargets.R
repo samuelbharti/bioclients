@@ -103,7 +103,8 @@ OPENTARGETS_PGX_QUERY <- paste(
 #' Check whether a term is an ontology id
 #'
 #' Open Targets takes an exact id for a direct lookup and free text for a search,
-#' and the two are different queries. This check picks between them.
+#' and the two are different queries. This check picks between them. The
+#' prefix is matched in any case, so `"mondo:0018975"` is an id too.
 #'
 #' @param term A disease term.
 #'
@@ -120,11 +121,36 @@ opentargets_is_id <- function(term) {
   grepl(OPENTARGETS_ID_PATTERN, trimws(term %||% ""), ignore.case = TRUE)
 }
 
-# Open Targets ids are underscore-separated. Only the ":" separator is swapped,
-# because some ontologies keep mixed case in the body of the id (Orphanet_636),
-# and upcasing the whole thing would stop it resolving.
+# Open Targets ids are underscore-separated, with an upper-case prefix:
+# MONDO_0018975. opentargets_is_id() ignores case, so "mondo:0018975" counts as
+# an id, and it has to go out as MONDO_0018975 or the lookup finds nothing.
+#
+# ORPHANET IS THE ONE MIXED-CASE PREFIX.
+#
+# Open Targets writes Orphanet_636, and ORPHANET_636 does not resolve. So the
+# prefix of a known id is upper-cased and then Orphanet is put back. The body
+# of the id is left as it is.
 opentargets_normalize_id <- function(id) {
-  gsub(":", "_", trimws(as.character(id)))
+  id <- gsub(":", "_", trimws(as.character(id)))
+  known <- grepl(OPENTARGETS_ID_PATTERN, id, ignore.case = TRUE)
+  id[known] <- sub("^([A-Za-z]+)_", "\\U\\1_", id[known], perl = TRUE)
+  sub("^ORPHANET_", "Orphanet_", id)
+}
+
+# The Ensembl gene id the target queries take, or NULL when there is none.
+# Trimmed, and a versioned id (ENSG00000141510.17, the form Ensembl and VEP
+# write) loses its version: Open Targets knows the bare id only.
+opentargets_gene_id <- function(ensembl_id) {
+  check_one_value(
+    ensembl_id,
+    substitute(ensembl_id),
+    "ensembl_id",
+    "Call this once per gene."
+  )
+  if (biohttp::is_blank(ensembl_id)) {
+    return(NULL)
+  }
+  strip_gene_version(trimws(as.character(ensembl_id)))
 }
 
 #' Turn target-to-disease rows into a table
@@ -412,7 +438,9 @@ opentargets_post <- function(query, variables, ...) {
 #' silently made a second call to a different service would make one failure look
 #' like the other's, and a MyGene outage would read as an Open Targets outage.
 #'
-#' @param ensembl_id An Ensembl gene id, for example `"ENSG00000141510"`.
+#' @param ensembl_id One Ensembl gene id, for example `"ENSG00000141510"`. A
+#'   versioned id such as `"ENSG00000141510.17"` is sent without its version.
+#'   More than one value is an error.
 #' @param size How many associations to ask for.
 #' @param ... Passed to [biohttp::post_json()], for example `throttle`.
 #'
@@ -433,13 +461,13 @@ opentargets_post <- function(query, variables, ...) {
 #'
 #' @export
 opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
-  if (biohttp::is_blank(ensembl_id)) {
+  id <- opentargets_gene_id(ensembl_id)
+  if (is.null(id)) {
     return(biohttp::status_no_data(
       source = "Open Targets",
       detail = "no Ensembl gene id was supplied"
     ))
   }
-  id <- trimws(as.character(ensembl_id))
   res <- opentargets_post(
     OPENTARGETS_DISEASES_QUERY,
     list(id = id, size = as.integer(size)),
@@ -462,9 +490,12 @@ opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
 #' Genes associated with a disease
 #'
 #' The discovery direction. `disease_id` is an Open Targets id in either
-#' separator form; `MONDO:0018975` and `MONDO_0018975` both work.
+#' separator form and any case; `MONDO:0018975`, `MONDO_0018975` and
+#' `mondo:0018975` all work. The prefix is sent upper-case, except
+#' `Orphanet`, which Open Targets writes in mixed case.
 #'
-#' @param disease_id An EFO, MONDO, HP, or Orphanet id.
+#' @param disease_id One EFO, MONDO, HP, or Orphanet id. More than one value
+#'   is an error.
 #' @param size How many associations to ask for.
 #' @inheritParams opentargets_gene_diseases
 #'
@@ -480,6 +511,12 @@ opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
 #'
 #' @export
 opentargets_disease_targets <- function(disease_id, size = 1000, ...) {
+  check_one_value(
+    disease_id,
+    substitute(disease_id),
+    "disease_id",
+    "Call this once per disease."
+  )
   if (biohttp::is_blank(disease_id)) {
     return(biohttp::status_no_data(
       source = "Open Targets",
@@ -515,7 +552,9 @@ opentargets_disease_targets <- function(disease_id, size = 1000, ...) {
 #' This is the `resolve_disease` that exists twice in the family, once in
 #' `genescout/R/tools/disease_resolver.R` and once in a sibling app.
 #'
-#' @param term Free text, or an EFO/MONDO/HP/Orphanet id.
+#' @param term Free text, or an EFO/MONDO/HP/Orphanet id. An id is matched in
+#'   any case and sent in the form [opentargets_disease_targets()] describes.
+#'   More than one value is an error.
 #' @param limit How many candidates to return for a free-text search.
 #' @inheritParams opentargets_gene_diseases
 #'
@@ -532,6 +571,7 @@ opentargets_disease_targets <- function(disease_id, size = 1000, ...) {
 #'
 #' @export
 opentargets_resolve_disease <- function(term, limit = 5, ...) {
+  check_one_value(term, substitute(term), "term", "Call this once per term.")
   term <- trimws(as.character(term %||% ""))
   if (biohttp::is_blank(term)) {
     return(biohttp::status_no_data(
@@ -584,13 +624,13 @@ opentargets_resolve_disease <- function(term, limit = 5, ...) {
 #'
 #' @export
 opentargets_drugs <- function(ensembl_id, ...) {
-  if (biohttp::is_blank(ensembl_id)) {
+  id <- opentargets_gene_id(ensembl_id)
+  if (is.null(id)) {
     return(biohttp::status_no_data(
       source = "Open Targets",
       detail = "no Ensembl gene id was supplied"
     ))
   }
-  id <- trimws(as.character(ensembl_id))
   res <- opentargets_post(OPENTARGETS_DRUGS_QUERY, list(id = id), ...)
   if (!isTRUE(res$ok)) {
     return(res)
@@ -627,13 +667,13 @@ opentargets_drugs <- function(ensembl_id, ...) {
 #'
 #' @export
 opentargets_pgx <- function(ensembl_id, ...) {
-  if (biohttp::is_blank(ensembl_id)) {
+  id <- opentargets_gene_id(ensembl_id)
+  if (is.null(id)) {
     return(biohttp::status_no_data(
       source = "Open Targets",
       detail = "no Ensembl gene id was supplied"
     ))
   }
-  id <- trimws(as.character(ensembl_id))
   res <- opentargets_post(OPENTARGETS_PGX_QUERY, list(id = id), ...)
   if (!isTRUE(res$ok)) {
     return(res)

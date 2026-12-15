@@ -74,7 +74,9 @@ test_that("the metadata lookup downloads no coordinates", {
   expect_false(grepl("\\.pdb$", urls[1]))
 })
 
-test_that("an accession is sanitized before it reaches the url path", {
+test_that("an accession is checked before it reaches the url path", {
+  # A path-like value is refused, not stripped and joined into an accession
+  # nobody asked for. A lower-case accession is upper-cased.
   reset_transport()
   urls <- character()
   httr2::local_mocked_responses(function(req) {
@@ -82,9 +84,12 @@ test_that("an accession is sanitized before it reaches the url path", {
     mock_json('[{"pdbUrl":"https://example.org/x.pdb"}]')
   })
 
-  alphafold_model("p15056/../../etc")
+  expect_identical(alphafold_model("p15056/../../etc")$status, "no_data")
+  expect_length(urls, 0)
 
-  expect_match(urls[1], "/P15056ETC$")
+  alphafold_model("p15056")
+
+  expect_match(urls[1], "/P15056$")
 })
 
 test_that("a blank accession is no_data and never reaches the network", {

@@ -91,7 +91,7 @@ test_that("another aspect can be asked for", {
   expect_match(url, "aspect=molecular_function", fixed = TRUE)
 })
 
-test_that("the accession is stripped before it goes into the query", {
+test_that("the accession is checked before it goes into the query", {
   reset_transport()
   url <- NULL
   httr2::local_mocked_responses(function(req) {
@@ -99,9 +99,14 @@ test_that("the accession is stripped before it goes into the query", {
     mock_json('{"results":[]}')
   })
 
-  quickgo_annotations("p21359!bad")
+  # A value with stray characters is refused, not stripped and joined into an
+  # accession nobody asked for. A lower-case accession is upper-cased.
+  expect_identical(quickgo_annotations("p21359!bad")$status, "no_data")
+  expect_null(url)
 
-  expect_match(url, "UniProtKB%3AP21359BAD")
+  quickgo_annotations("p21359")
+
+  expect_match(url, "UniProtKB%3AP21359&")
 })
 
 test_that("no usable accession never reaches the network", {

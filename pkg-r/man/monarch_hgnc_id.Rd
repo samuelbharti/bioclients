@@ -7,7 +7,8 @@
 monarch_hgnc_id(hgnc)
 }
 \arguments{
-\item{hgnc}{An HGNC id, bare (\code{"11998"}) or prefixed (\code{"HGNC:11998"}).}
+\item{hgnc}{One HGNC id, bare (\code{"11998"}) or prefixed (\code{"HGNC:11998"}).
+More than one value is an error.}
 }
 \value{
 A single string, or \code{NULL} when there is nothing usable.

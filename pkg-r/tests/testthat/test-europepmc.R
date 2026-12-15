@@ -176,3 +176,20 @@ test_that("a blank query never reaches the network", {
   expect_identical(europepmc_search("")$status, "no_data")
   expect_identical(europepmc_count(NULL)$status, "no_data")
 })
+
+# --- One query per call ------------------------------------------------------
+
+test_that("more than one query is refused before any request", {
+  # These used to fail inside httr2 with an error that did not say what was
+  # wrong.
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json("{}")
+  })
+
+  expect_error(europepmc_search(c("NF1", "TP53")), "`query` expects one value")
+  expect_error(europepmc_count(c("NF1", "TP53")), "`query` expects one value")
+  expect_identical(calls, 0L)
+})

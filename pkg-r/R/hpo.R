@@ -179,7 +179,8 @@ hpo_parse_term <- function(body) {
 
 #' Search HPO terms by free text
 #'
-#' @param query Free text, for example `"seizure"`.
+#' @param query Free text, for example `"seizure"`. One value: more than one
+#'   is an error.
 #' @param limit Maximum terms to return.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
@@ -200,6 +201,7 @@ hpo_parse_term <- function(body) {
 #'
 #' @export
 hpo_search <- function(query, limit = 10, ...) {
+  check_one_value(query, quote(query), "query", "Call this once per search.")
   if (biohttp::is_blank(query)) {
     return(biohttp::status_no_data(
       source = "HPO",
@@ -229,7 +231,8 @@ hpo_search <- function(query, limit = 10, ...) {
 
 #' Resolve one HP id to its term
 #'
-#' @param id An HP id, for example `"HP:0001250"`.
+#' @param id An HP id, for example `"HP:0001250"`. One value: more than one is
+#'   an error.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the one-row tibble described in
@@ -244,10 +247,11 @@ hpo_search <- function(query, limit = 10, ...) {
 #'
 #' @export
 hpo_term <- function(id, ...) {
+  check_one_value(id, quote(id), "id", "Call this once per term.")
   term <- toupper(trimws(as.character(id %||% "")))
   # The id goes straight into the path, so anything that is not an HP id is
   # refused, not turned into a request for some other resource.
-  if (!grepl("^HP:[0-9]+$", term)) {
+  if (length(term) == 0 || !grepl("^HP:[0-9]+$", term)) {
     return(biohttp::status_no_data(
       source = "HPO",
       detail = "an HP term id is required, for example HP:0001250"
@@ -276,7 +280,8 @@ hpo_term <- function(id, ...) {
 #' HPO's annotation for a gene
 #'
 #' @param entrez An NCBI Gene id, for example `7157`. See the note on the
-#'   lookup key in the file header: nothing else works here.
+#'   lookup key in the file header: nothing else works here. One value: more
+#'   than one is an error.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is a list of two tibbles, `diseases`
@@ -295,8 +300,9 @@ hpo_term <- function(id, ...) {
 #'
 #' @export
 hpo_gene_annotation <- function(entrez, ...) {
+  check_one_value(entrez, quote(entrez), "entrez", "Call this once per gene.")
   id <- trimws(as.character(entrez %||% ""))
-  if (!grepl("^[0-9]+$", id)) {
+  if (length(id) == 0 || !grepl("^[0-9]+$", id)) {
     return(biohttp::status_no_data(
       source = "HPO",
       detail = "an NCBI Gene id is required for an HPO lookup"

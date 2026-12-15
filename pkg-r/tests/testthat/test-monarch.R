@@ -83,6 +83,29 @@ test_that("no items is NULL for both parsers", {
   expect_null(monarch_parse_search(list()))
 })
 
+test_that("items null or absent is no rows, not a row per top-level key", {
+  # A body with "items": null used to fall back to the whole body, and each
+  # top-level key, such as total, became a row of NA.
+  skip_if_not_installed("jsonlite")
+  null_items <- jsonlite::fromJSON(
+    '{"total":0,"limit":20,"offset":0,"items":null}',
+    simplifyVector = FALSE
+  )
+  expect_null(monarch_parse_associations(null_items))
+  expect_null(monarch_parse_associations(list(total = 0L, limit = 20L)))
+  expect_null(monarch_parse_associations(NULL))
+})
+
+test_that("an association response with items null is no_data", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json('{"total":0,"limit":20,"offset":0,"items":null}')
+  })
+
+  expect_identical(monarch_associations("MONDO:0007947")$status, "no_data")
+  expect_identical(monarch_gene_phenotypes("11998")$status, "no_data")
+})
+
 # --- The HGNC CURIE ----------------------------------------------------------
 
 test_that("an HGNC id is normalised to the CURIE Monarch expects", {
@@ -99,6 +122,38 @@ test_that("anything that is not an HGNC id is refused", {
   expect_null(monarch_hgnc_id(""))
   expect_null(monarch_hgnc_id(NULL))
   expect_null(monarch_hgnc_id("11998/../../x"))
+})
+
+test_that("more than one HGNC id is refused before any request", {
+  # It used to stop with "the condition has length > 1".
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"total":0,"items":[]}')
+  })
+
+  expect_error(monarch_hgnc_id(c("11998", "1100")), "one value")
+  expect_error(monarch_gene_phenotypes(c("11998", "1100")), "one value")
+  expect_identical(calls, 0L)
+})
+
+test_that("more than one search text or entity is refused before any request", {
+  # Both used to stop inside httr2 with an error about vector lengths that
+  # does not name the argument.
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"total":0,"items":[]}')
+  })
+
+  expect_error(monarch_search(c("FBN1", "TP53")), "`text` expects one value")
+  expect_error(
+    monarch_associations(c("MONDO:0007947", "MONDO:0017309")),
+    "`entity` expects one value"
+  )
+  expect_identical(calls, 0L)
 })
 
 # --- The client half ---------------------------------------------------------

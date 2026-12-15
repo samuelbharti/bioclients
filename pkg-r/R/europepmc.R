@@ -136,7 +136,7 @@ europepmc_parse_count <- function(body) {
 #' Search Europe PMC
 #'
 #' @param query A query string. Build one with [europepmc_query()] to get the
-#'   quoting right.
+#'   quoting right. One value: more than one is an error.
 #' @param limit Maximum results to return.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
@@ -157,6 +157,7 @@ europepmc_parse_count <- function(body) {
 #'
 #' @export
 europepmc_search <- function(query, limit = 15, ...) {
+  check_one_value(query, quote(query), "query", "Call this once per query.")
   if (biohttp::is_blank(query)) {
     return(biohttp::status_no_data(
       source = "Europe PMC",
@@ -217,6 +218,7 @@ europepmc_search <- function(query, limit = 15, ...) {
 #'
 #' @export
 europepmc_count <- function(query, ...) {
+  check_one_value(query, quote(query), "query", "Call this once per query.")
   if (biohttp::is_blank(query)) {
     return(biohttp::status_no_data(
       source = "Europe PMC",

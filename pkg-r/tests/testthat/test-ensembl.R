@@ -212,3 +212,31 @@ test_that("a malformed id never reaches the network", {
   expect_identical(ensembl_gene_model("BRAF")$status, "no_data")
   expect_identical(ensembl_gene_model(NULL)$status, "no_data")
 })
+
+# --- One value per call ------------------------------------------------------
+
+test_that("more than one id is refused before any request", {
+  # These used to fail with "the condition has length > 1".
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json("[]")
+  })
+
+  expect_error(
+    ensembl_vep_id(c("rs113488022", "rs121913529")),
+    "`rsid` expects one value"
+  )
+  expect_error(
+    ensembl_gene_model(c("ENSG00000157764", "ENSG00000141510")),
+    "`gene_id` expects one value"
+  )
+  expect_identical(calls, 0L)
+})
+
+test_that("an empty vector is no_data, not an error", {
+  reset_transport()
+  expect_identical(ensembl_vep_id(character())$status, "no_data")
+  expect_identical(ensembl_gene_model(character())$status, "no_data")
+})

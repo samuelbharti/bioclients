@@ -7,7 +7,8 @@
 monarch_search(text, limit = 10, ...)
 }
 \arguments{
-\item{text}{Free text, for example a gene symbol or a disease name.}
+\item{text}{Free text, for example a gene symbol or a disease name. One
+value; more than one is an error.}
 
 \item{limit}{Maximum matches to return.}
 

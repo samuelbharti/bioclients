@@ -7,7 +7,8 @@
 monarch_associations(entity, end = c("subject", "object"), limit = 200, ...)
 }
 \arguments{
-\item{entity}{An entity CURIE, for example \code{"MONDO:0007947"}.}
+\item{entity}{One entity CURIE, for example \code{"MONDO:0007947"}. More than
+one value is an error.}
 
 \item{end}{\code{"subject"} or \code{"object"}.}
 

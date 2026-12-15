@@ -91,8 +91,10 @@ pubtator_parse_count <- function(body) {
 #' @param body A parsed PubTator3 `search/` response.
 #'
 #' @return A tibble of `pmid`, `title`, `journal`, `authors` (a list column, as
-#'   an article has any number), `year`, and `source_url`. `NULL` when there are
-#'   no results.
+#'   an article has any number), `year`, and `source_url`. `year` is the
+#'   four-digit year as a string, taken from the front of PubTator3's ISO
+#'   `date`, and `NA` when the date does not start with one. `NULL` when there
+#'   are no results.
 #'
 #' @inherit pubtator_gene_literature references
 #'
@@ -111,6 +113,9 @@ pubtator_parse_results <- function(body) {
     return(NULL)
   }
   pmid <- col_chr(records, "pmid")
+  # `date` is a full ISO time, for example "2022-12-15T00:00:00Z".
+  date <- col_chr(records, "date")
+  year <- ifelse(grepl("^[0-9]{4}", date), substr(date, 1L, 4L), NA_character_)
   tibble::tibble(
     pmid = pmid,
     title = col_chr(records, "title"),
@@ -121,7 +126,7 @@ pubtator_parse_results <- function(body) {
         use.names = FALSE
       ))
     }),
-    year = col_chr(records, "date"),
+    year = year,
     source_url = paste0("https://pubmed.ncbi.nlm.nih.gov/", pmid)
   )
 }

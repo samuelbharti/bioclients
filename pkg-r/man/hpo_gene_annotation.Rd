@@ -8,7 +8,8 @@ hpo_gene_annotation(entrez, ...)
 }
 \arguments{
 \item{entrez}{An NCBI Gene id, for example \code{7157}. See the note on the
-lookup key in the file header: nothing else works here.}
+lookup key in the file header: nothing else works here. One value: more
+than one is an error.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }

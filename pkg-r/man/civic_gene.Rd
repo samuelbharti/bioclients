@@ -7,7 +7,8 @@
 civic_gene(symbol, ...)
 }
 \arguments{
-\item{symbol}{A HUGO gene symbol.}
+\item{symbol}{A HUGO gene symbol, in HGNC case. CIViC matches the case, so
+\code{"C9orf72"} is found and \code{"C9ORF72"} is not.}
 
 \item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}, for example \code{throttle}.}
 }

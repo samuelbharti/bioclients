@@ -65,8 +65,10 @@ test_that("a crafted symbol cannot escape the GraphQL string", {
 
   civic_gene('NF1") { id } evil(x: "')
 
-  expect_false(grepl("evil", sent, fixed = TRUE))
-  expect_match(sent, 'entrezSymbol: "NF1IDEVILX"', fixed = TRUE)
+  # The letters survive as part of the symbol, in their own case. The call the
+  # payload tried to append does not.
+  expect_false(grepl("evil(", sent, fixed = TRUE))
+  expect_match(sent, 'entrezSymbol: "NF1idevilx"', fixed = TRUE)
   # Exactly two double quotes in the whole query: the pair around the symbol.
   # Any more means the payload opened a string of its own.
   expect_identical(lengths(regmatches(sent, gregexpr('"', sent))), 2L)
@@ -108,4 +110,22 @@ test_that("a GraphQL errors array inside a 200 is a failure", {
     mock_json('{"errors":[{"message":"bad"}]}')
   })
   expect_identical(civic_gene("NF1")$status, "error")
+})
+
+# --- The symbol's case -------------------------------------------------------
+
+test_that("the symbol is sent in the case it was given", {
+  # CIViC matches entrezSymbol by case. A live call found C9orf72 and gave
+  # gene = null for C9ORF72, so upper-casing lost every orf gene.
+  reset_transport()
+  sent <- NULL
+  httr2::local_mocked_responses(function(req) {
+    sent <<- req$body$data$query
+    mock_json('{"data":{"gene":null}}')
+  })
+
+  res <- civic_gene("C9orf72")
+
+  expect_match(sent, 'entrezSymbol: "C9orf72"', fixed = TRUE)
+  expect_match(res$detail, "C9orf72", fixed = TRUE)
 })

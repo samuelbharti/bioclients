@@ -61,6 +61,33 @@ test_that("caused-by and may-be-involved stay separate", {
   expect_false(uniprot_parse_diseases(weak)$causal)
 })
 
+test_that("may be caused by is not read as causal", {
+  # UniProt writes "may be caused by" when the link is not settled. The phrase
+  # holds "caused by", so a plain search for that marked it causal. A live
+  # call for Q96FG2 returned two diseases like this.
+  note <- function(text) {
+    list(
+      comments = list(list(
+        commentType = "DISEASE",
+        disease = list(diseaseAccession = "DI-3", diseaseId = "C"),
+        note = list(texts = list(list(value = text)))
+      ))
+    )
+  }
+  weak <- note(paste(
+    "The disease may be caused by variants affecting the gene represented",
+    "in this entry."
+  ))
+  expect_false(uniprot_parse_diseases(weak)$causal)
+
+  # A definite claim still counts, even next to a weaker one.
+  both <- note(paste(
+    "The disease is caused by variants affecting the gene represented in",
+    "this entry. Other forms may be caused by variants in other genes."
+  ))
+  expect_true(uniprot_parse_diseases(both)$causal)
+})
+
 test_that("non-disease comments are ignored", {
   body <- list(
     comments = list(
@@ -186,4 +213,33 @@ test_that("blank accessions are no_data and never reach the network", {
   reset_transport()
   expect_identical(uniprot_diseases("")$status, "no_data")
   expect_identical(uniprot_features("")$status, "no_data")
+})
+
+test_that("an isoform and a versioned accession reach UniProt intact", {
+  # P04637-2 used to go out as P046372, and P15056.255 (the form VEP writes)
+  # as P15056255. UniProt answered both with a 400.
+  reset_transport()
+  urls <- character()
+  httr2::local_mocked_responses(function(req) {
+    urls <<- c(urls, req$url)
+    mock_json('{"comments":[]}')
+  })
+
+  uniprot_diseases("P04637-2")
+  uniprot_diseases("P15056.255")
+
+  expect_match(urls[1], "/uniprotkb/P04637-2.json", fixed = TRUE)
+  expect_match(urls[2], "/uniprotkb/P15056.json", fixed = TRUE)
+})
+
+test_that("more than one accession is refused before any request", {
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"comments":[]}')
+  })
+
+  expect_error(uniprot_diseases(c("P04637", "P15056")), "one value")
+  expect_identical(calls, 0L)
 })
