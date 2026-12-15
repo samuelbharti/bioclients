@@ -640,3 +640,35 @@ test_that("a page token sent before stops the paging with an error", {
   expect_identical(seen$tokens, c("", "a", "b"))
   expect_match(res$detail, "page 3 with a page token that was already sent")
 })
+
+test_that("a page that answers with its own token is an error, even at the cap", {
+  # The check runs before the max_pages cap on purpose: an ok result would
+  # tell the caller to raise max_pages, and the next read would loop.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  study <- function(id) {
+    list(protocolSection = list(identificationModule = list(nctId = id)))
+  }
+  pages <- list(
+    "1" = list(
+      totalCount = 9L,
+      studies = list(study("NCT1")),
+      nextPageToken = "a"
+    ),
+    a = list(studies = list(study("NCT2")), nextPageToken = "a")
+  )
+  httr2::local_mocked_responses(function(req) {
+    q <- httr2::url_parse(req$url)$query
+    seen$tokens <- c(seen$tokens, q$pageToken %||% "")
+    page <- pages[[q$pageToken %||% "1"]]
+    mock_json(jsonlite::toJSON(page, auto_unbox = TRUE))
+  })
+
+  res <- clinicaltrials_studies("neurofibromatosis", max_pages = 2)
+
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+  expect_identical(seen$tokens, c("", "a"))
+  expect_match(res$detail, "page 2 with a page token that was already sent")
+})
