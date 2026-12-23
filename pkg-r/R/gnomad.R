@@ -34,14 +34,31 @@ GNOMAD_NOT_FOUND <- c("Variant not found", "Gene not found")
 # else is never sent.
 GNOMAD_VARIANT_ID_PATTERN <- "^[0-9A-Z]+-[0-9]+-[ACGT]+-[ACGT]+$"
 
+# A variant id on the mitochondrial genome, written M, MT or chrM, matched
+# without regard to case. The `variant` query answers "Variant not found" for
+# M-3243-A-G, a variant gnomAD has: it serves mitochondrial variants through
+# a query of its own, `mitochondrial_variant`, with heteroplasmy counts
+# (ac_het, ac_hom) in place of the allele counts read here.
+GNOMAD_MITO_PATTERN <- "^(chr)?MT?-"
+
+# What a caller is told about a mitochondrial id, which is never sent.
+GNOMAD_MITO_NOTE <- paste(
+  "gnomAD keeps mitochondrial variants in a separate table",
+  "that this client does not read"
+)
+
 # The groups gnomAD leaves out when it reports a group maximum frequency:
 # the bottlenecked ancestries, whose founder effects inflate the frequency of
 # their own variants, and the remaining/other bucket, which is not a group.
+# That bucket is `remaining` in gnomad_r4 and `oth` in the gnomad_r2
+# datasets, gnomad_r3 and exac.
 # The API does not serve grpmax itself, so gnomad_variant_row() derives it
 # from the per-group counts and applies the same exclusion.
-GNOMAD_GRPMAX_EXCLUDED <- c("ami", "asj", "fin", "mid", "remaining")
+GNOMAD_GRPMAX_EXCLUDED <- c("ami", "asj", "fin", "mid", "remaining", "oth")
 
-# Display labels for gnomAD's genetic-ancestry group codes.
+# Display labels for gnomAD's genetic-ancestry group codes. `oth` is the
+# code the gnomad_r2 datasets, gnomad_r3 and exac use for the samples
+# gnomad_r4 calls `remaining`.
 GNOMAD_POP_LABELS <- c(
   afr = "African / African-American",
   ami = "Amish",
@@ -52,7 +69,8 @@ GNOMAD_POP_LABELS <- c(
   mid = "Middle Eastern",
   nfe = "European (non-Finnish)",
   sas = "South Asian",
-  remaining = "Remaining"
+  remaining = "Remaining",
+  oth = "Other"
 )
 
 # --- Gene constraint ---------------------------------------------------------
@@ -276,6 +294,10 @@ gnomad_empty_constraint_row <- function(symbol) {
 #' still get their answer. That gene is a row of `NA` with status `"ok"`,
 #' because the chunk was answered.
 #'
+#' @section Repeated symbols:
+#' A symbol that appears more than once is sent once. Every row that asked for
+#' it carries the same answer, so the result still has one row per entry.
+#'
 #' @param symbols Gene symbols.
 #' @param chunk_size Genes per request, between 1 and 25. A larger value is
 #'   refused with an error, because gnomAD refuses a query over its cost cap.
@@ -315,7 +337,9 @@ gnomad_constraints <- function(
       detail = "no usable gene symbols were supplied"
     ))
   }
-  usable <- cleaned[!is.na(cleaned)]
+  # Each distinct symbol goes out once. The rows are matched back by symbol
+  # below, so a repeat costs no alias.
+  usable <- unique(cleaned[!is.na(cleaned)])
   chunks <- split(usable, ceiling(seq_along(usable) / chunk_size))
   bodies <- lapply(
     chunks,
@@ -350,8 +374,8 @@ gnomad_constraints <- function(
     rows
   })
   table <- do.call(rbind, parsed)
-  # Map back onto the caller's input, including the tokens that were unusable.
-  # Those were never sent, so they are no_data.
+  # Map back onto the caller's input, including repeats and the tokens that
+  # were unusable. Those were never sent, so they are no_data.
   out <- do.call(
     rbind,
     lapply(cleaned, function(symbol) {
@@ -418,6 +442,10 @@ gnomad_chunk_error <- function(res) {
 #' Sex-split ids such as `nfe_XX` and the bare `XX`/`XY` breakdowns are dropped,
 #' by keeping only the known ancestry codes, so the result is one row per
 #' ancestry instead of a mix of ancestries and sexes.
+#'
+#' The samples with no assigned group are a row too. `gnomad_r4` calls that
+#' bucket `remaining`. The `gnomad_r2` datasets, `gnomad_r3` and `exac` call
+#' it `oth`, labelled "Other".
 #'
 #' @param exome_pops,genome_pops The `populations` lists from each sample set.
 #'
@@ -741,7 +769,8 @@ gnomad_empty_variant_row <- function(variant_id) {
 #' @section grpmax is derived:
 #' The API does not serve a group maximum. It is computed here from the
 #' per-group counts, exome and genome summed, leaving out the bottlenecked
-#' groups and the remaining bucket the same way gnomAD does. See
+#' groups and the remaining bucket (`remaining`, or `oth` in the `gnomad_r2`
+#' datasets, `gnomad_r3` and `exac`) the same way gnomAD does. See
 #' `GNOMAD_GRPMAX_EXCLUDED`.
 #'
 #' @param body A parsed gnomAD GraphQL response body.
@@ -797,7 +826,14 @@ gnomad_variant_error <- function(res) {
 #' the lookup [gnomad_frequency()] cannot do, because an rsID is shared by
 #' every allele at a site.
 #'
+#' @section Mitochondrial variants:
+#' gnomAD keeps mitochondrial variants in a separate table, with heteroplasmy
+#' counts in place of allele counts, and this client does not read it. An id
+#' on chromosome `M` or `MT` is `no_data` with a `detail` that says so, and no
+#' request is made.
+#'
 #' @param variant_id A gnomAD variant id, see [gnomad_variant_id()].
+#'   Surrounding spaces are trimmed.
 #' @param dataset The gnomAD dataset. `gnomad_r4` is GRCh38; the `gnomad_r2`
 #'   datasets and `exac` are GRCh37.
 #' @param reference_genome The assembly the id is on. The variant query is
@@ -808,7 +844,7 @@ gnomad_variant_error <- function(res) {
 #'
 #' @return A biohttp envelope whose `data` is the one-row tibble described in
 #'   [gnomad_parse_variant()]. `no_data` when gnomAD has no record of the
-#'   variant.
+#'   variant, and for a mitochondrial id.
 #'
 #' @inherit gnomad_constraint references
 #'
@@ -828,6 +864,18 @@ gnomad_frequency_by_id <- function(
     return(biohttp::status_no_data(
       source = "gnomAD",
       detail = "no variant id was supplied"
+    ))
+  }
+  # Trimmed, because gnomAD answers " 1-1-A-T" with "Invalid variant ID".
+  variant_id <- trimws(as.character(variant_id))
+  if (isTRUE(grepl(GNOMAD_MITO_PATTERN, variant_id, ignore.case = TRUE))) {
+    return(biohttp::status_no_data(
+      source = "gnomAD",
+      detail = paste0(
+        variant_id,
+        " is a mitochondrial variant, and ",
+        GNOMAD_MITO_NOTE
+      )
     ))
   }
   if (!identical(gnomad_dataset_genome(dataset), reference_genome)) {
@@ -850,7 +898,7 @@ gnomad_frequency_by_id <- function(
   )
   res <- biohttp::post_json(
     GNOMAD_URL,
-    body = list(query = query, variables = list(id = as.character(variant_id))),
+    body = list(query = query, variables = list(id = variant_id)),
     source = "gnomAD",
     ...
   )
@@ -949,6 +997,13 @@ gnomad_parse_variants <- function(body, variant_ids) {
 #' status `"no_data"` and is never sent, because the batched query carries
 #' each id in its text.
 #'
+#' @section Mitochondrial variants:
+#' gnomAD keeps mitochondrial variants in a separate table, with heteroplasmy
+#' counts in place of allele counts, and this client does not read it. An id
+#' on chromosome `M` or `MT` gets a row of `NA` with status `"no_data"` and is
+#' never sent. The envelope's `detail` says how many ids that was. When every
+#' usable id is mitochondrial, the envelope is `no_data` with the same reason.
+#'
 #' @param variant_ids gnomAD variant ids, see [gnomad_variant_id()].
 #' @param chunk_size Variants per request, between 1 and 25. A larger value is
 #'   refused with an error, because gnomAD refuses a query over its cost cap.
@@ -959,8 +1014,9 @@ gnomad_parse_variants <- function(body, variant_ids) {
 #'   in `variant_ids`, in the same order: the columns of
 #'   [gnomad_parse_variant()] plus `status`. `status` is `"ok"` for a row
 #'   whose chunk was answered, the failing envelope's status for a row whose
-#'   chunk failed, and `"no_data"` for a blank or malformed id, which is never
-#'   sent. `variant_id` is the caller's id with surrounding spaces trimmed.
+#'   chunk failed, and `"no_data"` for a blank, malformed or mitochondrial id,
+#'   which is never sent. `variant_id` is the caller's id with surrounding
+#'   spaces trimmed.
 #'   When every chunk failed, the first failing envelope comes back instead
 #'   of a table. `no_data` when no id has the right shape.
 #'
@@ -987,11 +1043,23 @@ gnomad_frequencies <- function(
   # query text, since each id is pasted into it. grepl() is FALSE for NA.
   ids <- trimws(as.character(variant_ids %||% character()))
   valid <- grepl(GNOMAD_VARIANT_ID_PATTERN, ids, ignore.case = TRUE)
+  # A mitochondrial id is never sent. "Variant not found" from the variant
+  # query would read as a variant gnomAD has never seen.
+  mito <- valid & grepl(GNOMAD_MITO_PATTERN, ids, ignore.case = TRUE)
+  valid <- valid & !mito
+  mito_detail <- if (any(mito)) {
+    paste0(
+      "mitochondrial variant ids not looked up: ",
+      sum(mito),
+      ". ",
+      GNOMAD_MITO_NOTE
+    )
+  }
   usable <- unique(ids[valid])
   if (length(usable) == 0) {
     return(biohttp::status_no_data(
       source = "gnomAD",
-      detail = "no usable variant ids were supplied"
+      detail = mito_detail %||% "no usable variant ids were supplied"
     ))
   }
   if (!identical(gnomad_dataset_genome(dataset), reference_genome)) {
@@ -1028,7 +1096,8 @@ gnomad_frequencies <- function(
   })
   table <- do.call(rbind, parsed)
   # Map back onto the caller's input, including repeats and the ids that
-  # were never sent, which are no_data.
+  # were never sent, which are no_data: the blank, the malformed and the
+  # mitochondrial.
   out <- do.call(
     rbind,
     lapply(seq_along(ids), function(i) {
@@ -1041,5 +1110,11 @@ gnomad_frequencies <- function(
       table[hit, , drop = FALSE]
     })
   )
-  biohttp::status_ok(data = out, source = "gnomAD")
+  biohttp::envelope(
+    "ok",
+    data = out,
+    source = "gnomAD",
+    http = 200L,
+    detail = mito_detail
+  )
 }

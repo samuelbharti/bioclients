@@ -20,6 +20,10 @@ Needs no network. Sums the exome and genome sample sets per ancestry group.
 Sex-split ids such as \code{nfe_XX} and the bare \code{XX}/\code{XY} breakdowns are dropped,
 by keeping only the known ancestry codes, so the result is one row per
 ancestry instead of a mix of ancestries and sexes.
+
+The samples with no assigned group are a row too. \code{gnomad_r4} calls that
+bucket \code{remaining}. The \code{gnomad_r2} datasets, \code{gnomad_r3} and \code{exac} call
+it \code{oth}, labelled "Other".
 }
 \examples{
 gnomad_parse_populations(

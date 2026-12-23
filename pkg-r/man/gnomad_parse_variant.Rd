@@ -27,7 +27,8 @@ nested form with the per-ancestry table.
 
 The API does not serve a group maximum. It is computed here from the
 per-group counts, exome and genome summed, leaving out the bottlenecked
-groups and the remaining bucket the same way gnomAD does. See
+groups and the remaining bucket (\code{remaining}, or \code{oth} in the \code{gnomad_r2}
+datasets, \code{gnomad_r3} and \code{exac}) the same way gnomAD does. See
 \code{GNOMAD_GRPMAX_EXCLUDED}.
 }
 
