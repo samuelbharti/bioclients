@@ -14,6 +14,7 @@ vep_parse_batch(body, keys)
 \value{
 A tibble with one row per entry in \code{keys}: a \code{key} column, the
 columns of \code{\link[=vep_parse_element]{vep_parse_element()}}, then those of \code{\link[=vep_parse_colocated]{vep_parse_colocated()}}.
+A key VEP sent no element for gets a row of \code{NA}.
 }
 \description{
 Needs no network. One row per requested variant, in the order asked.
@@ -34,6 +35,13 @@ reports do not rebuild the key the caller asked with. An insertion sent as
 delins can come back re-anchored in \code{vcf_string} too. The echoed \code{input} is
 the identity that survives, so it is matched first, then \code{vcf_string}, and
 the rebuilt key only for a response carrying neither.
+}
+
+\section{The mitochondrion}{
+
+\code{\link[=vep_region]{vep_region()}} sends the mitochondrion as \code{MT}, and VEP echoes \code{MT}. A key
+that starts with \code{M}, from a \code{chrom} of \code{M} or \code{chrM}, is matched to that
+result, and the \code{key} column keeps the form the caller gave.
 }
 
 \references{

@@ -1,0 +1,86 @@
+[
+  {
+    "end": 41209079,
+    "most_severe_consequence": "frameshift_variant",
+    "start": 41209080,
+    "transcript_consequences": [
+      {
+        "exon": "18/22",
+        "cdna_start": 5406,
+        "gene_symbol": "BRCA1",
+        "variant_allele": "G",
+        "gene_id": "ENSG00000012048",
+        "protein_start": 1460,
+        "hgnc_id": 1100,
+        "protein_end": 1460,
+        "strand": -1,
+        "codons": "cag/cCag",
+        "impact": "HIGH",
+        "cds_end": 4379,
+        "biotype": "protein_coding",
+        "cdna_end": 5407,
+        "transcript_id": "ENST00000309486",
+        "amino_acids": "Q/PX",
+        "cds_start": 4378,
+        "consequence_terms": [
+          "frameshift_variant"
+        ],
+        "gene_symbol_source": "HGNC"
+      },
+      {
+        "gene_symbol": "BRCA1",
+        "cdna_start": 5385,
+        "exon": "19/23",
+        "gene_id": "ENSG00000012048",
+        "variant_allele": "G",
+        "hgnc_id": 1100,
+        "protein_start": 1756,
+        "codons": "cag/cCag",
+        "strand": -1,
+        "protein_end": 1756,
+        "cds_end": 5267,
+        "impact": "HIGH",
+        "biotype": "protein_coding",
+        "consequence_terms": [
+          "frameshift_variant"
+        ],
+        "cds_start": 5266,
+        "amino_acids": "Q/PX",
+        "cdna_end": 5386,
+        "transcript_id": "ENST00000357654",
+        "gene_symbol_source": "HGNC"
+      },
+      {
+        "impact": "HIGH",
+        "cds_end": 5330,
+        "biotype": "protein_coding",
+        "cds_start": 5329,
+        "consequence_terms": [
+          "frameshift_variant"
+        ],
+        "cdna_end": 5562,
+        "transcript_id": "ENST00000471181",
+        "amino_acids": "Q/PX",
+        "gene_symbol_source": "HGNC",
+        "gene_symbol": "BRCA1",
+        "exon": "20/24",
+        "cdna_start": 5561,
+        "variant_allele": "G",
+        "gene_id": "ENSG00000012048",
+        "hgnc_id": 1100,
+        "protein_start": 1777,
+        "codons": "cag/cCag",
+        "strand": -1,
+        "canonical": 1,
+        "protein_end": 1777
+      }
+    ],
+    "input": "17 41209079 . T TG . . .",
+    "allele_string": "-/G",
+    "seq_region_name": "17",
+    "id": ".",
+    "strand": 1,
+    "assembly_name": "GRCh37",
+    "vcf_string": "17-41209079-T-TG"
+  }
+]

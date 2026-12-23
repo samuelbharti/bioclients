@@ -11,8 +11,8 @@ ensembl_parse_consequences(consequences)
 }
 \value{
 A tibble of \code{gene}, \code{gene_id}, \code{transcript}, \code{biotype},
-\code{consequence}, \code{impact}, \code{sift}, and \code{polyphen}. \code{NULL} when there are
-none.
+\code{consequence}, \code{impact}, \code{sift}, \code{polyphen}, and \code{variant_allele}. \code{NULL}
+when there are none.
 }
 \description{
 Needs no network.
@@ -20,6 +20,9 @@ Needs no network.
 \details{
 Every consequence is returned with its \code{biotype}, non-coding ones included,
 so the caller can filter on \code{biotype}.
+
+A record for an rsID with several alternate alleles lists each transcript
+once per allele. \code{variant_allele} says which allele a row is for.
 }
 \examples{
 ensembl_parse_consequences(list(list(
@@ -27,7 +30,8 @@ ensembl_parse_consequences(list(list(
   transcript_id = "ENST00000646891",
   biotype = "protein_coding",
   consequence_terms = list("missense_variant"),
-  impact = "MODERATE"
+  impact = "MODERATE",
+  variant_allele = "T"
 )))
 
 }

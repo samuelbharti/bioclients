@@ -12,6 +12,7 @@ vep_variants_all(
   chunk_size = VEP_BATCH,
   options = vep_default_options(),
   throttle = vep_default_throttle(),
+  assembly = c("GRCh38", "GRCh37"),
   ...
 )
 }
@@ -29,14 +30,23 @@ the result.}
 \item{throttle}{A throttle spec passed to \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}.
 Defaults to \code{\link[=vep_default_throttle]{vep_default_throttle()}}; pass \code{NULL} to disable pacing.}
 
+\item{assembly}{The assembly the positions are on, \code{"GRCh38"} (the default)
+or \code{"GRCh37"}. \code{"hg38"} and \code{"hg19"} mean the same two, and case does not
+count. A position does not say which assembly it is on, so a GRCh37
+position sent as GRCh38 is annotated as whatever sits there on GRCh38,
+with no error. See the GRCh37 section.}
+
 \item{...}{Passed to \code{\link[biohttp:post_json_many]{biohttp::post_json_many()}}, for example
 \code{max_active}.}
 }
 \value{
 A biohttp envelope whose \code{data} is a tibble with one row per
 variant, in the order asked: the columns of \code{\link[=vep_parse_batch]{vep_parse_batch()}} plus
-\code{status}, which is \code{"ok"} for a row whose chunk was answered and the
-failing envelope's status otherwise.
+\code{status}. \code{status} is \code{"ok"} for a variant VEP sent a result for,
+\code{"no_data"} for a variant in an answered chunk that VEP gave no result
+for and for a GRCh37 variant on \code{chrM} or \code{M}, which is not sent, and the
+failing envelope's status for a variant whose chunk failed. \code{detail}
+counts the rows of each kind that is not \code{"ok"}.
 }
 \description{
 \code{\link[=vep_variants]{vep_variants()}} refuses more than the 200 VEP accepts per POST. This
@@ -50,7 +60,9 @@ Each chunk's envelope is checked on its own. A chunk that failed gives a row
 of \code{NA} per variant, with the envelope status in \code{status}, and the chunks
 that succeeded are parsed as usual. Partial failure is common across many
 requests, and failing the whole call would throw away the answers that did
-arrive. The first failing envelope comes back only when every chunk failed,
+arrive. \code{detail} says how many variants were in a request that failed, with
+the statuses. The first failing envelope comes back only when every chunk
+failed,
 so an outage still reads as one.
 }
 
@@ -63,6 +75,36 @@ Fewer requests go out: duplicates, such as those from splitting
 multi-allelic sites, cost no extra request, and a stable chunk order lets
 the per-chunk cache in \code{biohttp} hit between two calls that share a
 background.
+}
+
+\section{Variants VEP cannot read}{
+
+VEP sends no element for a variant on a chromosome it does not know, or
+with a symbolic allele such as \verb{<DEL>}. It sends no error for it either, as
+long as another variant in the chunk gets an element. For an allele of \code{*}
+it sends an element whose consequence is \code{"?"} and nothing else. In both
+cases the variant keeps its row, filled with \code{NA}, with status \code{"no_data"},
+and \code{detail} says how many variants VEP gave no result for.
+
+When no variant in a chunk gets an element, VEP answers HTTP 400 and the
+chunk is a failed one, see the section on failed chunks.
+}
+
+\section{GRCh37}{
+
+MANE exists on GRCh38 only, so on GRCh37 \code{mane} and \code{mane_plus_clinical}
+are \code{NA}. The row reports the canonical transcript when it carries the
+variant's most severe consequence, and otherwise the first transcript VEP
+lists with that consequence, see \code{\link[=vep_pick_transcript]{vep_pick_transcript()}}. For that,
+\code{canonical = 1} is added to \code{options} on GRCh37 unless \code{options} already
+has a \code{canonical} entry, so the \code{canonical} column is filled.
+
+On GRCh37 the mitochondrion has to be written \code{MT}. Ensembl's GRCh37 \code{MT}
+is the rCRS sequence (NC_012920). The \code{chrM} of UCSC hg19 is an older
+sequence (NC_001807) with other coordinates, so a variant written \code{chrM} or
+\code{M} is not sent: it keeps its row, filled with \code{NA}, and \code{detail} gives the
+reason. When every variant is one of those, the result is \code{no_data}. On
+GRCh38 all three names mean the same sequence and are sent as \code{MT}.
 }
 
 \examples{
