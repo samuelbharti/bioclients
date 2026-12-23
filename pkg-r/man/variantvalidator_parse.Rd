@@ -12,9 +12,10 @@ variantvalidator_parse(body, submitted = NA_character_)
 \item{submitted}{The HGVS string that was sent.}
 }
 \value{
-A one-row tibble of \code{resolved}, \code{submitted}, \code{normalized}, \code{gene},
-\code{protein}, \code{chrom}, \code{pos}, \code{ref}, \code{alt}, and \code{warnings}, where \code{warnings} is
-a list column. \code{NULL} when there is no record at all.
+A tibble with one row per record, of \code{resolved}, \code{submitted},
+\code{normalized}, \code{gene}, \code{protein}, \code{assembly}, \code{chrom}, \code{pos}, \code{ref}, \code{alt},
+and \code{warnings}, where \code{warnings} is a list column. \code{NULL} when there is no
+record at all.
 }
 \description{
 Needs no network.
@@ -25,6 +26,25 @@ VariantValidator returns an object whose key is the normalized variant,
 which is not known before the call. \code{flag} and \code{metadata} are the only fixed
 keys, so the record is found by removing those instead of by looking up a
 name. A parser expecting a fixed key finds nothing.
+}
+
+\section{One row per record}{
+
+A transcript description gives one record, so one row. A genomic
+description gives one record per gene at the position, each on the MANE
+Select transcript of its gene, and each record is a row. A variant in no
+gene is one row with an empty \code{gene}, and its \code{normalized} is the genomic
+description.
+}
+
+\section{The locus follows the build}{
+
+A record holds the locus on GRCh37 and on GRCh38. \code{chrom}, \code{pos}, \code{ref} and
+\code{alt} are the VCF values on the build the request named, and \code{assembly}
+names that build: \code{"GRCh38"}, \code{"GRCh37"}, \code{"hg38"} or \code{"hg19"}. When
+VariantValidator does not know the build it maps the variant on GRCh38 and
+adds a warning, and \code{assembly} is then \code{"GRCh38"}. \code{assembly} is \code{NA} on a
+row with no locus.
 }
 
 \section{Rejected variants}{

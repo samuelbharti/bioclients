@@ -83,6 +83,165 @@ test_that("the GRCh38 VCF locus is pulled out", {
   expect_identical(out$alt, "C")
 })
 
+test_that("a body that names no build is read as GRCh38", {
+  body <- list(
+    flag = "ok",
+    `NM_1:c.1A>T` = list(
+      primary_assembly_loci = list(
+        grch37 = list(vcf = list(chr = "17", pos = "1", ref = "A", alt = "T")),
+        grch38 = list(vcf = list(chr = "17", pos = "2", ref = "A", alt = "T"))
+      )
+    )
+  )
+  out <- variantvalidator_parse(body)
+
+  expect_identical(out$pos, 2L)
+  expect_identical(out$assembly, "GRCh38")
+})
+
+# --- The locus follows the build ---------------------------------------------
+
+test_that("a GRCh37 answer gives the GRCh37 locus and names the build", {
+  # The response to variantvalidator_normalize("NM_000546.6:c.215C>G",
+  # build = "GRCh37"). It holds the locus on both builds.
+  body <- read_fixture("variantvalidator_tp53_grch37.json")
+  out <- variantvalidator_parse(body, "NM_000546.6:c.215C>G")
+
+  expect_identical(out$assembly, "GRCh37")
+  expect_identical(out$chrom, "17")
+  expect_identical(out$pos, 7579472L)
+  expect_identical(out$ref, "G")
+  expect_identical(out$alt, "C")
+})
+
+test_that("a GRCh38 answer gives the GRCh38 locus", {
+  body <- read_fixture("variantvalidator_tp53.json")
+  out <- variantvalidator_parse(body, "NM_000546.6:c.215C>G")
+
+  expect_identical(out$assembly, "GRCh38")
+  expect_identical(out$pos, 7676154L)
+})
+
+test_that("a build VariantValidator does not know is read as GRCh38", {
+  # VariantValidator echoes the build it was sent, falls back to GRCh38 and
+  # says so in a warning.
+  body <- read_fixture("variantvalidator_tp53.json")
+  body[["NM_000546.6:c.215C>G"]]$selected_assembly <- "GRCh99"
+  out <- variantvalidator_parse(body, "NM_000546.6:c.215C>G")
+
+  expect_identical(out$assembly, "GRCh38")
+  expect_identical(out$pos, 7676154L)
+})
+
+test_that("a rejected variant has no locus and no assembly", {
+  body <- read_fixture("variantvalidator_tp53_ref_mismatch.json")
+  out <- variantvalidator_parse(body, "NM_000546.6:c.215A>G")
+
+  expect_true(is.na(out$pos))
+  expect_identical(out$assembly, NA_character_)
+})
+
+# --- A genomic description ---------------------------------------------------
+
+test_that("a genomic variant in several genes gives one row per gene", {
+  # The response to NC_000002.12:g.233772413T>G, cut to three of its nine
+  # records. The UGT1A genes share this exon, and each has its own MANE Select
+  # transcript.
+  body <- read_fixture("variantvalidator_genomic_ugt1a.json")
+  out <- variantvalidator_parse(body, "NC_000002.12:g.233772413T>G")
+
+  expect_identical(nrow(out), 3L)
+  expect_identical(out$gene, c("UGT1A1", "UGT1A6", "UGT1A4"))
+  expect_identical(
+    out$normalized,
+    c("NM_000463.3:c.1456T>G", "NM_001072.4:c.1453T>G", "NM_007120.3:c.1459T>G")
+  )
+  expect_identical(out$submitted, rep("NC_000002.12:g.233772413T>G", 3))
+  expect_identical(out$pos, rep(233772413L, 3))
+  expect_true(all(out$resolved))
+})
+
+test_that("an intergenic variant is normalized to its genomic description", {
+  # The response to NC_000013.11:g.55000000G>A. VariantValidator keys the
+  # record intergenic_variant_1, which is not a variant.
+  body <- read_fixture("variantvalidator_intergenic.json")
+  out <- variantvalidator_parse(body, "NC_000013.11:g.55000000G>A")
+
+  expect_true(out$resolved)
+  expect_identical(out$normalized, "NC_000013.11:g.55000000G>A")
+  expect_identical(out$chrom, "13")
+  expect_identical(out$pos, 55000000L)
+  expect_identical(out$assembly, "GRCh38")
+})
+
+test_that("a variant outside the MANE Select transcript has a gene and a warning", {
+  # The response to NC_000009.12:g.21994300A>T. The position is in a MANE Plus
+  # Clinical transcript of CDKN2A, and the MANE Select transcript does not
+  # cover it.
+  body <- read_fixture("variantvalidator_cdkn2a_plus_clinical.json")
+  out <- variantvalidator_parse(body, "NC_000009.12:g.21994300A>T")
+
+  expect_identical(nrow(out), 1L)
+  expect_true(out$resolved)
+  expect_identical(out$gene, "CDKN2A")
+  expect_identical(out$protein, "")
+  expect_identical(out$normalized, "NC_000009.12:g.21994300A>T")
+  expect_match(out$warnings[[1]][1], "mane_select", fixed = TRUE)
+})
+
+test_that("a genomic description asks for the MANE Select transcript", {
+  # VariantValidator answers 404 when all transcripts are asked for a
+  # description that is not on a transcript or a protein.
+  reset_transport()
+  urls <- character()
+  httr2::local_mocked_responses(function(req) {
+    urls <<- c(urls, utils::URLdecode(req$url))
+    mock_json('{"flag":"warning","metadata":{}}')
+  })
+
+  variantvalidator_normalize("NC_000017.11:g.7676154G>C")
+  variantvalidator_normalize("NC_012920.1:m.3243A>G")
+  variantvalidator_normalize("17-7676154-G-C")
+
+  expect_match(urls[1], "/NC_000017.11:g.7676154G>C/mane_select?", fixed = TRUE)
+  expect_match(urls[2], "/NC_012920.1:m.3243A>G/mane_select?", fixed = TRUE)
+  expect_match(urls[3], "/17-7676154-G-C/mane_select?", fixed = TRUE)
+})
+
+test_that("a transcript or protein description asks for all transcripts", {
+  reset_transport()
+  urls <- character()
+  httr2::local_mocked_responses(function(req) {
+    urls <<- c(urls, utils::URLdecode(req$url))
+    mock_json('{"flag":"warning","metadata":{}}')
+  })
+
+  variantvalidator_normalize("NM_000546.6:c.215C>G")
+  variantvalidator_normalize("NR_002819.5:n.956T>A")
+  variantvalidator_normalize("NP_000537.3:p.(Pro72Arg)")
+
+  expect_match(urls[1], "/NM_000546.6:c.215C>G/all?", fixed = TRUE)
+  expect_match(urls[2], "/NR_002819.5:n.956T>A/all?", fixed = TRUE)
+  expect_match(urls[3], "/NP_000537.3:p.(Pro72Arg)/all?", fixed = TRUE)
+})
+
+test_that("the build is sent in the path and the answer is on that build", {
+  reset_transport()
+  url <- NULL
+  body <- read_fixture_text("variantvalidator_tp53_grch37.json")
+  httr2::local_mocked_responses(function(req) {
+    url <<- req$url
+    mock_json(body)
+  })
+
+  res <- variantvalidator_normalize("NM_000546.6:c.215C>G", build = "GRCh37")
+
+  expect_match(url, "/variantvalidator/GRCh37/", fixed = TRUE)
+  expect_identical(res$status, "ok")
+  expect_identical(res$data$assembly, "GRCh37")
+  expect_identical(res$data$pos, 7579472L)
+})
+
 # --- The client half ---------------------------------------------------------
 
 test_that("the documented rate limit is the default", {

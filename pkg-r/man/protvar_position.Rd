@@ -10,15 +10,30 @@ protvar_position(variant)
 \item{variant}{A protein-change string.}
 }
 \value{
-An integer position, or \code{NULL} when there is no number in it.
+An integer position. \code{NULL} when there is no number in the change,
+and \code{NA} for a description that is not a protein change.
 }
 \description{
 Needs no network. Accepts the several forms these arrive in: \code{"R175H"},
 \code{"p.Arg175His"}, \code{"Arg175His"}, or a bare \code{"175"}.
 }
+\details{
+The change can have an accession in front of it, as in
+\code{"ENSP00000269305.4:p.Arg175His"} or \code{"NP_000537.3:p.(Arg175His)"}. The
+position is the first number after the first \code{p.} that starts a word. With
+no \code{p.} it is the first number after the last colon, and with no colon the
+first number in the string. The digits of an accession in front of the
+colon are not read as the position.
+
+A description with no \code{p.} that is a change on a transcript, a chromosome
+or an RNA has no residue: \code{"NM_000546.6:c.524G>A"}, and the same for \code{n.},
+\code{g.}, \code{m.} and \code{r.}. The result for it is \code{NA}.
+}
 \examples{
 protvar_position("p.Arg175His")
 protvar_position("R175H")
+protvar_position("ENSP00000269305.4:p.Arg175His")
+protvar_position("NM_000546.6:c.524G>A")
 protvar_position("no digits here")
 
 }

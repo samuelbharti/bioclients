@@ -3,7 +3,7 @@
 # One batch POST of newline-delimited HGVS returns a JSON array in input order,
 # each element carrying the Canonical Allele id (CAid) plus the cross-references
 # that would otherwise need one lookup each: dbSNP, ClinVar allele and variation
-# ids, the MyVariant hg38 id, and GRCh38 coordinates.
+# ids, the MyVariant hg38 ids, and the GRCh38 locus.
 #
 # The batch POST is open and needs no key.
 #
@@ -14,7 +14,37 @@ CLINGEN_REGISTRY_URL <- "https://reg.clinicalgenome.org/alleles"
 # The documented rate, used as the default.
 CLINGEN_THROTTLE <- list(capacity = 3, fill_time_s = 1)
 
-# Pull the GRCh38 chromosomal locus out of the genomic alleles.
+# The GRCh38 locus as gnomAD writes it, or NULL when ClinGen lists none.
+#
+# A gnomAD id is chrom-pos-ref-alt in the VCF form: left-aligned, with the base
+# before an insertion or a deletion in both `ref` and `alt`. ClinGen's own
+# coordinates put an insertion or a deletion at the right end of a repeat, and
+# they carry no such base. NM_000492.4:c.1521_1523del comes as start 117559591
+# with CTT deleted, and its gnomAD id is 7-117559590-ATCT-A.
+#
+# gnomAD_4 and gnomAD_3 are on GRCh38. gnomAD_2 is on GRCh37, so it is not
+# read.
+clingen_gnomad_locus <- function(records) {
+  for (group in c("gnomAD_4", "gnomAD_3")) {
+    for (entry in records[[group]] %||% list()) {
+      id <- as.character(entry$id %||% NA_character_)
+      if (!grepl("^[0-9A-Za-z]+-[0-9]+-[ACGTN]+-[ACGTN]+$", id)) {
+        next
+      }
+      parts <- strsplit(id, "-", fixed = TRUE)[[1]]
+      return(list(
+        chrom = sub("^chr", "", parts[1], ignore.case = TRUE),
+        pos = as.integer(parts[2]),
+        ref = parts[3],
+        alt = parts[4]
+      ))
+    }
+  }
+  NULL
+}
+
+# Pull the GRCh38 chromosomal locus out of the genomic alleles. This is the
+# locus of an allele that has no gnomAD record.
 #
 # ClinGen's coordinates are interbase (0-based): the G at 7676154 is sent as
 # start 7676153, end 7676154. `pos` is turned into the VCF POS. For an SNV or
@@ -65,6 +95,51 @@ clingen_first_record <- function(records, group, field) {
   entries[[1]][[field]] %||% NA
 }
 
+# Every GRCh38 MyVariant id ClinGen lists for the allele, in ClinGen's order.
+clingen_myvariant_ids <- function(records) {
+  ids <- vapply(
+    records[["MyVariantInfo_hg38"]] %||% list(),
+    function(entry) as.character(entry$id %||% NA_character_),
+    character(1)
+  )
+  ids[!is.na(ids) & nzchar(ids)]
+}
+
+# The MyVariant id of a gnomAD locus, or NA when there is no locus.
+#
+# MyVariant keeps its gnomAD and ClinVar data under the id of the left-aligned
+# VCF record, which is the id myvariant_id() writes. ClinGen does not always
+# list that id. For NM_000314.8:c.800del it lists only chr10:g.87958018del,
+# the right end of a repeat, and MyVariant keeps the ClinVar data under
+# chr10:g.87958013del, the id of 10-87958012-TA-T.
+clingen_build_myvariant <- function(locus) {
+  if (is.null(locus)) {
+    return(NA_character_)
+  }
+  myvariant_id(locus$chrom, locus$pos, locus$ref, locus$alt)
+}
+
+# The listed MyVariant id to report for an allele with no gnomAD locus.
+#
+# For an insertion or a deletion in a repeat ClinGen can list two ids. The
+# first sits at the right end of the repeat, where HGVS puts the change, and
+# the other at the left end, where VCF puts it. The left one is the id with
+# the lowest start position. NM_000492.4:c.1521_1523del is listed as
+# chr7:g.117559592_117559594del and chr7:g.117559591_117559593del, and only
+# the second carries ClinVar data in MyVariant.
+clingen_pick_myvariant <- function(ids) {
+  if (length(ids) == 0) {
+    return(NA_character_)
+  }
+  start <- suppressWarnings(as.integer(
+    sub("^[^:]*:g\\.([0-9]+).*$", "\\1", ids)
+  ))
+  if (length(ids) == 1 || anyNA(start)) {
+    return(ids[1])
+  }
+  ids[which.min(start)]
+}
+
 #' Turn one Allele Registry element into a table row
 #'
 #' Needs no network.
@@ -81,19 +156,46 @@ clingen_first_record <- function(records, group, field) {
 #' `resolved = TRUE` and the GRCh38 locus, but `caid` is `NA` and `reason`
 #' says the allele is not registered.
 #'
-#' @section The GRCh38 position:
-#' ClinGen sends interbase (0-based) coordinates. `pos` is the VCF POS, which
-#' is 1-based. For an SNV, or any change with bases on both sides, it is the
-#' first base of `ref`. For an insertion or a deletion it is the base before
-#' the event, where VCF puts its anchor base. ClinGen sends no anchor base, so
-#' `ref` and `alt` are as ClinGen gives them, and one of them is `""` for an
-#' insertion or a deletion.
+#' @section The GRCh38 locus:
+#' `chrom`, `pos`, `ref` and `alt` are the VCF values of the allele on GRCh38.
+#' They are read from the gnomAD record ClinGen lists for the allele, gnomAD 4
+#' first and then gnomAD 3. A gnomAD id is left-aligned, and it has the base
+#' before an insertion or a deletion in both `ref` and `alt`, so
+#' `NM_000492.4:c.1521_1523del` is `7`, `117559590`, `ATCT`, `A`.
+#'
+#' An allele with no gnomAD record gets ClinGen's own coordinates. ClinGen
+#' sends them interbase (0-based), and `pos` is turned into the 1-based VCF
+#' POS: the first base of `ref` for an SNV or any change with bases on both
+#' sides, and the base before the event for an insertion or a deletion.
+#' ClinGen sends no base before the event, so one of `ref` and `alt` is `""`
+#' on such a row. ClinGen also puts an insertion or a deletion at the right
+#' end of a repeat, so on a row with an empty `ref` or `alt`, `pos` can be to
+#' the right of the VCF position.
+#'
+#' @section The MyVariant id:
+#' `myvariant_hg38` is the id to pass to [myvariant_variants()]. When ClinGen
+#' lists a gnomAD record for the allele, the id is built from that locus with
+#' [myvariant_id()]. MyVariant keeps its gnomAD and ClinVar data under the id
+#' of the left-aligned locus, and ClinGen does not always list that id. For
+#' `NM_000314.8:c.800del` ClinGen lists only `chr10:g.87958018del`, at the
+#' right end of a repeat, and MyVariant keeps the ClinVar data under
+#' `chr10:g.87958013del`. An insertion is written `g.<pos>_<pos+1>ins<bases>`,
+#' and [myvariant_variants()] finds the ClinVar data of a duplication from
+#' that id.
+#'
+#' An allele with no gnomAD record gets an id ClinGen lists: the single one,
+#' or of several the one with the lowest start position, which is the one at
+#' the left end of a repeat.
+#'
+#' `myvariant_hg38_all` holds every id ClinGen lists, in ClinGen's order,
+#' joined with `;`. The built id comes after them when ClinGen does not list
+#' it.
 #'
 #' @param element One parsed Allele Registry element.
 #'
 #' @return A one-row tibble of `resolved`, `caid`, `reason`, `rsid`,
-#'   `clinvar_allele_id`, `clinvar_variation_id`, `myvariant_hg38`, `chrom`,
-#'   `pos`, `ref`, `alt`, and `title`.
+#'   `clinvar_allele_id`, `clinvar_variation_id`, `myvariant_hg38`,
+#'   `myvariant_hg38_all`, `chrom`, `pos`, `ref`, `alt`, and `title`.
 #'
 #' @inherit clingen_alleles references
 #'
@@ -114,6 +216,7 @@ clingen_parse_allele <- function(element) {
       clinvar_allele_id = NA_integer_,
       clinvar_variation_id = NA_integer_,
       myvariant_hg38 = NA_character_,
+      myvariant_hg38_all = NA_character_,
       chrom = NA_character_,
       pos = NA_integer_,
       ref = NA_character_,
@@ -123,7 +226,11 @@ clingen_parse_allele <- function(element) {
   }
   records <- element$externalRecords %||% list()
   rs <- clingen_first_record(records, "dbSNP", "rs")
-  locus <- clingen_grch38_locus(element$genomicAlleles %||% list())
+  gnomad <- clingen_gnomad_locus(records)
+  locus <- gnomad %||% clingen_grch38_locus(element$genomicAlleles %||% list())
+  listed <- clingen_myvariant_ids(records)
+  built <- clingen_build_myvariant(gnomad)
+  myvariant <- c(listed, setdiff(built, c(listed, NA_character_)))
   # An allele nobody has registered comes back with the blank-node id "_:CA"
   # and its loci filled in. It has no CA id to report.
   caid <- basename(as.character(caid_url))
@@ -143,9 +250,16 @@ clingen_parse_allele <- function(element) {
     clinvar_variation_id = as.integer(
       clingen_first_record(records, "ClinVarVariations", "variationId")
     ),
-    myvariant_hg38 = as.character(
-      clingen_first_record(records, "MyVariantInfo_hg38", "id")
-    ),
+    myvariant_hg38 = if (is.na(built)) {
+      clingen_pick_myvariant(listed)
+    } else {
+      built
+    },
+    myvariant_hg38_all = if (length(myvariant) == 0) {
+      NA_character_
+    } else {
+      paste(myvariant, collapse = ";")
+    },
     chrom = locus$chrom,
     pos = locus$pos,
     ref = locus$ref,

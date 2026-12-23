@@ -7,10 +7,10 @@
 protvar_population(accession, position, ...)
 }
 \arguments{
-\item{accession}{A UniProt accession, for example \code{"P04637"}.}
+\item{accession}{A canonical UniProt accession, for example \code{"P04637"}.}
 
-\item{position}{A protein position. Use \code{\link[=protvar_position]{protvar_position()}} to get one out
-of a protein-change string.}
+\item{position}{A protein position, 1 or more. Use \code{\link[=protvar_position]{protvar_position()}} to
+get one out of a protein-change string.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -19,8 +19,18 @@ A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=protvar_parse_population]{protvar_parse_population()}}.
 }
 \description{
-Known variants at a residue
+The response does not hold the length of the protein, so a position past
+the end is \code{no_data} with the same \code{detail} as a residue with no known
+variant. The position after the last residue is the stop codon, and ProtVar
+lists the stop-lost variants there.
 }
+\section{Isoforms}{
+
+ProtVar takes the canonical accession only. An isoform accession such as
+\code{"P04637-2"} is \code{no_data}, and \code{detail} names the canonical accession. The
+position then has to be one on the canonical sequence.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(protvar_population("P04637", 175))
