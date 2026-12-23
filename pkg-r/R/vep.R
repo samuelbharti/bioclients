@@ -266,6 +266,14 @@ vep_element_key <- function(element) {
 #' reports an arbitrary transcript, often a non-coding one, which makes the
 #' consequence look milder than it is.
 #'
+#' A variant can fall in the MANE Select transcripts of two genes, for example
+#' inside one gene and downstream of its neighbor. The MANE Select transcript
+#' with the most severe consequence wins then, in the severity order of the
+#' Ensembl consequence table
+#' (<https://www.ensembl.org/info/genome/variation/prediction/predicted_data.html>),
+#' and a tie keeps the first listed. VEP lists transcripts by id, so the first
+#' MANE Select transcript is often the neighbor's `downstream_gene_variant`.
+#'
 #' @param element One parsed VEP result element.
 #'
 #' @return One transcript consequence, or `NULL` when there are none.
@@ -293,7 +301,8 @@ vep_pick_transcript <- function(element) {
     consequences
   )
   if (length(mane) > 0) {
-    return(mane[[1]])
+    rank <- vapply(mane, vep_consequence_rank, integer(1))
+    return(mane[[which.min(rank)]])
   }
   severe <- Filter(
     function(tc) {
@@ -308,6 +317,68 @@ vep_pick_transcript <- function(element) {
     return(severe[[1]])
   }
   consequences[[1]]
+}
+
+# The SO consequence terms VEP reports, most severe first, as the Ensembl
+# consequence table orders them:
+# https://www.ensembl.org/info/genome/variation/prediction/predicted_data.html
+vep_consequence_order <- function() {
+  c(
+    "transcript_ablation",
+    "splice_acceptor_variant",
+    "splice_donor_variant",
+    "stop_gained",
+    "frameshift_variant",
+    "stop_lost",
+    "start_lost",
+    "transcript_amplification",
+    "feature_elongation",
+    "feature_truncation",
+    "inframe_insertion",
+    "inframe_deletion",
+    "missense_variant",
+    "protein_altering_variant",
+    "splice_donor_5th_base_variant",
+    "splice_region_variant",
+    "splice_donor_region_variant",
+    "splice_polypyrimidine_tract_variant",
+    "incomplete_terminal_codon_variant",
+    "start_retained_variant",
+    "stop_retained_variant",
+    "synonymous_variant",
+    "coding_sequence_variant",
+    "mature_miRNA_variant",
+    "5_prime_UTR_variant",
+    "3_prime_UTR_variant",
+    "non_coding_transcript_exon_variant",
+    "intron_variant",
+    "NMD_transcript_variant",
+    "non_coding_transcript_variant",
+    "coding_transcript_variant",
+    "upstream_gene_variant",
+    "downstream_gene_variant",
+    "TFBS_ablation",
+    "TFBS_amplification",
+    "TF_binding_site_variant",
+    "regulatory_region_ablation",
+    "regulatory_region_amplification",
+    "regulatory_region_variant",
+    "intergenic_variant",
+    "sequence_variant"
+  )
+}
+
+# Position of a transcript's most severe term in vep_consequence_order().
+# A transcript with no known term ranks after every known one, so it never
+# beats a transcript whose consequence is known.
+vep_consequence_rank <- function(tc) {
+  order <- vep_consequence_order()
+  rank <- match(unlist(tc$consequence_terms %||% list()), order)
+  rank <- rank[!is.na(rank)]
+  if (length(rank) == 0) {
+    return(length(order) + 1L)
+  }
+  min(rank)
 }
 
 #' Turn one VEP element into a table row

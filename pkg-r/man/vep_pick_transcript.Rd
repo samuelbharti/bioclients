@@ -22,6 +22,14 @@ representative transcript; then whichever transcript carries the variant's
 most severe consequence; then the first VEP listed. Taking the first outright
 reports an arbitrary transcript, often a non-coding one, which makes the
 consequence look milder than it is.
+
+A variant can fall in the MANE Select transcripts of two genes, for example
+inside one gene and downstream of its neighbor. The MANE Select transcript
+with the most severe consequence wins then, in the severity order of the
+Ensembl consequence table
+(\url{https://www.ensembl.org/info/genome/variation/prediction/predicted_data.html}),
+and a tie keeps the first listed. VEP lists transcripts by id, so the first
+MANE Select transcript is often the neighbor's \code{downstream_gene_variant}.
 }
 \examples{
 element <- list(
