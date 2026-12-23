@@ -22,6 +22,9 @@ known <- c(
   # Right after a release, until the version moves to .9000, the repository
   # holds the version CRAN already has.
   "Insufficient package version",
+  # In the week after CRAN publishes a release, the check counts the days
+  # since then.
+  "Days since last update",
   # The examples call live services, so their elapsed time is the services'
   # time. cran-comments.md explains this to CRAN.
   "Examples with CPU (user + system) or elapsed time > 5s"
