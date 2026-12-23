@@ -9,9 +9,12 @@ mygene_genes(symbols, species = "human", chunk_size = MYGENE_BATCH, ...)
 \arguments{
 \item{symbols}{Gene symbols, Ensembl gene ids, or Entrez ids. A versioned
 Ensembl id such as \code{"ENSG00000141510.17"} is sent without its version,
-and its row still carries the id as written.}
+and its row still carries the id as written. A UniProt accession, a
+RefSeq id or an Ensembl transcript or protein id is not matched here: use
+\code{\link[=mygene_gene]{mygene_gene()}} for one.}
 
-\item{species}{Passed through to MyGene.}
+\item{species}{A species name or a taxonomy id, passed through to MyGene:
+\code{"human"} and \code{9606} mean the same.}
 
 \item{chunk_size}{Identifiers per request, at most \code{MYGENE_BATCH}.}
 
@@ -20,9 +23,13 @@ and its row still carries the id as written.}
 \value{
 A biohttp envelope whose \code{data} is a tibble with one row per entry in
 \code{symbols}, in the same order: the columns of \code{\link[=mygene_parse_batch]{mygene_parse_batch()}} plus
-\code{status}. \code{status} is \code{"ok"} for a row whose chunk was answered, the
+\code{candidate_symbols} and \code{status}. \code{candidate_symbols} is \code{NA}, except on
+the row of an
+alias that several genes share, where it holds their symbols joined with
+\code{"; "}. \code{status} is \code{"ok"} for a row whose chunk was answered, the
 failing envelope's status for a row whose chunk failed, and \code{"no_data"}
-for a blank identifier, which is never sent.
+for a blank identifier, which is never sent, and for an alias that several
+genes share.
 }
 \description{
 This uses MyGene's batch POST, so a list of N identifiers takes one round
@@ -43,6 +50,17 @@ with \code{status} \code{"ok"}, so the column is what tells an outage from a mis
 blank identifier is never sent, and its row has \code{status} \code{"no_data"}. The
 first failing envelope comes back only when every chunk failed, so an
 outage still reads as one.
+}
+
+\section{Shared aliases}{
+
+An alias can belong to several genes. \code{"PD1"} is an alias of PDCD1, SNCA and
+SPATA2, and MyGene scores the three the same. No gene is picked for such an
+identifier: its row is \code{NA} with \code{status} \code{"no_data"}, and \code{candidate_symbols}
+holds the symbols of the genes it could be, such as
+\code{"PDCD1; SNCA; SPATA2"}. Look the right one up by its symbol. The envelope's
+\code{detail} names each such identifier with its candidates too. See
+\code{\link[=mygene_pick_hit]{mygene_pick_hit()}}.
 }
 
 \examples{

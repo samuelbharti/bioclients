@@ -28,7 +28,15 @@ MYGENE_FIELDS <- paste(
 )
 
 # The fields the batch POST matches each query against, so mixed identifier
-# types resolve in one request without a per-token prefix.
+# types resolve in one request without a per-token prefix. mygene_gene() sends
+# a symbol through the same POST with the same scopes, so one gene and a list
+# of genes resolve alike.
+#
+# A GET to `/query` cannot stand in for it, because it has no `scopes` and
+# scores a match another way. The `symbol` scope of the POST finds GBA1 for
+# GBA, a symbol the gene had before, with a score near 101. An alias that
+# several genes share scores near 21. A GET for `symbol:GBA OR alias:GBA`
+# finds GBA1 through `alias` alone, with the score of any other alias.
 MYGENE_BATCH_SCOPES <- "symbol,alias,ensembl.gene,entrezgene,retired"
 
 # The documented ceiling on identifiers per batch POST. MyGene answers a
@@ -36,10 +44,13 @@ MYGENE_BATCH_SCOPES <- "symbol,alias,ensembl.gene,entrezgene,retired"
 # than this has to be chunked and the chunks merged back in input order.
 MYGENE_BATCH <- 1000L
 
-# Build the query term, detecting Ensembl gene and Entrez ids so they resolve
-# precisely instead of as free-text symbol matches. A versioned Ensembl id
-# (ENSG00000141510.17) loses its version first: MyGene indexes the bare id
-# and finds nothing for the other.
+# Build the query term of a GET, detecting Ensembl gene and Entrez ids so they
+# resolve on their own field. A versioned Ensembl id (ENSG00000141510.17)
+# loses its version first: MyGene indexes the bare id and finds nothing for
+# the other. Anything else comes back unchanged, and mygene_gene() sends it as
+# a symbol through the batch POST. Sent as the `q` of a GET it would be a
+# search of every field, where "GBA" finds LOC106627981 and "insulin" finds
+# INS.
 mygene_query_term <- function(symbol) {
   symbol <- strip_gene_version(symbol)
   if (grepl("^ENSG\\d+", symbol, ignore.case = TRUE)) {
@@ -51,6 +62,45 @@ mygene_query_term <- function(symbol) {
   }
 }
 
+# The shape of a UniProt accession, such as P04637 or A0A024R1R8.
+MYGENE_UNIPROT_SHAPE <- paste0(
+  "^([OPQ][0-9][A-Z0-9]{3}[0-9]|",
+  "[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})$"
+)
+
+# The query term of a GET for a protein or transcript id, or NULL when the
+# identifier is shaped like none of them. The batch scopes hold no such id, so
+# the POST answers `notfound` for P04637, NM_000546 and ENST00000269305, and
+# each has a field of its own:
+#
+# - `uniprot` for a UniProt accession, Swiss-Prot or TrEMBL.
+# - `refseq` for a RefSeq transcript or protein id (NM_, NR_, NP_, XM_, XR_,
+#   XP_). MyGene finds it with its version and without.
+# - `ensembl.transcript` and `ensembl.protein` for an ENST or ENSP id. MyGene
+#   indexes these with no version and finds nothing for ENST00000269305.9, so
+#   the version is dropped.
+#
+# A gene symbol can fit the UniProt shape, as P2RY12 does. mygene_gene() asks
+# for the identifier as a symbol first for that reason, and uses this term
+# only when no gene has it as a symbol or an alias.
+mygene_accession_term <- function(id) {
+  if (grepl("^ENS[TP][0-9]+(\\.[0-9]+)?$", id, ignore.case = TRUE)) {
+    field <- if (grepl("^ENST", id, ignore.case = TRUE)) {
+      "ensembl.transcript"
+    } else {
+      "ensembl.protein"
+    }
+    return(paste0(field, ":", sub("\\.[0-9]+$", "", id)))
+  }
+  if (grepl("^[NX][MRP]_[0-9]+(\\.[0-9]+)?$", id, ignore.case = TRUE)) {
+    return(paste0("refseq:", id))
+  }
+  if (grepl(MYGENE_UNIPROT_SHAPE, id, ignore.case = TRUE)) {
+    return(paste0("uniprot:", id))
+  }
+  NULL
+}
+
 # A MyGene field can be a scalar or a list of several mappings. Take the first.
 mygene_first <- function(x) {
   if (is.null(x) || length(x) == 0) {
@@ -60,6 +110,63 @@ mygene_first <- function(x) {
     x <- unlist(x, use.names = FALSE)
   }
   if (length(x) == 0) NA_character_ else as.character(x[[1]])
+}
+
+# How many different values a MyGene field holds: 0 when it is absent.
+mygene_count <- function(x) {
+  x <- as.character(unlist(x, use.names = FALSE))
+  length(unique(x[!is.na(x) & nzchar(x)]))
+}
+
+# Two scores closer than this share of the best one count as equal, so a
+# rounding difference between two tied hits does not make one look best. A
+# better kind of match is several times the score of a weaker one: see the
+# note on MYGENE_BATCH_SCOPES.
+MYGENE_SCORE_TIE <- 1e-3
+
+# The symbols of the hits that tie for the best score, sorted, when no hit has
+# the token as its official symbol. An empty vector when the hits name one
+# gene: an official symbol, a single hit, or one hit that outscores the rest.
+#
+# An alias can belong to several genes. "PD1" is an alias of PDCD1, SNCA and
+# SPATA2, MyGene gives the three the same score, and their order changes from
+# one request to the next. No hit is better than the others, so none is
+# picked. Hits with no `_score` cannot be compared and are left to
+# mygene_pick_hit().
+mygene_tied_symbols <- function(hits, token) {
+  if (is.null(hits) || length(hits) < 2) {
+    return(character())
+  }
+  symbol <- col_chr(hits, "symbol")
+  if (any(toupper(symbol) %in% toupper(token[!is.na(token)]))) {
+    return(character())
+  }
+  score <- suppressWarnings(col_num(hits, "_score"))
+  if (anyNA(score)) {
+    return(character())
+  }
+  best <- max(score)
+  tied <- unique(symbol[score >= best - abs(best) * MYGENE_SCORE_TIE])
+  tied <- tied[!is.na(tied) & nzchar(tied)]
+  if (length(tied) < 2) character() else sort(tied)
+}
+
+# The `detail` for the tokens that mygene_tied_symbols() could not settle.
+# `tied` is a list of candidate symbols, named by token.
+mygene_tie_note <- function(tied) {
+  listed <- vapply(
+    names(tied),
+    function(token) {
+      paste0(token, " (", paste(tied[[token]], collapse = ", "), ")")
+    },
+    character(1)
+  )
+  paste0(
+    "MyGene scores several genes the same for an alias, so no gene was ",
+    "picked: ",
+    paste(listed, collapse = "; "),
+    ". Ask for a gene by its symbol."
+  )
 }
 
 # Chromosomes of the reference assembly, in the order a tie is broken. A gene
@@ -134,12 +241,19 @@ mygene_ensembl_gene <- function(hit) {
 #' Only when none does, as for an alias such as `"p53"`, does MyGene's own
 #' best-scored hit get used.
 #'
+#' An alias can belong to several genes. `"PD1"` is an alias of PDCD1, SNCA and
+#' SPATA2, and MyGene gives the three the same `_score`, in an order that
+#' changes between requests. When no hit has the token as its symbol and two or
+#' more hits share the best score, no hit is picked and the result is `NULL`.
+#' Hits with no `_score` cannot be compared, and the first one is used.
+#'
 #' It is exported so a caller assembling its own hits can apply the same rule.
 #'
 #' @param hits A list of hit records from a MyGene response.
 #' @param token The identifier that was queried.
 #'
-#' @return One hit record, or `NULL` when `hits` is empty.
+#' @return One hit record. `NULL` when `hits` is empty, or when several hits
+#'   tie for the best score and none has `token` as its symbol.
 #'
 #' @inherit mygene_gene references
 #'
@@ -161,6 +275,9 @@ mygene_pick_hit <- function(hits, token) {
       return(hit)
     }
   }
+  if (length(mygene_tied_symbols(hits, token)) > 0) {
+    return(NULL)
+  }
   hits[[1]]
 }
 
@@ -174,8 +291,13 @@ mygene_pick_hit <- function(hits, token) {
 #'   described in [mygene_pick_hit()] and as the fallback symbol.
 #'
 #' @return A one-row tibble with `symbol`, `name`, `summary`, `entrez`,
-#'   `ensembl_gene`, `uniprot`, `hgnc`, and `type_of_gene`. `NULL` when the body
-#'   carries no usable hit. When a gene has several Ensembl ids, `ensembl_gene`
+#'   `ensembl_gene`, `uniprot`, `hgnc`, `type_of_gene`, and `n_uniprot`. `NULL`
+#'   when the body carries no usable hit, or when several hits tie as described
+#'   in [mygene_pick_hit()]. `n_uniprot` is the number of Swiss-Prot accessions
+#'   MyGene lists for the gene, and `uniprot` is the first of them. GNAS has
+#'   four. The order MyGene lists them in carries no meaning, so with
+#'   `n_uniprot` above 1 the first is one of several and no better than the
+#'   others. When a gene has several Ensembl ids, `ensembl_gene`
 #'   is the one on a reference chromosome (1 to 22, X, Y or MT), and `NA` when
 #'   none of them is. Picking it needs `genomic_pos` in the body, which
 #'   [mygene_gene()] and [mygene_genes()] ask for. A body fetched without it
@@ -224,7 +346,8 @@ mygene_row <- function(hit, fallback_symbol = NA_character_) {
     # monarch_hgnc_id() builds; keeping the raw value here means this column
     # does not bake in one consumer's formatting.
     hgnc = chr_at(hit, "HGNC"),
-    type_of_gene = chr_at(hit, "type_of_gene")
+    type_of_gene = chr_at(hit, "type_of_gene"),
+    n_uniprot = mygene_count(biohttp::pluck_at(hit, "uniprot", "Swiss-Prot"))
   )
 }
 
@@ -239,7 +362,9 @@ mygene_row <- function(hit, fallback_symbol = NA_character_) {
 #' then mapped back onto `symbols` in input order, so a caller zips the
 #' result onto its input by position. An unmatched or invalid token yields a row
 #' of `NA` instead of being dropped, because a shorter table would silently
-#' shift every row after it.
+#' shift every row after it. An alias that several genes share with the same
+#' score yields a row of `NA` too, since [mygene_pick_hit()] picks none of
+#' them.
 #'
 #' A versioned Ensembl id in `symbols`, such as `"ENSG00000141510.17"`, is
 #' matched against the hits for the bare id, which is what [mygene_genes()]
@@ -263,16 +388,7 @@ mygene_row <- function(hit, fallback_symbol = NA_character_) {
 #'
 #' @export
 mygene_parse_batch <- function(body, symbols) {
-  by_query <- list()
-  for (hit in body) {
-    query <- biohttp::pluck_at(hit, "query")
-    if (biohttp::is_blank(query)) {
-      next
-    }
-    # Keep every hit for a query, in MyGene's best-score-first order, so
-    # mygene_pick_hit() can override the score with an exact symbol match.
-    by_query[[query]] <- c(by_query[[query]], list(hit))
-  }
+  by_query <- mygene_group_hits(body)
   rows <- lapply(symbols, function(symbol) {
     cleaned <- clean_symbol(symbol)
     if (is.null(cleaned)) {
@@ -287,6 +403,81 @@ mygene_parse_batch <- function(body, symbols) {
   do.call(rbind, rows)
 }
 
+# The hits of a batch response, grouped by the query each one echoes. Every
+# hit for a query is kept, in MyGene's best-score-first order, so
+# mygene_pick_hit() can override the score with an exact symbol match.
+mygene_group_hits <- function(body) {
+  by_query <- list()
+  # A body that is no list holds no hit, and neither does an element that is
+  # no record, such as the `success` flag of an error object.
+  if (!is.list(body)) {
+    return(by_query)
+  }
+  for (hit in body) {
+    if (!is.list(hit)) {
+      next
+    }
+    query <- biohttp::pluck_at(hit, "query")
+    if (biohttp::is_blank(query)) {
+      next
+    }
+    by_query[[query]] <- c(by_query[[query]], list(hit))
+  }
+  by_query
+}
+
+# The body of a batch POST for one chunk of identifiers.
+#
+# `species` goes out as text. MyGene takes a name or a taxonomy id, and a
+# taxonomy id given as a number would be a JSON number in the body. MyGene
+# answers that with HTTP 400 and a message that it takes `species` as a string
+# only. A GET has no such trouble, since a query string holds text only.
+mygene_batch_body <- function(queries, species) {
+  if (is.numeric(species)) {
+    species <- format(species, scientific = FALSE, trim = TRUE)
+  }
+  list(
+    q = as.list(queries),
+    scopes = MYGENE_BATCH_SCOPES,
+    fields = MYGENE_FIELDS,
+    species = as.character(species)
+  )
+}
+
+# Look one identifier up on a field of its own with a GET, and build the
+# envelope. `term` is the fielded query, such as "entrezgene:7157", and
+# `label` is the identifier as the caller wrote it.
+#
+# The first hit is the answer. An id names its gene, so the rule for an alias
+# that several genes share, in mygene_pick_hit(), has no place here.
+mygene_gene_by_field <- function(term, label, species, ...) {
+  res <- biohttp::get_json(
+    MYGENE_BASE,
+    path = "query",
+    query = list(
+      q = term,
+      species = species,
+      size = 5,
+      fields = MYGENE_FIELDS
+    ),
+    source = "MyGene",
+    ...
+  )
+  if (!isTRUE(res$ok)) {
+    return(res)
+  }
+  hits <- biohttp::pluck_at(res$data, "hits")
+  parsed <- if (length(hits) > 0) mygene_row(hits[[1]], label)
+  if (is.null(parsed)) {
+    return(biohttp::status_no_data(
+      source = "MyGene",
+      http = res$http,
+      detail = paste0("no MyGene hit for ", label)
+    ))
+  }
+  biohttp::status_ok(data = parsed, source = "MyGene", http = res$http)
+}
+
 # A placeholder row for a token that resolved to nothing. Keeps the output the
 # same length as the input.
 mygene_empty_row <- function(symbol) {
@@ -298,20 +489,59 @@ mygene_empty_row <- function(symbol) {
     ensembl_gene = NA_character_,
     uniprot = NA_character_,
     hgnc = NA_character_,
-    type_of_gene = NA_character_
+    type_of_gene = NA_character_,
+    n_uniprot = NA_integer_
   )
 }
 
 #' Look up one gene
 #'
-#' @param symbol One gene symbol, Ensembl gene id, or Entrez id. A versioned
-#'   Ensembl id such as `"ENSG00000141510.17"` is looked up without its
-#'   version. More than one value is an error: use [mygene_genes()] for many.
-#' @param species Passed through to MyGene.
-#' @param ... Passed to [biohttp::get_json()], for example `throttle`.
+#' A symbol is matched the way [mygene_genes()] matches it: against the
+#' official symbol, the aliases and the previous symbols of each gene, and
+#' against no other text. `"GBA"` gives GBA1 and `"p53"` gives TP53. A word that
+#' is no symbol, alias or identifier, such as `"insulin"`, is `no_data`.
+#'
+#' @section Identifiers:
+#' The function takes these, and each is looked up on its own field:
+#'
+#' * A gene symbol, an alias or a previous symbol, such as `"TP53"` or `"p53"`.
+#' * An Ensembl gene id, such as `"ENSG00000141510"`.
+#' * An Entrez gene id, such as `"7157"`.
+#' * A UniProt accession, such as `"P04637"`.
+#' * A RefSeq transcript or protein id, such as `"NM_000546"` or
+#'   `"NP_000537"`.
+#' * An Ensembl transcript or protein id, such as `"ENST00000269305"` or
+#'   `"ENSP00000269305"`.
+#'
+#' An Ensembl id can have a version, as in `"ENSG00000141510.17"`, and it is
+#' looked up without it. A RefSeq id is sent as written, since MyGene knows it
+#' with and without a version.
+#'
+#' An accession or a transcript id is tried as a symbol first, because a symbol
+#' can look like one: P2RY12 has the shape of a UniProt accession. The lookup
+#' on its own field follows only when no gene has it as a symbol or an alias,
+#' so such an identifier takes two requests. When it belongs to several genes,
+#' as the histone H4 accession `"P62805"` does, the first gene MyGene lists is
+#' returned.
+#'
+#' @section Shared aliases:
+#' An alias can belong to several genes. `"PD1"` is an alias of PDCD1, SNCA and
+#' SPATA2, and MyGene scores the three the same. No gene is picked then: the
+#' result is `no_data`, and `detail` names the candidates. See
+#' [mygene_pick_hit()].
+#'
+#' @param symbol One identifier of a gene: a symbol or an alias, or one of the
+#'   ids listed under Identifiers. More than one value is an error: use
+#'   [mygene_genes()] for many.
+#' @param species A species name or a taxonomy id, passed through to MyGene:
+#'   `"human"` and `9606` mean the same.
+#' @param ... Passed to [biohttp::post_json()] for a symbol and to
+#'   [biohttp::get_json()] for an id. Both take the same arguments, for
+#'   example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is a one-row tibble. See
-#'   [mygene_parse_hits()] for the columns.
+#'   [mygene_parse_hits()] for the columns. The status is `error` when MyGene
+#'   answers a symbol lookup with a body that is not a list of hits.
 #'
 #' @references
 #' Xin et al. (2016). High-performance web services for querying gene and
@@ -335,32 +565,67 @@ mygene_gene <- function(symbol, species = "human", ...) {
       detail = "no usable gene identifier was supplied"
     ))
   }
-  res <- biohttp::get_json(
-    MYGENE_BASE,
-    path = "query",
-    query = list(
-      q = mygene_query_term(cleaned),
-      species = species,
-      # Ask for several candidates instead of the top score alone, so
-      # mygene_pick_hit() has something to choose between.
-      size = 5,
-      fields = MYGENE_FIELDS
-    ),
+  key <- strip_gene_version(cleaned)
+  term <- mygene_query_term(cleaned)
+  if (!identical(term, key)) {
+    # An Ensembl gene id or an Entrez id.
+    return(mygene_gene_by_field(term, cleaned, species, ...))
+  }
+
+  # Anything else is asked for as a symbol. It goes through the batch POST,
+  # alone, so it is matched on the same fields as a symbol given to
+  # mygene_genes().
+  res <- biohttp::post_json(
+    paste0(MYGENE_BASE, "/query"),
+    body = mygene_batch_body(key, species),
     source = "MyGene",
     ...
   )
   if (!isTRUE(res$ok)) {
     return(res)
   }
-  parsed <- mygene_parse_hits(res$data, cleaned)
-  if (is.null(parsed)) {
+  hits <- mygene_group_hits(res$data)[[key]]
+  if (is.null(hits)) {
+    # MyGene answers each query of a POST with a hit or with `notfound`, and
+    # both echo the query. A body with neither, such as an object holding
+    # `success: false`, says nothing about the gene, so it is no miss.
+    return(biohttp::status_error(
+      source = "MyGene",
+      http = res$http,
+      detail = paste0(
+        "MyGene sent an unexpected body for ",
+        cleaned,
+        ": it holds no hit and no `notfound` for the query"
+      )
+    ))
+  }
+  tied <- mygene_tied_symbols(hits, key)
+  if (length(tied) > 0) {
     return(biohttp::status_no_data(
       source = "MyGene",
       http = res$http,
-      detail = paste0("no MyGene hit for ", cleaned)
+      detail = mygene_tie_note(structure(list(tied), names = cleaned))
     ))
   }
-  biohttp::status_ok(data = parsed, source = "MyGene", http = res$http)
+  parsed <- mygene_row(mygene_pick_hit(hits, key), cleaned)
+  if (!is.null(parsed)) {
+    return(biohttp::status_ok(
+      data = parsed,
+      source = "MyGene",
+      http = res$http
+    ))
+  }
+  # No gene has it as a symbol or an alias. A protein or transcript id is
+  # looked up once more, on its own field.
+  term <- mygene_accession_term(cleaned)
+  if (!is.null(term)) {
+    return(mygene_gene_by_field(term, cleaned, species, ...))
+  }
+  biohttp::status_no_data(
+    source = "MyGene",
+    http = res$http,
+    detail = paste0("no MyGene hit for ", cleaned)
+  )
 }
 
 #' Look up many genes in one request
@@ -382,18 +647,33 @@ mygene_gene <- function(symbol, species = "human", ...) {
 #' first failing envelope comes back only when every chunk failed, so an
 #' outage still reads as one.
 #'
+#' @section Shared aliases:
+#' An alias can belong to several genes. `"PD1"` is an alias of PDCD1, SNCA and
+#' SPATA2, and MyGene scores the three the same. No gene is picked for such an
+#' identifier: its row is `NA` with `status` `"no_data"`, and `candidate_symbols`
+#' holds the symbols of the genes it could be, such as
+#' `"PDCD1; SNCA; SPATA2"`. Look the right one up by its symbol. The envelope's
+#' `detail` names each such identifier with its candidates too. See
+#' [mygene_pick_hit()].
+#'
 #' @param symbols Gene symbols, Ensembl gene ids, or Entrez ids. A versioned
 #'   Ensembl id such as `"ENSG00000141510.17"` is sent without its version,
-#'   and its row still carries the id as written.
+#'   and its row still carries the id as written. A UniProt accession, a
+#'   RefSeq id or an Ensembl transcript or protein id is not matched here: use
+#'   [mygene_gene()] for one.
 #' @inheritParams mygene_gene
 #' @param chunk_size Identifiers per request, at most `MYGENE_BATCH`.
 #' @param ... Passed to [biohttp::post_json_many()].
 #'
 #' @return A biohttp envelope whose `data` is a tibble with one row per entry in
 #'   `symbols`, in the same order: the columns of [mygene_parse_batch()] plus
-#'   `status`. `status` is `"ok"` for a row whose chunk was answered, the
+#'   `candidate_symbols` and `status`. `candidate_symbols` is `NA`, except on
+#'   the row of an
+#'   alias that several genes share, where it holds their symbols joined with
+#'   `"; "`. `status` is `"ok"` for a row whose chunk was answered, the
 #'   failing envelope's status for a row whose chunk failed, and `"no_data"`
-#'   for a blank identifier, which is never sent.
+#'   for a blank identifier, which is never sent, and for an alias that several
+#'   genes share.
 #'
 #' @inherit mygene_gene references
 #'
@@ -436,14 +716,7 @@ mygene_genes <- function(
     )
   }
   chunks <- split(usable, ceiling(seq_along(usable) / chunk_size))
-  bodies <- lapply(chunks, function(chunk) {
-    list(
-      q = as.list(chunk),
-      scopes = MYGENE_BATCH_SCOPES,
-      fields = MYGENE_FIELDS,
-      species = species
-    )
-  })
+  bodies <- lapply(chunks, mygene_batch_body, species = species)
   results <- biohttp::post_json_many(
     paste0(MYGENE_BASE, "/query"),
     bodies = bodies,
@@ -478,6 +751,33 @@ mygene_genes <- function(
     USE.NAMES = FALSE
   )
   row_chunk <- ceiling(match(keys, usable) / chunk_size)
-  out$status <- ifelse(is.na(row_chunk), "no_data", chunk_status[row_chunk])
-  biohttp::status_ok(data = out, source = "MyGene")
+  status <- ifelse(is.na(row_chunk), "no_data", chunk_status[row_chunk])
+
+  # An alias that several genes share has hits and no gene. Its row is
+  # "no_data", which sets it off from a miss, and `candidate_symbols` holds the
+  # symbols of the genes it could be. `detail` lists them too.
+  by_query <- mygene_group_hits(hits)
+  tied <- lapply(usable, function(key) {
+    mygene_tied_symbols(by_query[[key]], key)
+  })
+  names(tied) <- usable
+  tied <- tied[lengths(tied) > 0]
+  is_tied <- keys %in% names(tied)
+  out$candidate_symbols <- NA_character_
+  out$candidate_symbols[is_tied] <- vapply(
+    tied[keys[is_tied]],
+    paste,
+    character(1),
+    collapse = "; ",
+    USE.NAMES = FALSE
+  )
+  status[is_tied] <- "no_data"
+  out$status <- status
+  biohttp::envelope(
+    "ok",
+    data = out,
+    source = "MyGene",
+    http = 200L,
+    detail = if (length(tied) > 0) mygene_tie_note(tied)
+  )
 }

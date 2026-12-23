@@ -50,6 +50,112 @@ test_that("picking from no hits is NULL instead of an error", {
   expect_null(mygene_pick_hit(NULL, "TP53"))
 })
 
+# --- An alias several genes share --------------------------------------------
+
+# The hits of one query in the recorded batch reply. The request was the
+# client's own POST for GBA, p53, PD1, insulin, p16, GNAS and TTN.
+mygene_alias_hits <- function(query) {
+  body <- read_fixture("mygene_batch_aliases.json")
+  Filter(function(hit) identical(hit$query, query), body)
+}
+
+test_that("an alias three genes share with one score picks no gene", {
+  # PD1 is an alias of SPATA2, SNCA and PDCD1. MyGene scores the three the
+  # same and lists them in an order that changes between requests, so the
+  # first one is a gene chosen by chance.
+  hits <- mygene_alias_hits("PD1")
+  expect_length(hits, 3)
+  expect_length(unique(vapply(hits, function(hit) hit$`_score`, 0)), 1)
+
+  expect_null(mygene_pick_hit(hits, "PD1"))
+  expect_identical(
+    mygene_tied_symbols(hits, "PD1"),
+    c("PDCD1", "SNCA", "SPATA2")
+  )
+})
+
+test_that("one hit that outscores the rest resolves an alias", {
+  # p16 finds CDKN2A at about 21.8 and H3P10 at about 7.
+  hits <- mygene_alias_hits("p16")
+  expect_length(hits, 2)
+
+  expect_identical(mygene_pick_hit(hits, "p16")$symbol, "CDKN2A")
+  expect_identical(mygene_tied_symbols(hits, "p16"), character())
+})
+
+test_that("an alias with one hit resolves", {
+  hits <- mygene_alias_hits("GBA")
+  expect_length(hits, 1)
+  expect_identical(mygene_pick_hit(hits, "GBA")$symbol, "GBA1")
+})
+
+test_that("an official symbol wins even when hits tie on score", {
+  hits <- list(
+    list(symbol = "AAA", entrezgene = "1", `_score` = 20),
+    list(symbol = "PD1", entrezgene = "2", `_score` = 20)
+  )
+  expect_identical(mygene_pick_hit(hits, "pd1")$entrezgene, "2")
+  expect_identical(mygene_tied_symbols(hits, "pd1"), character())
+})
+
+test_that("scores that differ only in the last digits count as tied", {
+  # The same alias match scored 21.539219 in one reply and 21.539892 in
+  # another, so two tied hits can differ by a rounding step.
+  hits <- list(
+    list(symbol = "SNCA", `_score` = 21.539892),
+    list(symbol = "PDCD1", `_score` = 21.539219),
+    list(symbol = "OTHER", `_score` = 7.04)
+  )
+  expect_null(mygene_pick_hit(hits, "PD1"))
+  expect_identical(mygene_tied_symbols(hits, "PD1"), c("PDCD1", "SNCA"))
+})
+
+test_that("the batch parser gives a shared alias a row of NA", {
+  body <- read_fixture("mygene_batch_aliases.json")
+  out <- mygene_parse_batch(body, c("GBA", "PD1", "p53", "insulin"))
+
+  expect_identical(out$symbol, c("GBA1", "PD1", "TP53", "insulin"))
+  expect_identical(out$entrez, c("2629", NA, "7157", NA))
+})
+
+test_that("the single parser gives a shared alias NULL", {
+  body <- list(hits = mygene_alias_hits("PD1"))
+  expect_null(mygene_parse_hits(body, "PD1"))
+})
+
+test_that("hits parsed with no queried symbol follow the same rule", {
+  # With no symbol to match, the score alone decides.
+  expect_null(mygene_parse_hits(list(hits = mygene_alias_hits("PD1"))))
+  expect_identical(
+    mygene_parse_hits(list(hits = mygene_alias_hits("p16")))$symbol,
+    "CDKN2A"
+  )
+})
+
+# --- Several Swiss-Prot accessions -------------------------------------------
+
+test_that("n_uniprot counts the Swiss-Prot accessions of a gene", {
+  # GNAS has four reviewed entries, one per product of the locus. `uniprot`
+  # is the first MyGene lists, and the count shows there are others.
+  body <- read_fixture("mygene_batch_aliases.json")
+  out <- mygene_parse_batch(body, c("GNAS", "p53", "insulin"))
+
+  expect_identical(out$n_uniprot, c(4L, 1L, NA_integer_))
+  expect_identical(
+    out$uniprot[1],
+    mygene_alias_hits("GNAS")[[1]]$uniprot$`Swiss-Prot`[[1]]
+  )
+  expect_identical(out$uniprot[2], "P04637")
+})
+
+test_that("a gene with no Swiss-Prot accession has n_uniprot 0", {
+  body <- list(hits = list(list(symbol = "H3P10", entrezgene = "115482713")))
+  out <- mygene_parse_hits(body, "H3P10")
+
+  expect_identical(out$n_uniprot, 0L)
+  expect_true(is.na(out$uniprot))
+})
+
 # --- The batch parser --------------------------------------------------------
 
 test_that("batch results come back in input order, one row per input", {
@@ -95,22 +201,377 @@ test_that("the batch parser applies the exact-symbol rule too", {
 
 # --- The client half ---------------------------------------------------------
 
-test_that("mygene_gene returns an ok envelope carrying the table", {
-  reset_transport()
-  fixture <- readLines(
-    testthat::test_path("fixtures", "mygene_tp53.json"),
-    warn = FALSE
-  )
-  httr2::local_mocked_responses(function(req) {
-    mock_json(paste(fixture, collapse = ""))
-  })
+# A mock of MyGene's batch POST. It answers with the recorded hits of the
+# queries it was sent, and with `notfound` for any other, the way MyGene does.
+# `seen` collects each request.
+mygene_alias_mock <- function(seen = new.env()) {
+  body <- read_fixture("mygene_batch_aliases.json")
+  function(req) {
+    seen$requests <- c(seen$requests, list(req))
+    queries <- unlist(req$body$data$q, use.names = FALSE)
+    hits <- unlist(
+      lapply(queries, function(query) {
+        found <- Filter(function(hit) identical(hit$query, query), body)
+        if (length(found) > 0) {
+          found
+        } else {
+          list(list(query = query, notfound = TRUE))
+        }
+      }),
+      recursive = FALSE
+    )
+    mock_json(jsonlite::toJSON(hits, auto_unbox = TRUE))
+  }
+}
 
-  res <- mygene_gene("TP53")
+test_that("mygene_gene returns an ok envelope carrying the table", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  httr2::local_mocked_responses(mygene_alias_mock())
+
+  res <- mygene_gene("TTN")
 
   expect_true(res$ok)
   expect_identical(res$status, "ok")
   expect_identical(res$source, "MyGene")
+  expect_identical(biohttp::body_or_null(res)$symbol, "TTN")
+  expect_identical(biohttp::body_or_null(res)$entrez, "7273")
+})
+
+test_that("a symbol is sent as a batch POST with the batch scopes", {
+  # A GET with the symbol as `q` searches every field of every gene. Its first
+  # hit for GBA is LOC106627981, and for p53 it is PURPL.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(mygene_alias_mock(seen))
+
+  mygene_gene("GBA")
+
+  expect_length(seen$requests, 1)
+  req <- seen$requests[[1]]
+  expect_identical(req$url, "https://mygene.info/v3/query")
+  expect_identical(unlist(req$body$data$q), "GBA")
+  expect_identical(req$body$data$scopes, MYGENE_BATCH_SCOPES)
+  expect_identical(req$body$data$species, "human")
+})
+
+test_that("an alias or a previous symbol gives the gene the batch gives", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  httr2::local_mocked_responses(mygene_alias_mock())
+  aliases <- c("GBA", "p53", "p16")
+
+  single <- vapply(
+    aliases,
+    function(alias) biohttp::body_or_null(mygene_gene(alias))$symbol,
+    character(1),
+    USE.NAMES = FALSE
+  )
+  batch <- biohttp::body_or_null(mygene_genes(aliases))
+
+  expect_identical(single, c("GBA1", "TP53", "CDKN2A"))
+  expect_identical(batch$symbol, single)
+})
+
+test_that("a word that is no symbol or alias is no_data", {
+  # No gene has insulin as a symbol or an alias. It fits no accession
+  # pattern either, so one request is made.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(mygene_alias_mock(seen))
+
+  res <- mygene_gene("insulin")
+
+  expect_identical(res$status, "no_data")
+  expect_null(biohttp::body_or_null(res))
+  expect_length(seen$requests, 1)
+})
+
+test_that("an alias several genes share is no_data and names the genes", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  httr2::local_mocked_responses(mygene_alias_mock())
+
+  res <- mygene_gene("PD1")
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "PD1 (PDCD1, SNCA, SPATA2)", fixed = TRUE)
+})
+
+test_that("the batch marks a shared alias no_data and names the genes", {
+  # A shared alias is no_data and has its candidates in their own column. A
+  # gene MyGene does not know is ok and has none.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  httr2::local_mocked_responses(mygene_alias_mock())
+
+  res <- mygene_genes(c("TTN", "PD1", "insulin", "PD1"))
+
+  expect_identical(res$status, "ok")
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$symbol, c("TTN", "PD1", "insulin", "PD1"))
+  expect_identical(out$entrez, c("7273", NA, NA, NA))
+  expect_identical(out$status, c("ok", "no_data", "ok", "no_data"))
+  expect_identical(
+    out$candidate_symbols,
+    c(NA, "PDCD1; SNCA; SPATA2", NA, "PDCD1; SNCA; SPATA2")
+  )
+  expect_identical(
+    utils::tail(names(out), 2L),
+    c("candidate_symbols", "status")
+  )
+  expect_match(res$detail, "PD1 (PDCD1, SNCA, SPATA2)", fixed = TRUE)
+})
+
+test_that("a batch with no shared alias has no detail", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  httr2::local_mocked_responses(mygene_alias_mock())
+
+  res <- mygene_genes(c("TTN", "GBA"))
+
+  expect_null(res$detail)
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$status, c("ok", "ok"))
+  expect_identical(out$candidate_symbols, c(NA_character_, NA_character_))
+  expect_identical(
+    utils::tail(names(out), 2L),
+    c("candidate_symbols", "status")
+  )
+})
+
+test_that("an Entrez id is looked up on its own field with a GET", {
+  reset_transport()
+  req_seen <- NULL
+  httr2::local_mocked_responses(function(req) {
+    req_seen <<- req
+    mock_json('{"hits":[{"symbol":"TP53","entrezgene":"7157","_score":26.2}]}')
+  })
+
+  res <- mygene_gene("7157")
+
+  expect_identical(res$status, "ok")
   expect_identical(biohttp::body_or_null(res)$symbol, "TP53")
+  expect_match(req_seen$url, "q=entrezgene%3A7157&", fixed = TRUE)
+  expect_null(req_seen$body)
+})
+
+test_that("an id lookup keeps the first hit when hits share a score", {
+  # The tie rule is for an alias. An id names its gene, and MyGene's first hit
+  # is the answer.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste0(
+      '{"hits":[{"symbol":"AAA","entrezgene":"1","_score":20},',
+      '{"symbol":"BBB","entrezgene":"2","_score":20}]}'
+    ))
+  })
+
+  res <- mygene_gene("12345")
+
+  expect_identical(res$status, "ok")
+  expect_identical(biohttp::body_or_null(res)$symbol, "AAA")
+})
+
+# --- Accessions and transcript ids -------------------------------------------
+
+# A mock of both MyGene routes. The batch POST answers `notfound`, or with
+# `post_hit` when one is given. The GET answers with `get_body`. `seen`
+# collects the requests.
+mygene_accession_mock <- function(seen, get_body, post_hit = NULL) {
+  function(req) {
+    seen$requests <- c(seen$requests, list(req))
+    if (is.null(req$body)) {
+      return(mock_json(get_body))
+    }
+    query <- unlist(req$body$data$q, use.names = FALSE)
+    mock_json(
+      post_hit %||% paste0('[{"query":"', query, '","notfound":true}]')
+    )
+  }
+}
+
+test_that("a UniProt accession is looked up on the uniprot field", {
+  # The batch scopes hold no protein or transcript id, so the POST answers
+  # notfound for P04637. A GET for uniprot:P04637 finds TP53.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(mygene_accession_mock(
+    seen,
+    read_fixture_text("mygene_tp53.json")
+  ))
+
+  res <- mygene_gene("P04637")
+
+  expect_identical(res$status, "ok")
+  expect_identical(biohttp::body_or_null(res)$symbol, "TP53")
+  expect_identical(biohttp::body_or_null(res)$entrez, "7157")
+  expect_length(seen$requests, 2)
+  expect_identical(unlist(seen$requests[[1]]$body$data$q), "P04637")
+  expect_match(seen$requests[[2]]$url, "q=uniprot%3AP04637&", fixed = TRUE)
+  expect_match(seen$requests[[2]]$url, "species=human", fixed = TRUE)
+})
+
+test_that("RefSeq and Ensembl transcript and protein ids have their fields", {
+  # MyGene finds a RefSeq id with or without its version. It indexes an
+  # Ensembl transcript or protein id without one, so that version is dropped.
+  terms <- c(
+    "NM_000546" = "refseq:NM_000546",
+    "NM_000546.6" = "refseq:NM_000546.6",
+    "NP_000537.3" = "refseq:NP_000537.3",
+    "XM_047429156" = "refseq:XM_047429156",
+    "NR_176326" = "refseq:NR_176326",
+    "ENST00000269305" = "ensembl.transcript:ENST00000269305",
+    "ENST00000269305.9" = "ensembl.transcript:ENST00000269305",
+    "ENSP00000269305.4" = "ensembl.protein:ENSP00000269305",
+    "A0A024R1R8" = "uniprot:A0A024R1R8"
+  )
+  for (id in names(terms)) {
+    expect_identical(mygene_accession_term(id), terms[[id]])
+  }
+  expect_null(mygene_accession_term("insulin"))
+  expect_null(mygene_accession_term("TP53"))
+  expect_null(mygene_accession_term("HLA-A"))
+})
+
+test_that("a versioned transcript id resolves without its version", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(mygene_accession_mock(
+    seen,
+    read_fixture_text("mygene_tp53.json")
+  ))
+
+  res <- mygene_gene("ENST00000269305.9")
+
+  expect_identical(biohttp::body_or_null(res)$symbol, "TP53")
+  expect_match(
+    seen$requests[[2]]$url,
+    "q=ensembl.transcript%3AENST00000269305&",
+    fixed = TRUE
+  )
+})
+
+test_that("a symbol shaped like an accession resolves as a symbol", {
+  # P2RY12 fits the UniProt pattern and is the symbol of a gene. The symbol
+  # lookup answers, and no second request is made.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(mygene_accession_mock(
+    seen,
+    '{"hits":[]}',
+    post_hit = paste0(
+      '[{"query":"P2RY12","_id":"64805","_score":148.79999,',
+      '"symbol":"P2RY12","entrezgene":"64805"}]'
+    )
+  ))
+
+  res <- mygene_gene("P2RY12")
+
+  expect_identical(biohttp::body_or_null(res)$entrez, "64805")
+  expect_length(seen$requests, 1)
+})
+
+test_that("an accession MyGene does not know is no_data", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(mygene_accession_mock(seen, '{"hits":[]}'))
+
+  res <- mygene_gene("P00000")
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "P00000", fixed = TRUE)
+  expect_length(seen$requests, 2)
+})
+
+test_that("an accession lookup keeps the first of several genes", {
+  # P62805 is histone H4, which fourteen genes encode with one score.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(mygene_accession_mock(
+    seen,
+    paste0(
+      '{"hits":[{"_id":"8294","_score":15.1942835,"symbol":"H4C9"},',
+      '{"_id":"8367","_score":15.1942835,"symbol":"H4C5"}]}'
+    )
+  ))
+
+  res <- mygene_gene("P62805")
+
+  expect_identical(res$status, "ok")
+  expect_identical(biohttp::body_or_null(res)$symbol, "H4C9")
+})
+
+test_that("a failed accession lookup passes its envelope on", {
+  reset_transport()
+  withr::defer(reset_transport())
+  httr2::local_mocked_responses(function(req) {
+    if (is.null(req$body)) {
+      return(httr2::response(status_code = 503))
+    }
+    mock_json('[{"query":"P04637","notfound":true}]')
+  })
+
+  res <- mygene_gene("P04637", max_tries = 1)
+
+  expect_false(res$ok)
+  expect_identical(res$status, "error")
+})
+
+# --- The species -------------------------------------------------------------
+
+test_that("a taxonomy id given as a number is sent as text", {
+  # MyGene answers the POST with HTTP 400 when `species` is a JSON number. It
+  # takes a taxonomy id as a string only.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(mygene_alias_mock(seen))
+
+  single <- mygene_gene("TTN", species = 9606)
+  batch <- mygene_genes(c("TTN", "GBA"), species = 9606)
+
+  expect_identical(single$status, "ok")
+  expect_identical(batch$status, "ok")
+  expect_length(seen$requests, 2)
+  expect_identical(seen$requests[[1]]$body$data$species, "9606")
+  expect_identical(seen$requests[[2]]$body$data$species, "9606")
+})
+
+test_that("a large taxonomy id is not written with an exponent", {
+  expect_identical(mygene_batch_body("TP53", 100000)$species, "100000")
+  expect_identical(mygene_batch_body("TP53", "human")$species, "human")
+})
+
+# --- A body that is no list of hits ------------------------------------------
+
+test_that("a 200 reply that does not echo the query is an error", {
+  # The batch POST answers each query with a hit or with `notfound`. An object
+  # in place of that array says nothing about the gene.
+  reset_transport()
+  withr::defer(reset_transport())
+  httr2::local_mocked_responses(function(req) {
+    mock_json('{"success":false,"error":"something went wrong"}')
+  })
+
+  res <- mygene_gene("TP53")
+
+  expect_false(res$ok)
+  expect_identical(res$status, "error")
+  expect_match(res$detail, "unexpected body", fixed = TRUE)
+})
+
+test_that("an empty array from the POST is an error too", {
+  reset_transport()
+  withr::defer(reset_transport())
+  httr2::local_mocked_responses(function(req) mock_json("[]"))
+
+  res <- mygene_gene("TP53")
+
+  expect_identical(res$status, "error")
+  expect_match(res$detail, "unexpected body", fixed = TRUE)
 })
 
 test_that("a blank identifier is no_data and never reaches the network", {
@@ -120,10 +581,18 @@ test_that("a blank identifier is no_data and never reaches the network", {
   expect_identical(res$status, "no_data")
 })
 
-test_that("an empty hit list is no_data instead of a wrong gene", {
+test_that("a symbol MyGene does not know is no_data instead of a wrong gene", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json('[{"query":"NOSUCHGENE","notfound":true}]')
+  })
+  expect_identical(mygene_gene("NOSUCHGENE")$status, "no_data")
+})
+
+test_that("an id with an empty hit list is no_data", {
   reset_transport()
   httr2::local_mocked_responses(function(req) mock_json('{"hits":[]}'))
-  expect_identical(mygene_gene("NOSUCHGENE")$status, "no_data")
+  expect_identical(mygene_gene("999999999")$status, "no_data")
 })
 
 test_that("a transport failure passes the envelope straight through", {
@@ -147,13 +616,22 @@ test_that("HGNC is requested, and it is upper case", {
   # "this gene has no HGNC id".
   reset_transport()
   url <- NULL
+  fields <- NULL
   httr2::local_mocked_responses(function(req) {
-    url <<- req$url
-    mock_json('{"hits":[]}')
+    if (is.null(req$body)) {
+      url <<- req$url
+      return(mock_json('{"hits":[]}'))
+    }
+    fields <<- req$body$data$fields
+    mock_json('[{"query":"TP53","notfound":true}]')
   })
 
+  # A symbol goes out as a POST and an id as a GET. Both ask for the field.
   mygene_gene("TP53")
+  mygene_gene("7157")
 
+  expect_true("HGNC" %in% strsplit(fields, ",", fixed = TRUE)[[1]])
+  expect_false("hgnc" %in% strsplit(fields, ",", fixed = TRUE)[[1]])
   expect_match(url, "HGNC", fixed = TRUE)
   expect_false(grepl("fields=[^&]*[^A-Z]hgnc", url))
 })
@@ -351,13 +829,22 @@ test_that("the batch path picks the reference id too", {
 test_that("genomic_pos is requested, both the chromosome and the id", {
   reset_transport()
   url <- NULL
+  fields <- NULL
   httr2::local_mocked_responses(function(req) {
-    url <<- req$url
-    mock_json('{"hits":[]}')
+    if (is.null(req$body)) {
+      url <<- req$url
+      return(mock_json('{"hits":[]}'))
+    }
+    fields <<- req$body$data$fields
+    mock_json('[{"query":"PTEN","notfound":true}]')
   })
 
+  # A symbol goes out as a POST and an id as a GET. Both ask for the fields.
   mygene_gene("PTEN")
+  mygene_gene("ENSG00000171862")
 
+  expect_match(fields, "genomic_pos.chr", fixed = TRUE)
+  expect_match(fields, "genomic_pos.ensemblgene", fixed = TRUE)
   expect_match(url, "genomic_pos.chr", fixed = TRUE)
   expect_match(url, "genomic_pos.ensemblgene", fixed = TRUE)
 })
@@ -545,6 +1032,25 @@ test_that("a miss keeps status ok and a blank is no_data", {
 
   expect_identical(out$status, c("ok", "ok", "no_data"))
   expect_identical(out$entrez, c("7157", NA, NA))
+})
+
+test_that("a failed chunk and a blank have no candidates", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  withr::defer(reset_transport())
+  seen <- new.env()
+  seen$calls <- list()
+  httr2::local_mocked_responses(mygene_chunk_mock(
+    seen,
+    fail_when = function(queries) "C" %in% queries
+  ))
+
+  out <- biohttp::body_or_null(
+    mygene_genes(c("A", "B", "C", "  "), chunk_size = 2)
+  )
+
+  expect_identical(out$status, c("ok", "ok", "error", "no_data"))
+  expect_identical(out$candidate_symbols, rep(NA_character_, 4L))
 })
 
 # --- Versioned Ensembl gene ids ----------------------------------------------
