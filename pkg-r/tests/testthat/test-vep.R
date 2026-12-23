@@ -541,6 +541,84 @@ test_that("MANE Select wins over everything else", {
   expect_identical(vep_parse_element(element)$gene, "B")
 })
 
+test_that("between two MANE Select transcripts, the more severe one wins", {
+  # 2-232540713-T-C: VEP lists the neighbor's MANE Select transcript first,
+  # downstream of CHRND, and the splice donor hit in CHRNG second.
+  element <- list(
+    most_severe_consequence = "splice_donor_variant",
+    transcript_consequences = list(
+      list(
+        gene_symbol = "CHRND",
+        consequence_terms = list("downstream_gene_variant"),
+        mane_select = "NM_000751.3"
+      ),
+      list(
+        gene_symbol = "CHRNG",
+        consequence_terms = list("splice_donor_variant")
+      ),
+      list(
+        gene_symbol = "CHRNG",
+        consequence_terms = list("splice_donor_variant"),
+        mane_select = "NM_005199.5"
+      )
+    )
+  )
+  out <- vep_parse_element(element)
+  expect_identical(out$gene, "CHRNG")
+  expect_identical(out$mane, "NM_005199.5")
+  expect_identical(out$consequence, "splice_donor_variant")
+})
+
+test_that("a MANE Select tie keeps the first listed", {
+  element <- list(
+    most_severe_consequence = "missense_variant",
+    transcript_consequences = list(
+      list(
+        gene_symbol = "A",
+        consequence_terms = list("missense_variant"),
+        mane_select = "NM_1"
+      ),
+      list(
+        gene_symbol = "B",
+        consequence_terms = list("missense_variant"),
+        mane_select = "NM_2"
+      )
+    )
+  )
+  expect_identical(vep_parse_element(element)$gene, "A")
+})
+
+test_that("a MANE Select transcript with an unknown term ranks last", {
+  element <- list(
+    most_severe_consequence = "intron_variant",
+    transcript_consequences = list(
+      list(
+        gene_symbol = "A",
+        consequence_terms = list("not_a_term"),
+        mane_select = "NM_1"
+      ),
+      list(
+        gene_symbol = "B",
+        consequence_terms = list("NMD_transcript_variant", "intron_variant"),
+        mane_select = "NM_2"
+      ),
+      list(gene_symbol = "C", mane_select = "NM_3")
+    )
+  )
+  expect_identical(vep_parse_element(element)$gene, "B")
+})
+
+test_that("the severity order is the Ensembl table's", {
+  order <- vep_consequence_order()
+  expect_false(anyDuplicated(order) > 0)
+  expect_lt(
+    match("splice_donor_variant", order),
+    match("downstream_gene_variant", order)
+  )
+  expect_identical(order[[1]], "transcript_ablation")
+  expect_identical(order[[length(order)]], "sequence_variant")
+})
+
 test_that("without MANE, the most severe consequence wins", {
   # Taking the first transcript outright reports an arbitrary one, often
   # non-coding, which makes the consequence look milder than it is.

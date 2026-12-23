@@ -1,3 +1,16 @@
+# bioclients (development version)
+
+## VEP
+
+* `vep_pick_transcript()` picks the MANE Select transcript with the most
+  severe consequence when a variant falls in the MANE Select transcripts of
+  two genes (#56). It took the first one VEP listed, and VEP lists
+  transcripts by id, so the pick was often a neighboring gene's
+  `downstream_gene_variant`. `vep_parse_element()`, `vep_parse_batch()`,
+  `vep_variants()` and `vep_variants_all()` then reported the wrong gene and a
+  milder consequence. The order is the one in the Ensembl consequence table,
+  and a tie keeps the first transcript listed.
+
 # bioclients 0.2.0
 
 ## New services
