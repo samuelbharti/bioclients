@@ -7,9 +7,9 @@
 clinvar_classification(term, throttle = clinvar_throttle(), allele = NULL, ...)
 }
 \arguments{
-\item{term}{One search term. An SPDI or a VCV accession matches one record;
-an rsID or an HGVS name can match several. More than one value is an
-error.}
+\item{term}{One search term: an rsID, a VCV accession, a canonical SPDI or
+an HGVS name. A VCV accession or an SPDI names one record. An rsID or an
+HGVS name can match several. More than one value is an error.}
 
 \item{throttle}{A throttle spec, see \code{\link[biohttp:req_defaults]{biohttp::req_defaults()}}. Defaults to
 the documented E-utilities rate for the key in use.}
@@ -28,7 +28,8 @@ its \code{protein_change} field empty. \code{NULL}, \code{NA} and \code{""} mean
 A biohttp envelope whose \code{data} is a one-row tibble with the columns
 of \code{\link[=clinvar_parse_record]{clinvar_parse_record()}} and \code{n_matches}, the number of records that fit
 the request. \code{no_data} when nothing matches, including when no record has
-the protein change in \code{allele}.
+the protein change in \code{allele}, the SPDI in \code{term}, or the change of an
+HGVS \code{term} on its own transcript.
 }
 \description{
 Searches ClinVar for \code{term} and returns the classification of one record.
@@ -38,28 +39,86 @@ Searches ClinVar for \code{term} and returns the classification of one record.
 ClinVar's search is a text search, and an rsID or an HGVS name often matches
 more than one record. \code{rs113488022} matches BRAF V600G and V600E, and ClinVar
 lists V600G first. \code{NM_004333.6:c.1799T>A}, the HGVS name of V600E, lists
-BRAF I208V first, a different variant at a different position.
+BRAF L597Q and I208V first, two other variants.
 
-There are two ways to get the record you mean:
+There are three ways to get the record you mean:
 \itemize{
-\item Pass a precise \code{term}. An SPDI such as \code{NC_000007.14:140753335:A:T}, or a
-VCV accession such as \code{VCV000013961}, matches one record.
+\item Pass a VCV accession such as \code{VCV000013961}. It matches one record.
+\item Pass an SPDI or an HGVS name. The next two sections say how each is
+matched.
 \item Pass \code{allele}, the protein change you mean, such as \code{"V600E"} or
 \code{"p.Val600Glu"}. It is checked against each record's own list of protein
 changes, and the first record that has it is returned.
 }
 
-Without either, the first record ClinVar lists is returned, and \code{n_matches}
-says how many records the term matched. A value above 1 means the row may be
+Otherwise the first record ClinVar lists is returned, and \code{n_matches} says
+how many records the term matched. A value above 1 means the row may be
 for a different variant from the one you meant.
 
 Only the first 20 records ClinVar lists are fetched, so \code{allele} is checked
-against those. An rsID or an HGVS name matches far fewer.
+against those. An rsID or an HGVS name matches far fewer. An SPDI term
+reads up to 500.
+}
+
+\section{SPDI terms}{
+
+An SPDI such as \code{NC_000007.14:140753335:A:T} is searched in ClinVar's
+Canonical SPDI field, and the record returned is the record of that
+variant alone: its own canonical SPDI equals the term, compared without
+case. The plain text search is not used, because it reads an SPDI as loose
+words: \code{NC_000012.12:25245349:C:T}, KRAS G12D, lists G12A first.
+
+The field also lists every haplotype and diplotype that holds the variant.
+Those are other records with their own classifications, and they are
+skipped. CYP2C19*2, \code{NC_000010.11:94781858:G:A}, is listed after 35
+star-allele records, so every record listed is read, up to 500, 200 to a
+request. Where ClinVar has no record of the variant alone and has a star
+allele made of that one variant, typed \verb{Haplotype, single variant}, that
+record is returned.
+
+When no record has the SPDI the result is \code{no_data}, and \code{detail} gives
+the number of other records at that position, from a second search. If
+that search fails, the count is left out. When more than 500 records hold
+the SPDI and the record was not among the 500 read, the result is
+\code{no_data} too, and \code{detail} says the list was cut.
+
+The term has to be the canonical SPDI, the form ClinVar shows on the
+record page. For an insertion or a deletion in a repeat that form spells
+out the whole repeat, as in \code{NC_000007.14:117559590:TCTT:T} for CFTR
+F508del. The shortest form of the same deletion matches no record, and
+\code{detail} says so for an SPDI whose two alleles differ in length.
+
+With \code{allele}, the records that have the SPDI are found first, and
+\code{allele} is then checked on them.
+}
+
+\section{HGVS terms}{
+
+An HGVS name, a term that holds \verb{:c.}, \verb{:g.}, \verb{:n.} or \verb{:m.}, uses the
+text search. With \code{allele}, the records listed are first cut down to
+those with the protein change. The titles of the records are then read:
+\itemize{
+\item When one record is titled with the same change on the same transcript
+or sequence, that record is returned and \code{n_matches} is 1. The version
+of the accession is ignored, so \code{NM_000492.4:c.1521_1523del} finds the
+record ClinVar titles \code{NM_000492.3(CFTR):c.1521_1523del}.
+\item When every record is titled on that accession and none has the change,
+the result is \code{no_data}. \code{NM_000546.5:c.215C>G} lists one record, and it
+is \code{NM_000546.6(TP53):c.215_216delinsGT}. \code{detail} names the records
+listed and the version ClinVar titles them with, which is the version
+to try.
+\item When the titles are on another accession, the change cannot be
+compared, so the first record listed is returned as for any other term,
+and \code{n_matches} is the number the search matched. That is the case for a
+name on a transcript other than the one ClinVar titles the record with.
+The same holds when more than one record is titled with the change, and
+when the search matched more records than were read.
+}
 }
 
 \section{The NCBI API key}{
 
-Set \code{NCBI_API_KEY} and both requests carry it, which raises the rate limit
+Set \code{NCBI_API_KEY} and every request carries it, which raises the rate limit
 from 3 to 10 requests a second. It is passed as a \code{secret_query}, so it stays
 out of the cache key and out of every message. Without one the client works
 at the lower limit, and the default \code{throttle} follows: 3 a second without
