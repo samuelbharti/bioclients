@@ -90,6 +90,11 @@ reactome_accession <- function(id) {
 # it answers 200 with the accession as plain text for an entry Reactome holds,
 # and 404 for a name, a secondary accession or an entry Reactome does not hold.
 #
+# A 200 counts only when its body is the accession that was asked for. The
+# service answers in upper case, the case the accession is sent in. A 200 with
+# any other body, such as a page of HTML or an empty body, does not show that
+# Reactome holds the entry, and it is read like a 404.
+#
 # Returns `held`, TRUE or FALSE, or NA with the failed envelope in `res` when
 # the request got neither answer.
 reactome_holds_accession <- function(accession, ...) {
@@ -100,9 +105,11 @@ reactome_holds_accession <- function(accession, ...) {
     ...
   )
   if (isTRUE(res$ok)) {
-    return(list(held = TRUE, res = res))
+    answer <- trimws(paste(as.character(res$data), collapse = ""))
+    return(list(held = identical(answer, accession), res = res))
   }
-  if (identical(res$http, 404L)) {
+  # A 200 that could not be read has an http of 200 and is not ok.
+  if (identical(res$http, 404L) || identical(res$http, 200L)) {
     return(list(held = FALSE, res = res))
   }
   list(held = NA, res = res)

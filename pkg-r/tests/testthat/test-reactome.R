@@ -318,11 +318,15 @@ test_that("an older gene name shaped like an accession is no_data", {
 
 test_that("a failed accession check ends the call", {
   # A guess between accession and symbol could return another gene's pathways.
+  # Only the check fails here. Every mapping route would answer with pathways.
   reset_transport()
-  calls <- 0L
+  urls <- character()
   httr2::local_mocked_responses(function(req) {
-    calls <<- calls + 1L
-    httr2::response(status_code = 500L)
+    urls <<- c(urls, req$url)
+    if (grepl("data/query/uniprot:", req$url, fixed = TRUE)) {
+      return(httr2::response(status_code = 500L))
+    }
+    mock_json('[{"stId":"R-HSA-1","displayName":"x"}]')
   })
 
   res <- reactome_pathways("P21359", max_tries = 1)
@@ -331,7 +335,57 @@ test_that("a failed accession check ends the call", {
   expect_identical(res$status, "error")
   expect_identical(res$http, 500L)
   expect_identical(res$source, "Reactome")
-  expect_identical(calls, 1L)
+  expect_length(urls, 1)
+  expect_match(urls, "data/query/uniprot:P21359/identifier", fixed = TRUE)
+})
+
+# A mocked Reactome whose accession check answers 200 with `body`, and whose
+# mapping routes all answer with a pathway. `seen` collects the urls.
+mock_reactome_check <- function(body, seen) {
+  function(req) {
+    seen$urls <- c(seen$urls, req$url)
+    if (grepl("data/query/uniprot:", req$url, fixed = TRUE)) {
+      return(httr2::response(
+        status_code = 200L,
+        headers = list(`content-type` = "text/plain"),
+        body = charToRaw(body)
+      ))
+    }
+    mock_json('[{"stId":"R-HSA-1","displayName":"x"}]')
+  }
+}
+
+test_that("a 200 from the check counts only when it is the accession asked for", {
+  # A page of HTML, or the identifier of another entry, does not say that
+  # Reactome holds the entry. The input is then asked as a symbol.
+  for (body in c(
+    "<!doctype html><html><body>Reactome</body></html>",
+    "Q9H244",
+    ""
+  )) {
+    reset_transport()
+    seen <- new.env()
+    httr2::local_mocked_responses(mock_reactome_check(body, seen))
+
+    res <- reactome_pathways("P2RY12")
+
+    expect_true(res$ok)
+    expect_length(seen$urls, 2)
+    expect_match(seen$urls[2], "data/mapping/GeneCards/P2RY12/", fixed = TRUE)
+    expect_false(any(grepl("mapping/UniProt", seen$urls, fixed = TRUE)))
+  }
+})
+
+test_that("the accession in the check's answer can have blanks around it", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(mock_reactome_check(" P21359\n", seen))
+
+  res <- reactome_pathways("P21359")
+
+  expect_true(res$ok)
+  expect_length(seen$urls, 2)
+  expect_match(seen$urls[2], "data/mapping/UniProt/P21359/", fixed = TRUE)
 })
 
 test_that("a plain symbol is not checked as an accession", {
