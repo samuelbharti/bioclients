@@ -11,8 +11,8 @@
 # There are three separate gates, because they fail for different reasons and a
 # reader should be able to tell which one stopped the run. CRAN forbids network
 # access, a laptop with no network is not a regression, and even with a network
-# this should never run by accident. No CI job sets the variable, so the file
-# skips on every runner.
+# this should never run by accident. One CI job sets the variable, the weekly
+# one in .github/workflows/live.yml, so the file skips on every other runner.
 #
 # A 5xx means the service is down, so treat it as an outage and run again
 # later. The failure to look for is a column that comes back entirely NA,
