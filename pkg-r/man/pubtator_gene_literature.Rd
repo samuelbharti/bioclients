@@ -7,22 +7,52 @@
 pubtator_gene_literature(symbol = NULL, entrez = NULL, ...)
 }
 \arguments{
-\item{symbol}{A gene symbol.}
+\item{symbol}{A gene symbol. Used when \code{entrez} is not given.}
 
 \item{entrez}{An NCBI Gene id, preferred over \code{symbol}. \verb{@GENE_7157} names
-TP53 by its Entrez id, while \verb{@GENE_TP53} relies on PubTator resolving the
-symbol, which can go wrong for an alias. \code{\link[=mygene_gene]{mygene_gene()}} returns the id.}
+TP53 by its Entrez id, and no lookup by name is needed.
+\code{\link[=mygene_gene]{mygene_gene()}} returns the id. A value that is no id, such as \code{0}, \code{-1}
+or text that is not all digits, is ignored and the symbol is used.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
 \value{
-A biohttp envelope whose \code{data} is a list of \code{count}, \code{entity},
-\code{results} (the tibble from \code{\link[=pubtator_parse_results]{pubtator_parse_results()}}, which may be
-\code{NULL}), and \code{source_url}. A count of 0 is \code{ok}, not \code{no_data}.
+A biohttp envelope whose \code{data} is a list of \code{count}, \code{entity}
+(the id that was searched), \code{results} (the tibble from
+\code{\link[=pubtator_parse_results]{pubtator_parse_results()}}, which may be \code{NULL}), and \code{source_url}. A
+count of 0 is \code{ok}, not \code{no_data}, for an Entrez id and for a symbol
+PubTator lists a gene for. \code{no_data} when no usable symbol or id was
+given, or when PubTator has no gene named for the symbol.
 }
 \description{
-Articles PubTator3 has tagged with a gene
+Give the Entrez id when it is known. With an id the call makes one request
+and counts the articles tagged with that one gene, which is the human gene
+when the id is a human one.
 }
+\details{
+With a symbol alone the call makes two requests. The first asks
+PubTator's entity lookup for the gene whose name is the symbol, without
+regard to case, and the second searches the id that gene has. PubTator's
+id is not always the symbol: HLA-B is \verb{@GENE_HLA_B}. An id found by name
+covers the gene of that name in every species, so the count for a symbol
+is larger than the count for the Entrez id of the human gene.
+
+When PubTator has no gene of that name the result is \code{no_data}, and
+\code{detail} says so. This happens for an alias, such as MLL for KMT2A, and for
+a gene PubTator files under another name: MT-CO1 is \verb{@GENE_COX1}. The
+Entrez id finds these. The lookup lists at most 100 genes that start with
+the text. When it lists 100 and none has the name, which happens for a
+symbol of one or two letters, the symbol is searched under the id its name
+would have, and a count of 0 there is \code{no_data} too.
+}
+\section{Rate limit}{
+
+No \code{throttle} is set by default. A call with a symbol alone sends two
+requests, so a loop over symbols sends two per gene. In a long run, pass
+a \code{throttle} through \code{...} to space the requests out, or give Entrez ids,
+which take one request each.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(pubtator_gene_literature("TP53", 7157))$count
