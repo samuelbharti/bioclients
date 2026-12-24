@@ -50,6 +50,12 @@ gnomAD reads a variant id on chromosomes 1 to 22, X and Y, and answers
 "Invalid variant ID" for any other name. An id that names another
 chromosome, such as \code{99-100-A-T}, is \code{no_data} with a \code{detail} that says
 so, and no request is made.
+
+gnomAD takes a dash, a colon, a space, a tab, a slash, an underscore, a
+dot or a pipe between the four parts of an id, so \code{17:7676154:G:C} and
+\verb{17 7676154 G C} are the same variant as \code{17-7676154-G-C}. The chromosome
+is read as the letters and digits before the first of those, in every
+form, and the same holds for the mitochondrial names.
 }
 
 \examples{

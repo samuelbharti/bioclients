@@ -338,6 +338,24 @@ test_that("a gene gnomAD answers with another message is an error row", {
   )
 })
 
+test_that("a batch where every gene sent is an error row is an error envelope", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste0(
+      '{"errors":[{"message":"Internal server error"},',
+      '{"message":"Internal server error"}],',
+      '"data":{"g1":null,"g2":null}}'
+    ))
+  })
+
+  res <- gnomad_constraints(c("BRAF", "TP53", ""))
+
+  expect_false(res$ok)
+  expect_identical(res$status, "error")
+  expect_identical(res$source, "gnomAD")
+  expect_match(res$detail, '"Internal server error"', fixed = TRUE)
+})
+
 test_that("a batch answered with not-found messages only has no detail", {
   reset_transport()
   httr2::local_mocked_responses(function(req) {
@@ -879,10 +897,17 @@ test_that("with mixed messages every variant without data is an error row", {
 test_that("more messages than empty aliases fails every row of the request", {
   # A message that belongs to no empty alias came from inside an alias that
   # has data, and nothing says which one, so no row of the request is kept.
+  # The second request is answered, so the call still returns its table.
   skip_if_not_installed("jsonlite")
   reset_transport()
   present <- read_fixture("gnomad_variant_present.json")$data$variant
+  seen <- new.env()
+  seen$queries <- character()
+  answer <- gnomad_variant_mock(seen)
   httr2::local_mocked_responses(function(req) {
+    if (grepl("2-2-C-G", req$body$data$query, fixed = TRUE)) {
+      return(answer(req))
+    }
     body <- list(
       errors = list(
         list(message = "Variant not found"),
@@ -893,15 +918,61 @@ test_that("more messages than empty aliases fails every row of the request", {
     mock_json(jsonlite::toJSON(body, auto_unbox = TRUE, null = "null"))
   })
 
-  res <- gnomad_frequencies(c("17-7676154-G-C", "1-1-A-T"))
+  res <- gnomad_frequencies(
+    c("17-7676154-G-C", "1-1-A-T", "2-2-C-G"),
+    chunk_size = 2
+  )
 
   expect_true(res$ok)
   out <- biohttp::body_or_null(res)
-  expect_identical(out$status, c("error", "error"))
-  expect_identical(out$rsid, c(NA_character_, NA_character_))
+  expect_identical(out$status, c("error", "error", "ok"))
+  expect_identical(out$rsid, rep(NA_character_, 3))
   expect_true(all(is.na(out$exome_af)))
-  expect_match(res$detail, "2 of 2 rows", fixed = TRUE)
+  expect_match(res$detail, "2 of 3 rows", fixed = TRUE)
   expect_match(res$detail, '"Internal server error"', fixed = TRUE)
+})
+
+test_that("a batch where every variant sent is an error row is an error envelope", {
+  # gnomAD answers 200 with every alias null and a fault for each. An ok
+  # envelope full of error rows would hide an outage.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste0(
+      '{"errors":[{"message":"Internal server error"},',
+      '{"message":"Internal server error"}],',
+      '"data":{"v1":null,"v2":null}}'
+    ))
+  })
+
+  res <- gnomad_frequencies(c("17-7676154-G-C", "1-1-A-T"))
+  expect_false(res$ok)
+  expect_identical(res$status, "error")
+  expect_identical(res$source, "gnomAD")
+  expect_match(res$detail, '"Internal server error"', fixed = TRUE)
+
+  # Ids that were never sent do not make it an answered call.
+  reset_transport()
+  res <- gnomad_frequencies(c("M-3243-A-G", "17-7676154-G-C", "1-1-A-T", "x"))
+  expect_identical(res$status, "error")
+})
+
+test_that("a failed request next to a request of error rows is an error envelope", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    if (grepl("2-2-C-G", req$body$data$query, fixed = TRUE)) {
+      return(httr2::response(status_code = 503))
+    }
+    mock_json(
+      '{"errors":[{"message":"Internal server error"}],"data":{"v1":null}}'
+    )
+  })
+
+  res <- gnomad_frequencies(c("1-1-A-T", "2-2-C-G"), chunk_size = 1)
+
+  expect_false(res$ok)
+  expect_identical(res$status, "error")
+  expect_match(res$detail, '"Internal server error"', fixed = TRUE)
+  reset_transport()
 })
 
 test_that("an error row inside an answered request is counted next to mitochondrial ids", {
@@ -923,6 +994,9 @@ test_that("an error row inside an answered request is counted next to mitochondr
   expect_match(res$detail, "mitochondrial variant ids not looked up: 1")
   # The repeated id is two rows.
   expect_match(res$detail, "2 of 4 rows", fixed = TRUE)
+  # Two notes, each a sentence of its own.
+  expect_match(res$detail, "does not read. 2 of 4 rows", fixed = TRUE)
+  expect_match(res$detail, "[.]$")
 })
 
 test_that("the errors of an answered chunk are read against its empty aliases", {
@@ -1059,9 +1133,36 @@ test_that("the chromosome of an id is read without chr and in upper case", {
       "CHRx-1-A-T",
       "y:1:A:T",
       "017-1-A-T",
-      "GL000220.1-1-A-T"
+      "GL000220.1-1-A-T",
+      "17 7676154 G-C",
+      "chr17 7676154:G:C",
+      "17/7676154-G-C",
+      "17_7676154_G-C",
+      "17.7676154.G.C",
+      "17\t7676154\tG\tC",
+      "17|7676154|G|C",
+      "mt 3243 A G",
+      "rs1042522",
+      "-1-A-T"
     )),
-    c("17", "17", "X", "Y", "017", "GL000220.1")
+    c(
+      "17",
+      "17",
+      "X",
+      "Y",
+      "017",
+      "GL000220",
+      "17",
+      "17",
+      "17",
+      "17",
+      "17",
+      "17",
+      "17",
+      "MT",
+      "RS1042522",
+      ""
+    )
   )
 })
 
@@ -1137,25 +1238,82 @@ test_that("gnomad_frequency_by_id does not send an id on another chromosome", {
     mock_json(paste(fixture, collapse = ""))
   })
 
-  for (id in c(
+  refused <- c(
     "99-100-A-T",
     "chr23-100-A-T",
     "GL000220.1:100:A:T",
-    "017-7676154-G-C"
-  )) {
+    "017-7676154-G-C",
+    "99 100 A T",
+    "23/100/A/T",
+    "W_100_A_T"
+  )
+  for (id in refused) {
     res <- gnomad_frequency_by_id(id)
     expect_identical(res$status, "no_data")
     expect_match(res$detail, id, fixed = TRUE)
     expect_match(res$detail, "chromosomes 1 to 22, X and Y", fixed = TRUE)
   }
   expect_identical(sent, character())
+})
 
-  # The chromosomes gnomAD reads are sent, with either separator it takes.
-  expect_true(gnomad_frequency_by_id("chr17-7676154-G-C")$ok)
-  expect_true(gnomad_frequency_by_id("17:7676154:G:C")$ok)
-  expect_true(gnomad_frequency_by_id("x-154030912-G-A")$ok)
-  expect_identical(
-    sent,
-    c("chr17-7676154-G-C", "17:7676154:G:C", "x-154030912-G-A")
+test_that("gnomad_frequency_by_id sends every separator form gnomAD takes", {
+  # gnomAD reads a dash, a colon, a space, a tab, a slash, an underscore, a
+  # dot and a pipe between the four parts of an id, mixed or not.
+  reset_transport()
+  sent <- character()
+  fixture <- readLines(
+    testthat::test_path("fixtures", "gnomad_variant_present.json"),
+    warn = FALSE
   )
+  httr2::local_mocked_responses(function(req) {
+    sent <<- c(sent, req$body$data$variables$id)
+    mock_json(paste(fixture, collapse = ""))
+  })
+
+  forms <- c(
+    "17-7676154-G-C",
+    "chr17-7676154-G-C",
+    "17:7676154:G:C",
+    "17 7676154 G-C",
+    "17 7676154-G-C",
+    "chr17 7676154:G:C",
+    "X 154536002-C-T",
+    "x-154030912-G-A",
+    "17/7676154-G-C",
+    "17_7676154_G-C",
+    "17.7676154.G.C",
+    "17\t7676154\tG\tC",
+    "17|7676154|G|C"
+  )
+  for (id in forms) {
+    reset_transport()
+    expect_true(gnomad_frequency_by_id(id)$ok)
+  }
+  expect_identical(sent, forms)
+})
+
+test_that("every separator form of a mitochondrial id gets the mitochondrial note", {
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json(
+      '{"errors":[{"message":"Variant not found"}],"data":{"variant":null}}'
+    )
+  })
+
+  forms <- c(
+    "M:3243:A:G",
+    "MT 3243 A G",
+    "chrM/3243/A/G",
+    "m_3243_a_g",
+    "chrMT.3243.A.G"
+  )
+  for (id in forms) {
+    res <- gnomad_frequency_by_id(id)
+    expect_identical(res$status, "no_data")
+    expect_match(res$detail, "mitochondrial variant", fixed = TRUE)
+    expect_false(grepl("chromosomes 1 to 22", res$detail, fixed = TRUE))
+  }
+  expect_false(called)
 })

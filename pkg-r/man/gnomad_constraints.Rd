@@ -28,8 +28,9 @@ plus \code{status}. \code{status} is \code{"ok"} for a row whose chunk was answe
 failing envelope's status for a row whose chunk failed, \code{"error"} for a
 row gnomAD answered with an error message other than "Gene not found",
 and \code{"no_data"} for an entry with no usable symbol, which is never sent.
-When every chunk failed, the first failing envelope comes back instead of
-a table.
+When nothing that was sent got an answer, because every chunk failed or
+every gene sent is an error row, an \code{error} envelope comes back instead
+of a table.
 }
 \description{
 The genes go out in batches through GraphQL aliases, so a gene list costs a
@@ -63,6 +64,10 @@ status \code{"error"}, and the genes that came back with data keep status
 data, one of them belongs to a gene that has data, and every row of the
 chunk is a row of \code{NA} with status \code{"error"}. The envelope's \code{detail} says
 how many rows that is and quotes the first such message.
+
+When every gene that was sent ends as an error row or in a failed chunk,
+the result is an \code{error} envelope with the first message in \code{detail}, so
+an outage that gnomAD answers with HTTP 200 still reads as one.
 }
 
 \section{Repeated symbols}{

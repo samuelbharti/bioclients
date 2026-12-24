@@ -38,8 +38,9 @@ other than "Variant not found", and \code{"no_data"} for a blank, malformed or
 mitochondrial id and for an id on a chromosome other than 1 to 22, X or
 Y, none of which is sent. \code{variant_id} is the caller's id with
 surrounding spaces trimmed.
-When every chunk failed, the first failing envelope comes back instead
-of a table. \code{no_data} when no id has the right shape.
+When nothing that was sent got an answer, because every chunk failed or
+every variant sent is an error row, an \code{error} envelope comes back
+instead of a table. \code{no_data} when no id has the right shape.
 }
 \description{
 The variants go out in batches through GraphQL aliases, at most
@@ -75,6 +76,11 @@ one that failed. When the chunk carries more messages than it has variants
 without data, one of them belongs to a variant that has data, and every
 row of the chunk is a row of \code{NA} with status \code{"error"}. The envelope's
 \code{detail} says how many rows that is and quotes the first such message.
+
+When every variant that was sent ends as an error row or in a failed
+chunk, the result is an \code{error} envelope with the first message in
+\code{detail}, so an outage that gnomAD answers with HTTP 200 still reads as
+one.
 }
 
 \section{Ids are checked before they are sent}{
