@@ -113,6 +113,22 @@ test_that("a change that is not on a protein has no residue", {
   expect_identical(protvar_position("NM_000546.6:r.524g>a"), NA_integer_)
 })
 
+test_that("a transcript change after a gene name has no residue", {
+  # With a space in place of the colon the c. is in the middle of the text.
+  expect_identical(protvar_position("TP53 c.524G>A"), NA_integer_)
+  expect_identical(protvar_position("TP53 (NM_000546.6) c.524G>A"), NA_integer_)
+  expect_identical(protvar_position("chr17 g.7675088C>T"), NA_integer_)
+})
+
+test_that("a p. in the text wins over a c. in the same text", {
+  expect_identical(
+    protvar_position("NM_000546.6:c.524G>A (p.Arg175His)"),
+    175L
+  )
+  expect_identical(protvar_position("TP53 c.524G>A p.R175H"), 175L)
+  expect_identical(protvar_position("p.Arg175His (c.524G>A)"), 175L)
+})
+
 test_that("a position of NA never reaches the network", {
   reset_transport()
   calls <- 0L

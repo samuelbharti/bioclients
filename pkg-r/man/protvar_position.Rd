@@ -26,8 +26,8 @@ first number in the string. The digits of an accession in front of the
 colon are not read as the position.
 
 A description with no \code{p.} that is a change on a transcript, a chromosome
-or an RNA has no residue: \code{"NM_000546.6:c.524G>A"}, and the same for \code{n.},
-\code{g.}, \code{m.} and \code{r.}. The result for it is \code{NA}.
+or an RNA has no residue: \code{"NM_000546.6:c.524G>A"} or \code{"TP53 c.524G>A"},
+and the same for \code{n.}, \code{g.}, \code{m.} and \code{r.}. The result for it is \code{NA}.
 }
 \examples{
 protvar_position("p.Arg175His")

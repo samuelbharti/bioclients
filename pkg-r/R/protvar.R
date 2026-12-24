@@ -21,8 +21,8 @@ PROTVAR_URL <- "https://www.ebi.ac.uk/ProtVar/api"
 #' colon are not read as the position.
 #'
 #' A description with no `p.` that is a change on a transcript, a chromosome
-#' or an RNA has no residue: `"NM_000546.6:c.524G>A"`, and the same for `n.`,
-#' `g.`, `m.` and `r.`. The result for it is `NA`.
+#' or an RNA has no residue: `"NM_000546.6:c.524G>A"` or `"TP53 c.524G>A"`,
+#' and the same for `n.`, `g.`, `m.` and `r.`. The result for it is `NA`.
 #'
 #' @param variant A protein-change string.
 #'
@@ -50,13 +50,13 @@ protvar_position <- function(variant) {
   # name, and a second change can follow the first.
   if (grepl("\\bp\\.", change, perl = TRUE)) {
     change <- sub("^.*?\\bp\\.", "", change, perl = TRUE)
-  } else {
-    change <- trimws(sub("^.*:", "", change))
+  } else if (grepl("\\b[cgmnr]\\.", change, perl = TRUE)) {
     # A change on a transcript, a chromosome or an RNA is numbered in bases,
-    # so it has no residue number.
-    if (grepl("^[cgmnr]\\.", change)) {
-      return(NA_integer_)
-    }
+    # so it has no residue number. The prefix starts a word anywhere in the
+    # text: NM_000546.6:c.524G>A and TP53 c.524G>A.
+    return(NA_integer_)
+  } else {
+    change <- sub("^.*:", "", change)
   }
   found <- regmatches(change, regexpr("\\d+", change))
   if (length(found) == 0 || !nzchar(found)) {
