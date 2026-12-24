@@ -35,21 +35,25 @@
   `last_evaluated` when ClinVar has no date. It was "1/01/01 00:00", ClinVar's
   placeholder.
 * `clinvar_classification()` looks an HGVS name up in ClinVar's Variant name
-  field first, the names ClinVar keeps for a record. It searched the name as
-  plain words, which lists any record that holds the two halves of the name:
-  `NM_000152.5:c.-32-13T>G` listed 138 records, and the one returned was
-  `c.2432T>C`. When the field lists one record of a variant alone, that record
-  is returned whatever its title, so `NM_000492.4:c.1520_1522delTCT` returns
-  CFTR F508del, titled `c.1521_1523del`. A name the field does not hold, such
-  as one on an older transcript version, is then searched as a quoted phrase
-  in all fields, and a record is taken from that list only when its title has
-  the same change: `NM_004333.4:c.1799T>A` now finds BRAF V600E where it was
-  `no_data`. The plain words are searched last. When a name is found only in
-  the text of other records, the result is `no_data` and `detail` names those
-  records.
-* `clinvar_classification()` returns an error when the ClinVar search answers
-  HTTP 200 with an error message in place of a list. It read that as an empty
-  list.
+  field first, the names ClinVar keeps for a record. The whole list is read,
+  up to 500 records, since the haplotypes and diplotypes that hold a variant
+  are listed before its own record: `NM_000769.4:c.681G>A` (CYP2C19*2)
+  returned the diplotype `CYP2C19*2/*2`. A name with bases written after `del`
+  or `dup`, such as `NC_000013.11:g.32340301delT`, is also searched with the
+  bases dropped. It searched the name as plain words, which lists any record
+  that holds the two halves of the name: `NM_000152.5:c.-32-13T>G` listed 138
+  records, and the one returned was `c.2432T>C`. When the field lists one
+  record of a variant alone, that record is returned whatever its title, so
+  `NM_000492.4:c.1520_1522delTCT` returns CFTR F508del, titled
+  `c.1521_1523del`. A name the field does not hold, such as one on an older
+  transcript version, is then searched as a quoted phrase in all fields, and a
+  record is taken from that list only when its title has the same change:
+  `NM_004333.4:c.1799T>A` now finds BRAF V600E where it was `no_data`. The
+  plain words are searched last. When a name is found only in the text of
+  other records, the result is `no_data` and `detail` names those records.
+* `clinvar_classification()` returns an error when the ClinVar search or
+  summary answers HTTP 200 with an error message in place of its result. It
+  read that as an empty list.
 * `clinvar_parse_record()` and `clinvar_classification()` give `NA` for
   `review_status` when the record has no germline classification. It was `""`.
 * `clinvar_parse_record()` and `clinvar_classification()` gain
