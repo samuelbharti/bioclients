@@ -72,7 +72,8 @@ test_that("an empty search and an absent disease both parse to NULL", {
 test_that("an ontology id is not mistaken for free text", {
   expect_true(opentargets_is_id("MONDO:0018975"))
   expect_true(opentargets_is_id("EFO_0000508"))
-  expect_true(opentargets_is_id("Orphanet_636"))
+  expect_true(opentargets_is_id("Orphanet_68336"))
+  expect_true(opentargets_is_id("ORPHA:68336"))
   expect_false(opentargets_is_id("neurofibromatosis type 1"))
   expect_false(opentargets_is_id(""))
   expect_false(opentargets_is_id(NULL))
@@ -80,10 +81,64 @@ test_that("an ontology id is not mistaken for free text", {
 
 test_that("the colon separator is swapped and Orphanet keeps its case", {
   # Open Targets ids are underscore-separated, and Orphanet is written in
-  # mixed case. Upcasing "Orphanet_636" stops it resolving.
+  # mixed case. Orphanet_68336 resolves and ORPHANET_68336 does not.
   expect_identical(opentargets_normalize_id("MONDO:0018975"), "MONDO_0018975")
-  expect_identical(opentargets_normalize_id("Orphanet:636"), "Orphanet_636")
-  expect_identical(opentargets_normalize_id("Orphanet_636"), "Orphanet_636")
+  expect_identical(
+    opentargets_normalize_id("Orphanet:68336"),
+    "Orphanet_68336"
+  )
+  expect_identical(
+    opentargets_normalize_id("Orphanet_68336"),
+    "Orphanet_68336"
+  )
+})
+
+test_that("an ORPHA id is rewritten to the Orphanet prefix", {
+  # Orphanet writes its ids ORPHA:68336. Open Targets holds the disease as
+  # Orphanet_68336 and does not know ORPHA_68336.
+  expect_identical(
+    opentargets_normalize_id(c(
+      "ORPHA:68336",
+      "ORPHA_68336",
+      "orpha:68336",
+      "Orpha_68336",
+      " ORPHA:68336 "
+    )),
+    rep("Orphanet_68336", 5)
+  )
+  # Free text that starts with the same letters is left as it is.
+  expect_identical(opentargets_normalize_id("orphan disease"), "orphan disease")
+})
+
+test_that("an ORPHA id reaches Open Targets under the Orphanet prefix", {
+  reset_transport()
+  seen <- list()
+  httr2::local_mocked_responses(function(req) {
+    seen[[length(seen) + 1]] <<- req$body$data$variables
+    if (grepl("associatedTargets", req$body$data$query, fixed = TRUE)) {
+      return(mock_json(paste0(
+        '{"data":{"disease":{"name":"Rare genetic tumor",',
+        '"associatedTargets":{"count":1,"rows":[{"score":0.5,',
+        '"target":{"id":"ENSG00000141510","approvedSymbol":"TP53"}}]}}}}'
+      )))
+    }
+    mock_json(
+      '{"data":{"disease":{"id":"Orphanet_68336","name":"Rare genetic tumor"}}}'
+    )
+  })
+
+  targets <- opentargets_disease_targets("ORPHA:68336")
+  resolved <- opentargets_resolve_disease("orpha:68336")
+
+  expect_identical(seen[[1]]$id, "Orphanet_68336")
+  expect_identical(seen[[2]]$efoId, "Orphanet_68336")
+  expect_identical(targets$status, "ok")
+  expect_match(
+    biohttp::body_or_null(targets)$source_url,
+    "/evidence/ENSG00000141510/Orphanet_68336",
+    fixed = TRUE
+  )
+  expect_identical(biohttp::body_or_null(resolved)$id, "Orphanet_68336")
 })
 
 test_that("a lower-case prefix is upper-cased", {
@@ -92,8 +147,14 @@ test_that("a lower-case prefix is upper-cased", {
   expect_identical(opentargets_normalize_id("mondo:0018975"), "MONDO_0018975")
   expect_identical(opentargets_normalize_id("efo_0000508"), "EFO_0000508")
   expect_identical(opentargets_normalize_id("Hp:0001250"), "HP_0001250")
-  expect_identical(opentargets_normalize_id("orphanet:636"), "Orphanet_636")
-  expect_identical(opentargets_normalize_id("ORPHANET_636"), "Orphanet_636")
+  expect_identical(
+    opentargets_normalize_id("orphanet:68336"),
+    "Orphanet_68336"
+  )
+  expect_identical(
+    opentargets_normalize_id("ORPHANET_68336"),
+    "Orphanet_68336"
+  )
 })
 
 test_that("resolve_disease sends a lower-case id in Open Targets' form", {
@@ -465,7 +526,8 @@ test_that("a gene id Open Targets does not know says so in detail", {
 })
 
 test_that("a disease id Open Targets does not know says so in detail", {
-  # Open Targets answers Orphanet_636 with a null disease.
+  # Orphanet_636 is listed in the obsoleteTerms of MONDO_0018975, and Open
+  # Targets answers it with a null disease.
   reset_transport()
   httr2::local_mocked_responses(function(req) {
     mock_json('{"data":{"disease":null}}')
@@ -478,6 +540,21 @@ test_that("a disease id Open Targets does not know says so in detail", {
     res$detail,
     "Orphanet_636 is not a disease id Open Targets knows",
     fixed = TRUE
+  )
+})
+
+test_that("an obsolete id written with ORPHA is named in its Orphanet form", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json('{"data":{"disease":null}}')
+  })
+
+  res <- opentargets_disease_targets("ORPHA:636")
+
+  expect_identical(res$status, "no_data")
+  expect_identical(
+    res$detail,
+    "Orphanet_636 is not a disease id Open Targets knows"
   )
 })
 

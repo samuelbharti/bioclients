@@ -25,7 +25,9 @@ A biohttp envelope whose \code{data} is the tibble described in
 The discovery direction. \code{disease_id} is an Open Targets id in either
 separator form and any case; \code{MONDO:0018975}, \code{MONDO_0018975} and
 \code{mondo:0018975} all work. The prefix is sent upper-case, except
-\code{Orphanet}, which Open Targets writes in mixed case.
+\code{Orphanet}, which Open Targets writes in mixed case. An Orphanet id can
+also be written with the prefix \code{ORPHA}, as Orphanet writes it:
+\code{ORPHA:68336} is sent as \code{Orphanet_68336}.
 }
 \details{
 Open Targets sends the associations with the highest scores first, \code{size}
