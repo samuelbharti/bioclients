@@ -97,8 +97,8 @@ test_that("a later page that failed any other way keeps its status and error", {
 })
 
 test_that("a later page that was rate limited keeps its retry_after", {
-  # biohttp 0.1.2's envelope() has no retry_after argument, so the value is
-  # copied on.
+  # The wait the service asked for goes with the failure, so a caller can
+  # still honour it.
   limited <- biohttp::envelope("rate_limited", source = "X", http = 429L)
   limited$retry_after <- 12
   out <- later_page_failure(limited, "Some Service", "page 2")

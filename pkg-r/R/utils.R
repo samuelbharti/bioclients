@@ -150,15 +150,12 @@ col_num <- function(records, ...) {
 # is `what`, " failed: " and the detail of the response, or its status when
 # it has none.
 later_page_failure <- function(res, source, what) {
-  failed <- biohttp::envelope(
+  biohttp::envelope(
     if (identical(res$status, "no_data")) "error" else res$status,
     source = source,
     http = res$http,
     error = res$error,
-    detail = paste0(what, " failed: ", res$detail %||% res$status)
+    detail = paste0(what, " failed: ", res$detail %||% res$status),
+    retry_after = res$retry_after %||% NA_real_
   )
-  # biohttp 0.1.3 adds retry_after to the envelope, and 0.1.2's envelope()
-  # does not take it, so it is copied over when the response has one.
-  failed$retry_after <- res$retry_after
-  failed
 }
