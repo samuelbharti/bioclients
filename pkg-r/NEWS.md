@@ -26,7 +26,7 @@
   first record listed, and now returns V600E. When every record is titled on
   that transcript with another change, the result is `no_data`, and `detail`
   names the records and the version ClinVar titles them with:
-  `NM_000546.5:c.215C>G` returned a delins record. When the titles are on
+  `NM_001048174.2:c.452C>G` returned `c.536C>G`. When the titles are on
   another transcript, the first record is returned as before and `n_matches`
   says how many matched. The same holds for a record ClinVar titles in repeat
   notation, such as `c.1846AAG[2]`, which cannot be compared with a `del` or
@@ -34,6 +34,21 @@
 * `clinvar_parse_record()` and `clinvar_classification()` give `NA` for
   `last_evaluated` when ClinVar has no date. It was "1/01/01 00:00", ClinVar's
   placeholder.
+* `clinvar_classification()` searches an HGVS name in double quotes first, as
+  one phrase, and as plain words only when the phrase lists nothing. As plain
+  words `NM_000152.5:c.-32-13T>G` lists 138 records, and the one returned was
+  `c.2432T>C`. As a phrase it lists the records ClinVar keeps the name for. A
+  name with an older transcript version, such as `NM_004333.4:c.1799T>A`, now
+  finds its record where it was `no_data`. When the phrase lists one record of
+  a variant alone, that record is returned whatever its title:
+  `NM_000492.4:c.1520_1522delTCT` now returns CFTR F508del, which ClinVar
+  titles `c.1521_1523del`.
+* `clinvar_parse_record()` and `clinvar_classification()` give `NA` for
+  `review_status` when the record has no germline classification. It was `""`.
+* `clinvar_parse_record()` and `clinvar_classification()` gain
+  `clinical_impact_review_status` and `oncogenicity_review_status`, the review
+  status of the two somatic classifications, as the last columns. Each is `NA`
+  when the record has no such classification.
 
 ## MyGene
 
@@ -190,6 +205,18 @@
   before.
 * `gnomad_frequency_by_id()` trims spaces from its id, and
   `gnomad_constraints()` sends a repeated symbol once.
+* `gnomad_constraints()` and `gnomad_frequencies()` give a row the status
+  `"error"` when gnomAD answers its request with an error message other than
+  "Gene not found" or "Variant not found", and `detail` says how many rows
+  that is and quotes the first message. Such a row had status `"ok"` before,
+  so it read as a gene or variant gnomAD has no record of. gnomAD does not say
+  which entry a message belongs to, so every entry without data in that
+  request is marked.
+* `gnomad_frequencies()` and `gnomad_frequency_by_id()` do not send an id on a
+  chromosome other than 1 to 22, X or Y, such as `99-100-A-T`. It is
+  `no_data`. gnomAD answers "Invalid variant ID" for it, which
+  `gnomad_frequencies()` returned as a row of `NA` with status `"ok"` and
+  `gnomad_frequency_by_id()` as an error.
 
 ## PanelApp
 
@@ -260,6 +287,11 @@
   than `size`, and refuse a `size` outside 1 to 3000, the most Open Targets
   sends in one answer. The count was dropped, and a larger `size` came back as
   a query error.
+* `opentargets_disease_targets()` and `opentargets_resolve_disease()` accept
+  an Orphanet id written with the `ORPHA` prefix, such as `ORPHA:68336`, and
+  send it as `Orphanet_68336`, the form Open Targets holds. It was sent as
+  `ORPHA_68336`, which Open Targets does not know, so the result was
+  `no_data`.
 
 ## HPO
 
@@ -279,9 +311,10 @@
   in its approved form, so `"nf1"`, `"C2ORF49"` and `"c2orf49"` are found too.
 * `reactome_pathways()` also accepts a UniProt accession, an Ensembl gene id
   or an Entrez gene id in `symbol`. A version or an isoform suffix is dropped.
-  An answer found through Reactome's UniProt mapping says so in `detail`,
-  because that mapping also matches older gene names, and a name such as
-  `"B3GNT1"` can return the pathways of more than one gene.
+  Some gene symbols have the shape of an accession, such as `"P2RY12"`, so an
+  input of that shape is first looked up among the UniProt entries Reactome
+  holds, at the cost of one more request. An entry Reactome holds is read as
+  an accession, and anything else is asked as a gene symbol.
 
 ## AlphaFold
 
@@ -397,6 +430,11 @@
   help.
 * The help of `gwas_parse_associations()` says that `location` and
   `mapped_genes` are not in the order of `rsid` on a row with several SNPs.
+* `gwas_associations()` no longer returns an error for a repeated association
+  when the Catalog sends no page count. The repeat is kept once, and `detail`
+  says how many came back twice and that associations with a tied p-value at a
+  page edge may be missing. The Catalog sends the count today, so this only
+  affects the fallback read.
 
 ## PubTator3
 
@@ -411,6 +449,12 @@
   the symbol is used. The help says that a symbol count covers every species
   and an Entrez count covers one gene, and that a symbol call sends two
   requests, so a long loop should pass `throttle` or use Entrez ids.
+* `pubtator_gene_literature()` now says in `detail` when PubTator lists the
+  symbol first as a synonym of another gene, and names that gene and its id.
+  The count and the entity do not change. This marks a symbol PubTator files
+  under an older name, such as `GBA1`, whose articles sit under `@GENE_GBA`,
+  and the help now says a count by symbol can be too low there and that the
+  Entrez id is the sure route.
 
 ## Europe PMC
 
