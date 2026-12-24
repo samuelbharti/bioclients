@@ -163,6 +163,20 @@ test_that("an orf symbol on a lettered chromosome keeps the letter in upper case
   expect_match(seen$urls[2], "/GeneCards/CXorf38/", fixed = TRUE)
 })
 
+test_that("the approved form of an orf symbol keeps a trailing letter in upper case", {
+  # CXorf49B and C2orf27A are approved symbols. The second route asked is the
+  # approved form, and all upper case is never asked for an orf symbol.
+  second <- function(id) reactome_routes(id)[[2]]
+
+  expect_identical(second("CXORF49B"), c("GeneCards", "CXorf49B"))
+  expect_identical(second("c2orf27a"), c("GeneCards", "C2orf27A"))
+  expect_identical(second("C2ORF49"), c("GeneCards", "C2orf49"))
+  expect_length(reactome_routes("CXORF49B"), 2)
+  expect_length(reactome_routes("c2orf27a"), 2)
+  # A symbol already in its approved form has no second route.
+  expect_length(reactome_routes("CXorf49B"), 1)
+})
+
 test_that("an orf symbol written as HGNC writes it costs one request on a miss", {
   reset_transport()
   seen <- new.env()

@@ -92,7 +92,8 @@ REACTOME_UNIPROT_DETAIL <- paste0(
 # dropped here. C2orf49 is a gene and C2ORF49 is a 404, so a symbol goes out as
 # it was written. The second try is the symbol in upper case, or with a
 # lower-case "orf" for an open reading frame symbol, because other sources
-# write C2ORF49.
+# write C2ORF49. Some of those symbols end in a letter, CXorf49B for example,
+# and that letter is upper case.
 #
 # A symbol is asked before an accession because some symbols fit the accession
 # pattern, P2RY12 and B3GAT3 for example.
@@ -106,7 +107,7 @@ reactome_routes <- function(id) {
   }
   routes <- list(c("GeneCards", id))
   approved <- toupper(id)
-  if (grepl("^C[0-9XY]+ORF[0-9]+$", approved)) {
+  if (grepl("^C[0-9XY]+ORF[0-9]+[A-Z]?$", approved)) {
     approved <- sub("ORF", "orf", approved, fixed = TRUE)
   }
   if (!identical(approved, id)) {
