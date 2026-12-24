@@ -41,10 +41,18 @@ EUROPEPMC_TAG <- paste0(
   "(\\s+[a-z:-]+\\s*=\\s*(\"[^\"]*\"|'[^']*'))*\\s*/?>"
 )
 
-# A superscript that holds a whole number, with or without a sign, right
-# after a digit: the exponent of "10<sup>7</sup>" or "10<sup>-6</sup>". The
-# sign can be "-", "+" or the minus sign U+2212.
-EUROPEPMC_EXPONENT <- "([0-9])<sup>\\s*([-+\u2212]?[0-9]+)\\s*</sup>"
+# A power of ten: a superscript that holds a whole number, with or without a
+# sign, right after the number 10, as in "10<sup>7</sup>" or
+# "4 x 10<sup>-6</sup>". The sign can be "-", "+" or the minus sign U+2212.
+# The 10 has to stand on its own. It cannot end a longer number, such as 110
+# or 2.10, or follow a letter other than the "x" of "5x10". A superscript
+# after any other digit is left to the tag rule, since "H2<sup>18</sup>O" is
+# an isotope and the 1 of "2020<sup>1</sup>" is a footnote mark. A Perl
+# pattern.
+EUROPEPMC_POWER_OF_TEN <- paste0(
+  "(?<![0-9A-WYZa-wyz])(?<![0-9][.,])10",
+  "<sup>\\s*([-+\u2212]?[0-9]+)\\s*</sup>"
+)
 
 # The code points of the Greek letters, under their HTML entity names:
 # capitals from U+0391, with no letter at U+03A2, then small letters from
@@ -92,10 +100,9 @@ europepmc_entity_chars <- function(codes) {
 }
 
 # Turn a title into plain text. HTML entities become their characters, in
-# one pass, so "&amp;lt;" ends as the text "&lt;". A superscript exponent
-# after a digit is written with a caret, so "10<sup>7</sup>" is "10^7" and
-# not "107". Then inline tags such as <i> and <sup> are removed. Vectorised,
-# NA stays NA.
+# one pass, so "&amp;lt;" ends as the text "&lt;". A power of ten is written
+# with a caret, so "10<sup>7</sup>" is "10^7" and not "107". Then inline tags
+# such as <i> and <sup> are removed. Vectorised, NA stays NA.
 europepmc_plain_title <- function(title) {
   known <- !is.na(title)
   text <- title[known]
@@ -107,10 +114,43 @@ europepmc_plain_title <- function(title) {
     regmatches(text, found),
     europepmc_entity_chars
   )
-  text <- gsub(EUROPEPMC_EXPONENT, "\\1^\\2", text, ignore.case = TRUE)
+  text <- gsub(
+    EUROPEPMC_POWER_OF_TEN,
+    "10^\\1",
+    text,
+    perl = TRUE,
+    ignore.case = TRUE
+  )
   text <- gsub(EUROPEPMC_TAG, "", text, perl = TRUE, ignore.case = TRUE)
   title[known] <- text
   title
+}
+
+# The page size for a `limit`: a whole number from 1 to EUROPEPMC_PAGE_MAX,
+# as an integer. One number is taken, or one string that reads as a number,
+# such as "15". Anything else is an argument error, because Europe PMC
+# answers a page size outside the range with HTTP 200 and an error body.
+europepmc_page_size <- function(limit) {
+  size <- limit
+  if (is.character(size) && length(size) == 1 && !is.na(size)) {
+    size <- suppressWarnings(as.numeric(trimws(size)))
+  }
+  if (
+    !is.numeric(size) ||
+      length(size) != 1 ||
+      is.na(size) ||
+      size < 1 ||
+      size > EUROPEPMC_PAGE_MAX ||
+      size != round(size)
+  ) {
+    stop(
+      "`limit` has to be a whole number from 1 to ",
+      EUROPEPMC_PAGE_MAX,
+      ", the largest page Europe PMC sends",
+      call. = FALSE
+    )
+  }
+  as.integer(size)
 }
 
 # The error envelope for a body that carries `errCode` or `errMsg`, or NULL
@@ -180,10 +220,11 @@ europepmc_query <- function(...) {
 #' removed. Numeric entities are decoded, and so are the common named ones:
 #' the quotes and dashes, `&nbsp;`, `&hellip;`, `&deg;`, `&plusmn;`,
 #' `&times;`, `&micro;` and the Greek letters. An entity with any other name
-#' stays as text. A superscript that holds a whole number right after a digit
-#' is written with a caret, so `10<sup>7</sup>` reads `10^7` and
-#' `10<sup>-6</sup>` reads `10^-6`. Any other superscript or subscript loses
-#' its tag only: `Ca2+`, `CD4+`, `H2O`, `IC50`.
+#' stays as text. A power of ten is written with a caret, so
+#' `10<sup>7</sup>` reads `10^7` and `4 x 10<sup>-6</sup>` reads `4 x 10^-6`.
+#' This applies only to a superscript whole number right after the number 10.
+#' Any other superscript or subscript loses its tag only: `Ca2+`, `CD4+`,
+#' `H2O`, `IC50`, and `H2<sup>18</sup>O` reads `H218O`.
 #'
 #' @param body A parsed Europe PMC `search` response, with the records in
 #'   `resultList$result`. A bare list of records, with no names, is read as
@@ -273,7 +314,8 @@ europepmc_parse_count <- function(body) {
 #' @param query A query string. Build one with [europepmc_query()] to get the
 #'   quoting right. One value: more than one is an error.
 #' @param limit Maximum results to return, a whole number from 1 to 1000, the
-#'   largest page Europe PMC sends. Any other value is an error.
+#'   largest page Europe PMC sends. It can be a number or text that reads as
+#'   one, such as `"15"`. Any other value is an error.
 #' @param sort `"relevance"`, the default, sends no sort, and Europe PMC
 #'   lists the best matches first. `"date"` sends `P_PDATE_D desc`: the
 #'   newest print publication date first, so `year` never rises from one row
@@ -309,23 +351,7 @@ europepmc_search <- function(
 ) {
   check_one_value(query, quote(query), "query", "Call this once per query.")
   sort <- match.arg(sort)
-  # Europe PMC answers a page size outside this range with HTTP 200 and an
-  # error body.
-  if (
-    !is.numeric(limit) ||
-      length(limit) != 1 ||
-      is.na(limit) ||
-      limit < 1 ||
-      limit > EUROPEPMC_PAGE_MAX ||
-      limit != round(limit)
-  ) {
-    stop(
-      "`limit` has to be a whole number from 1 to ",
-      EUROPEPMC_PAGE_MAX,
-      ", the largest page Europe PMC sends",
-      call. = FALSE
-    )
-  }
+  limit <- europepmc_page_size(limit)
   if (biohttp::is_blank(query)) {
     return(biohttp::status_no_data(
       source = "Europe PMC",
@@ -340,7 +366,7 @@ europepmc_search <- function(
         query = as.character(query),
         format = "json",
         resultType = "lite",
-        pageSize = as.integer(limit)
+        pageSize = limit
       ),
       # Relevance is Europe PMC's own order, so that request has no `sort`.
       if (sort == "date") list(sort = EUROPEPMC_BY_DATE)

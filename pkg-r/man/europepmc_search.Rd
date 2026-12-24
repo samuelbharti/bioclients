@@ -11,7 +11,8 @@ europepmc_search(query, limit = 15, sort = c("relevance", "date"), ...)
 quoting right. One value: more than one is an error.}
 
 \item{limit}{Maximum results to return, a whole number from 1 to 1000, the
-largest page Europe PMC sends. Any other value is an error.}
+largest page Europe PMC sends. It can be a number or text that reads as
+one, such as \code{"15"}. Any other value is an error.}
 
 \item{sort}{\code{"relevance"}, the default, sends no sort, and Europe PMC
 lists the best matches first. \code{"date"} sends \verb{P_PDATE_D desc}: the

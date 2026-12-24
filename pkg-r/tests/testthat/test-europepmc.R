@@ -113,21 +113,48 @@ test_that("a less-than sign in a title is text, not a tag", {
   expect_true(is.na(title(NULL)))
 })
 
-test_that("a superscript exponent after a digit is written with a caret", {
+test_that("a power of ten is written with a caret", {
   # Without the caret, 10<sup>7</sup> reads 107 and 10<sup>-6</sup> reads
-  # 10-6. Europe PMC sends the tags escaped.
+  # 10-6. Europe PMC sends most tags escaped.
   expect_identical(
     europepmc_plain_title(c(
+      "Microfiber knot resonator with 10<sup>7</sup> Q-factor record.",
+      "Detection Sensitivity down to 4 \u00d7 10<sup>-6</sup>.",
       "Dose of 10&lt;sup&gt;7&lt;/sup&gt; cells",
       "IC50 below 10&lt;sup&gt;-6&lt;/sup&gt; M",
-      "2 x 10<sup>+3</sup> and 10<SUP>\u22129</SUP>",
-      "1.5&times;10&lt;sup&gt; 12 &lt;/sup&gt;"
+      "2 x 10<sup>+3</sup> and 5x10<SUP>\u22129</SUP>",
+      "1.5&times;10&lt;sup&gt; 12 &lt;/sup&gt;",
+      "10<sup>-10</sup> mbar and 10<sup>-6</sup> mbar"
     )),
     c(
+      "Microfiber knot resonator with 10^7 Q-factor record.",
+      "Detection Sensitivity down to 4 \u00d7 10^-6.",
       "Dose of 10^7 cells",
       "IC50 below 10^-6 M",
-      "2 x 10^+3 and 10^\u22129",
-      "1.5\u00d710^12"
+      "2 x 10^+3 and 5x10^\u22129",
+      "1.5\u00d710^12",
+      "10^-10 mbar and 10^-6 mbar"
+    )
+  )
+})
+
+test_that("a superscript number after any other digit loses its tag only", {
+  # An isotope, a footnote mark, and a 10 that ends a longer number or
+  # follows a letter are no powers of ten.
+  expect_identical(
+    europepmc_plain_title(c(
+      "H2<sup>18</sup>O labelling",
+      "A trial from 2020<sup>1</sup>",
+      "110<sup>2</sup> and 2.10<sup>3</sup> and 2,10<sup>3</sup>",
+      "PM10<sup>2</sup> and IL-10<sup>-/-</sup> mice",
+      "10<sup>high</sup> and 10<sub>7</sub>"
+    )),
+    c(
+      "H218O labelling",
+      "A trial from 20201",
+      "1102 and 2.103 and 2,103",
+      "PM102 and IL-10-/- mice",
+      "10high and 107"
     )
   )
 })
@@ -444,6 +471,42 @@ test_that("a limit of 1 or 1000 is sent as the page size", {
   expect_true(europepmc_search("NF1", limit = 1)$ok)
   expect_true(europepmc_search("TP53", limit = 1000)$ok)
   expect_identical(sizes, c("1", "1000"))
+})
+
+test_that("a limit given as text that reads as a number is taken", {
+  reset_transport()
+  sizes <- character()
+  httr2::local_mocked_responses(function(req) {
+    sizes <<- c(sizes, httr2::url_parse(req$url)$query$pageSize)
+    mock_json(
+      '{"hitCount":1,"resultList":{"result":[{"id":"1","source":"MED"}]}}'
+    )
+  })
+
+  expect_true(europepmc_search("NF1", limit = "15")$ok)
+  expect_true(europepmc_search("TP53", limit = " 20 ")$ok)
+  expect_true(europepmc_search("BRAF", limit = 25L)$ok)
+  expect_identical(sizes, c("15", "20", "25"))
+})
+
+test_that("text that is no whole number from 1 to 1000 is refused as a limit", {
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json("{}")
+  })
+
+  expect_error(europepmc_search("NF1", limit = "ten"), "limit")
+  expect_error(europepmc_search("NF1", limit = ""), "limit")
+  expect_error(europepmc_search("NF1", limit = "0"), "limit")
+  expect_error(europepmc_search("NF1", limit = "1001"), "1000")
+  expect_error(europepmc_search("NF1", limit = "2.5"), "whole number")
+  expect_error(europepmc_search("NF1", limit = NA_character_), "limit")
+  expect_error(europepmc_search("NF1", limit = c("5", "10")), "limit")
+  expect_error(europepmc_search("NF1", limit = TRUE), "limit")
+  expect_error(europepmc_search("NF1", limit = list(15)), "limit")
+  expect_identical(calls, 0L)
 })
 
 # --- An error sent with HTTP 200 ---------------------------------------------

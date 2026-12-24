@@ -31,10 +31,11 @@ their characters and inline tags such as \verb{<i>}, \verb{<sup>} and \verb{<sub
 removed. Numeric entities are decoded, and so are the common named ones:
 the quotes and dashes, \verb{&nbsp;}, \verb{&hellip;}, \verb{&deg;}, \verb{&plusmn;},
 \verb{&times;}, \verb{&micro;} and the Greek letters. An entity with any other name
-stays as text. A superscript that holds a whole number right after a digit
-is written with a caret, so \verb{10<sup>7</sup>} reads \code{10^7} and
-\verb{10<sup>-6</sup>} reads \code{10^-6}. Any other superscript or subscript loses
-its tag only: \verb{Ca2+}, \verb{CD4+}, \code{H2O}, \code{IC50}.
+stays as text. A power of ten is written with a caret, so
+\verb{10<sup>7</sup>} reads \code{10^7} and \verb{4 x 10<sup>-6</sup>} reads \verb{4 x 10^-6}.
+This applies only to a superscript whole number right after the number 10.
+Any other superscript or subscript loses its tag only: \verb{Ca2+}, \verb{CD4+},
+\code{H2O}, \code{IC50}, and \verb{H2<sup>18</sup>O} reads \code{H218O}.
 }
 \examples{
 body <- list(resultList = list(result = list(list(
