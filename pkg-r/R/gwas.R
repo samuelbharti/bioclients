@@ -449,10 +449,11 @@ gwas_parse_associations <- function(body) {
 #' two pages when others have the same p-value, with one of the others on no
 #' page. Asking again returns the same pages. A read of every association
 #' does not use the Catalog's sort for this reason, and it holds all of them.
-#' In a read that `max_pages` stopped, and in a read with no page count, the
-#' pages are in order of p-value, so a repeated association is kept once and
-#' `detail` says how many associations with a tied p-value may be missing
-#' from the table.
+#' In a read that `max_pages` stopped, the pages are in order of p-value, so
+#' a repeated association is kept once and `detail` says how many
+#' associations with a tied p-value may be missing from the table. The same
+#' holds for a read with no page count when the Catalog sends no total of
+#' its associations either.
 #'
 #' If a later page fails, the call returns an envelope with that page's
 #' status and no table. A later page that answers HTTP 404 gives an `error`,
@@ -460,10 +461,10 @@ gwas_parse_associations <- function(body) {
 #' than the page count promises is an `error` too, and so is a page whose
 #' total differs from the first page's, which means a new Catalog release
 #' came out during the read. Every page after the first has to hold at least
-#' one association. In a read of every association in the Catalog's own
-#' order, a repeat is kept once and `detail` says so when the table still
-#' holds as many associations as the Catalog counts, and the call returns an
-#' `error` when it holds fewer.
+#' one association. In a read of every association that the Catalog gives a
+#' total for, with or without a page count, a repeat is kept once and
+#' `detail` says so when the table still holds as many associations as the
+#' Catalog counts, and the call returns an `error` when it holds fewer.
 #'
 #' The Catalog takes a top association when its p-value is below 1e-5, so not
 #' every row reaches the usual genome-wide line of 5e-8. Nothing is filtered:
@@ -628,6 +629,9 @@ gwas_associations <- function(
   server_sorted <- TRUE
   # TRUE when the first page gives no page count.
   uncounted <- is.na(pages)
+  # TRUE when it gives no total either, so nothing says how many associations
+  # a full table holds.
+  no_total <- uncounted && is.na(first_total)
   if (!is.na(pages)) {
     # The first page gives the page count in page$totalPages, and the rest are
     # fetched together.
@@ -710,8 +714,10 @@ gwas_associations <- function(
   # in a read of every association a repeat took the place of a row that was
   # never read, unless the table still holds as many as the Catalog counts.
   # A capped read, and a read with no page count, come page by page in order
-  # of p-value, where a tie at a page edge repeats one association. There a
-  # repeat is dropped and `detail` says what may be missing.
+  # of p-value, where a tie at a page edge repeats one association. In a
+  # capped read, and in a read with no page count and no total, a repeat is
+  # dropped and `detail` says what may be missing. A read with no page count
+  # that has a total is checked against it, as any read of every association.
   repeated <- duplicated(parsed$association_id)
   parsed <- parsed[!repeated, , drop = FALSE]
   tie_note <- paste0(
@@ -722,7 +728,7 @@ gwas_associations <- function(
     sum(repeated),
     " association(s) with a p-value tied at a page edge may be missing."
   )
-  if (any(repeated) && !capped && !uncounted) {
+  if (any(repeated) && !capped && !no_total) {
     if (is.na(first_total) || nrow(parsed) < first_total) {
       return(biohttp::status_error(
         source = "GWAS Catalog",
@@ -780,7 +786,7 @@ gwas_associations <- function(
         if (!uncounted) "A read of every association holds them."
       )
     }
-  } else if (any(repeated) && uncounted) {
+  } else if (any(repeated) && no_total) {
     notes <- c(
       notes,
       tie_note,

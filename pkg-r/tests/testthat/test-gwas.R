@@ -670,6 +670,8 @@ test_that("a failed request returns the failing envelope", {
 #   pages, as a page read after a new Catalog release would.
 # - repeat_page starts with the last association of the page before it.
 # - links_only leaves out the `page` block and links each page to the next.
+# - links_total, with links_only, sends a `page` block that holds that
+#   totalElements and no totalPages.
 # - release_unsorted gives one more association in totalElements on every
 #   answer to a request with no sort.
 #
@@ -683,6 +685,7 @@ gwas_page_mock <- function(
   release_page = NULL,
   repeat_page = NULL,
   links_only = FALSE,
+  links_total = NULL,
   release_unsorted = FALSE,
   total = 2L * pages
 ) {
@@ -715,6 +718,9 @@ gwas_page_mock <- function(
       body$`_embedded` <- list(associations = records)
     }
     if (links_only) {
+      if (!is.null(links_total)) {
+        body$page <- list(size = 2L, totalElements = links_total, number = page)
+      }
       if (page < pages - 1L) {
         body$`_links` <- list(
           `next` = list(
@@ -1088,7 +1094,7 @@ test_that("without a page count, max_pages still stops the paging", {
   expect_match(res$detail, "max_pages = 2", fixed = TRUE)
 })
 
-test_that("without a page count, a repeat is dropped and the result stays ok", {
+test_that("without a page count or a total, a repeat is dropped and the result stays ok", {
   # Such a read is sorted by p-value, page after page, so a repeat is a tie
   # at a page edge, and there is no count to check the table against.
   skip_if_not_installed("jsonlite")
@@ -1111,6 +1117,57 @@ test_that("without a page count, a repeat is dropped and the result stays ok", {
   expect_match(res$detail, "sent no count", fixed = TRUE)
   expect_match(res$detail, "tied at a page edge may be missing", fixed = TRUE)
   expect_false(grepl("max_pages", res$detail, fixed = TRUE))
+})
+
+test_that("without a page count but with a total, a read that is short after a repeat is an error", {
+  # The page block holds totalElements and no totalPages. The Catalog counts
+  # 6 and the table holds 5, so an association was not read.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    gwas_page_mock(
+      3L,
+      seen,
+      links_only = TRUE,
+      links_total = 6L,
+      repeat_page = 1L
+    )
+  )
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+  expect_identical(seen$pages, 0:2)
+  expect_match(res$detail, "5 read are fewer than the 6", fixed = TRUE)
+  expect_false(grepl("sent no count", res$detail, fixed = TRUE))
+})
+
+test_that("without a page count but with a total, a repeat is kept once when the table holds the total", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    gwas_page_mock(
+      3L,
+      seen,
+      links_only = TRUE,
+      links_total = 5L,
+      repeat_page = 1L
+    )
+  )
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
+  expect_true(res$ok)
+  expect_identical(
+    biohttp::body_or_null(res)$association_id,
+    c("1", "2", "12", "21", "22")
+  )
+  expect_match(res$detail, "twice", fixed = TRUE)
+  expect_false(grepl("sent no count", res$detail, fixed = TRUE))
+  expect_false(grepl("may be missing", res$detail, fixed = TRUE))
 })
 
 test_that("without a page count, a repeat in a read that max_pages stopped is dropped too", {
