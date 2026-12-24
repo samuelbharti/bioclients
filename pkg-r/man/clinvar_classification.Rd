@@ -27,9 +27,11 @@ its \code{protein_change} field empty. \code{NULL}, \code{NA} and \code{""} mean
 \value{
 A biohttp envelope whose \code{data} is a one-row tibble with the columns
 of \code{\link[=clinvar_parse_record]{clinvar_parse_record()}} and \code{n_matches}, the number of records that fit
-the request. \code{no_data} when nothing matches, including when no record has
-the protein change in \code{allele}, the SPDI in \code{term}, or the change of an
-HGVS \code{term} on its own transcript.
+the request. \code{n_matches} comes after \code{oncogenicity}, and the two review
+status columns of the somatic classifications are last. \code{no_data} when
+nothing matches, including when no record has the protein change in
+\code{allele}, the SPDI in \code{term}, or the change of an HGVS \code{term} on its own
+transcript.
 }
 \description{
 Searches ClinVar for \code{term} and returns the classification of one record.
@@ -38,8 +40,8 @@ Searches ClinVar for \code{term} and returns the classification of one record.
 
 ClinVar's search is a text search, and an rsID or an HGVS name often matches
 more than one record. \code{rs113488022} matches BRAF V600G and V600E, and ClinVar
-lists V600G first. \code{NM_004333.6:c.1799T>A}, the HGVS name of V600E, lists
-BRAF L597Q and I208V first, two other variants.
+lists V600G first. \code{NM_004333.6:c.1799T>A}, the HGVS name of V600E, read as
+plain words lists BRAF L597Q and I208V first, two other variants.
 
 There are three ways to get the record you mean:
 \itemize{
@@ -95,18 +97,39 @@ With \code{allele}, the records that have the SPDI are found first, and
 \section{HGVS terms}{
 
 An HGVS name, a term that holds \verb{:c.}, \verb{:g.}, \verb{:n.} or \verb{:m.}, uses the
-text search. With \code{allele}, the records listed are first cut down to
-those with the protein change. The titles of the records are then read:
+text search, in two steps. The name is first searched in double quotes, as
+one phrase, which lists the records ClinVar keeps that name for. The
+phrase is the accession and the change. A gene in brackets or a protein
+change in the term is left out of it. As plain words the search lists any
+record that holds the two halves of the name somewhere:
+\verb{NM_000152.5:c.-32-13T>G} lists 138 records that way and 2 as a phrase.
+The phrase also finds a record by a name with an older transcript version,
+such as \code{NM_000546.5:c.215C>G} for the record ClinVar titles
+\code{NM_000546.6(TP53):c.215C>G}. When the phrase lists nothing, the term is
+searched as plain words.
+
+With \code{allele}, the records listed are first cut down to those with the
+protein change.
+
+A record the phrase lists is one ClinVar keeps that exact name for. When
+the phrase lists one record of a variant alone, that record is returned,
+whatever its title, and \code{n_matches} is 1. ClinVar keeps
+\code{NM_000492.4:c.1520_1522delTCT} as a name of CFTR F508del, and the record
+is titled \code{c.1521_1523del}. The haplotypes and diplotypes that hold the
+variant are listed with it and are not counted.
+
+In every other case the titles of the records are read. That covers a
+phrase that lists several such records or none, and the plain search:
 \itemize{
 \item When one record is titled with the same change on the same transcript
 or sequence, that record is returned and \code{n_matches} is 1. The version
 of the accession is ignored, so \code{NM_000492.4:c.1521_1523del} finds the
 record ClinVar titles \code{NM_000492.3(CFTR):c.1521_1523del}.
 \item When every record is titled on that accession and none has the change,
-the result is \code{no_data}. \code{NM_000546.5:c.215C>G} lists one record, and it
-is \code{NM_000546.6(TP53):c.215_216delinsGT}. \code{detail} names the records
-listed and the version ClinVar titles them with, which is the version
-to try.
+the result is \code{no_data}. \code{NM_001048174.2:c.452C>G} lists two records,
+titled \code{c.536C>G} and \code{c.410C>G} on that transcript. \code{detail} names the
+records listed and, when it is another version than the one in the
+term, the version ClinVar titles them with, which is the version to try.
 \item When a title is on another accession, the change cannot be compared,
 so the first record listed is returned as for any other term, and
 \code{n_matches} is the number the search matched. That is the case for a

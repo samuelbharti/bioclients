@@ -25,9 +25,16 @@
 # own record is often the last: CYP2C19*2 is behind 35 star-allele records.
 # Every record listed is read, up to CLINVAR_SPDI_MAX_RECORDS, and the one
 # kept is the record of that variant alone. When there is none, a second
-# search counts the records at the position. An HGVS name goes through the
-# text search, and the record whose title has the same change on the same
-# sequence is picked from the list.
+# search counts the records at the position.
+#
+# The text search reads an HGVS name as loose words too. For
+# NM_000152.5:c.-32-13T>G it lists 138 records, any record that holds
+# "NM_000152.5" and "c.-32-13T>G" somewhere. In double quotes the name is one
+# phrase, and the search lists the records ClinVar keeps that name for, two
+# here. So an HGVS name is searched in quotes first, and as plain words only
+# when the phrase lists nothing. When the phrase lists the record of one
+# variant alone, that is the record. Otherwise the record whose title has the
+# same change on the same sequence is picked from the list.
 #
 # The NCBI key goes in the query string, because E-utilities takes `api_key`
 # as a parameter and has no header form. A credential in the query string
@@ -247,13 +254,12 @@ clinvar_record_spdis <- function(record) {
   vapply(variants, function(variant) chr_at(variant, "canonical_spdi"), "")
 }
 
-# TRUE when a record is the record of one variant alone and that variant has
-# the canonical SPDI. Case is ignored.
+# TRUE when a record is the record of one variant alone.
 #
-# The Canonical SPDI search also lists every haplotype and diplotype that
-# holds the variant. For CFTR F508del it lists the haplotype VCV000634837
-# before VCV000007105. Such a record has its own classification, so it is
-# never taken for the variant.
+# A search for a variant also lists every haplotype and diplotype that holds
+# it. For CFTR F508del the Canonical SPDI search lists the haplotype
+# VCV000634837 before VCV000007105. Such a record has its own classification,
+# so it is never taken for the variant.
 #
 # Counting the variants is not enough to tell them, because esummary lists a
 # variant once for a diplotype that carries it twice: CYP2C19*23/*23 has one
@@ -261,15 +267,21 @@ clinvar_record_spdis <- function(record) {
 # of a variant has the type of its variant, such as "Deletion" for both. A
 # star allele made of one variant is typed "Haplotype, single variant", and
 # it is accepted, because ClinVar often has no other record of that variant.
-clinvar_has_spdi <- function(record, spdi) {
+clinvar_is_single_variant <- function(record) {
   variants <- biohttp::pluck_at(record, "variation_set")
   if (length(variants) != 1L) {
     return(FALSE)
   }
   type <- chr_at(record, "obj_type")
-  alone <- identical(type, chr_at(variants[[1]], "variant_type")) ||
+  identical(type, chr_at(variants[[1]], "variant_type")) ||
     identical(type, "Haplotype, single variant")
-  alone && identical(toupper(clinvar_record_spdis(record)), toupper(spdi))
+}
+
+# TRUE when a record is the record of one variant alone and that variant has
+# the canonical SPDI. Case is ignored.
+clinvar_has_spdi <- function(record, spdi) {
+  clinvar_is_single_variant(record) &&
+    identical(toupper(clinvar_record_spdis(record)), toupper(spdi))
 }
 
 # What to add to the detail when an SPDI of an insertion or a deletion matches
@@ -332,6 +344,27 @@ clinvar_hgvs_accession <- function(x) {
   if (length(found) == 2) found[[2]] else NA_character_
 }
 
+# The HGVS name in `x` as a quoted phrase for esearch, or NULL when `x` is
+# not an HGVS name. The phrase is the accession, a colon and the change, as
+# they are written in `x`. The gene in brackets and a protein change are left
+# out, because ClinVar keeps the name with neither:
+# "NM_000546.6:c.524G>A (p.Arg175His)" as a phrase lists nothing.
+clinvar_hgvs_phrase <- function(x) {
+  x <- gsub("\"", "", as.character(x), fixed = TRUE)
+  parts <- regmatches(
+    x,
+    regexec(
+      "^\\s*([^:()[:space:]]+)(?:\\([^)]*\\))?:([cgmn]\\.[^[:space:](]+)",
+      x,
+      perl = TRUE
+    )
+  )[[1]]
+  if (length(parts) != 3) {
+    return(NULL)
+  }
+  paste0("\"", parts[[2]], ":", parts[[3]], "\"")
+}
+
 # TRUE when the title of a record is the HGVS name `name`, as read by
 # clinvar_hgvs_name(). Only the title is read. A haplotype lists the name of
 # each of its variants, and its title names them all, so it does not match.
@@ -390,15 +423,21 @@ clinvar_conditions <- function(germline) {
 #' `"Tier I - Strong"`, and `oncogenicity` is the somatic oncogenicity, such
 #' as `"Oncogenic"`. ClinVar sends an empty description for a classification a
 #' record does not have, and each column is `NA` then, not `""`. So a
-#' somatic-only record has `significance` `NA`, and its `last_evaluated` is
-#' `NA` too.
+#' somatic-only record has `significance` `NA`, and its `review_status` and
+#' `last_evaluated` are `NA` too.
+#'
+#' Each classification has its own review status. `review_status` is the one
+#' of the germline classification, `clinical_impact_review_status` the one of
+#' the clinical impact, and `oncogenicity_review_status` the one of the
+#' oncogenicity. Each is `NA` when the record has no such classification.
 #'
 #' @param record A parsed ClinVar esummary record.
 #' @param uid The ClinVar UID the record came from.
 #'
 #' @return A one-row tibble with `uid`, `accession`, `title`, `significance`,
-#'   `review_status`, `last_evaluated`, `conditions`, `clinical_impact`, and
-#'   `oncogenicity`. `last_evaluated` is the date of the germline
+#'   `review_status`, `last_evaluated`, `conditions`, `clinical_impact`,
+#'   `oncogenicity`, `clinical_impact_review_status`, and
+#'   `oncogenicity_review_status`. `last_evaluated` is the date of the germline
 #'   classification, and `NA` when the record has none or ClinVar holds no
 #'   date for it. `NULL` when `record` is absent.
 #'
@@ -421,32 +460,47 @@ clinvar_parse_record <- function(record, uid = NA_character_) {
     return(NULL)
   }
   germline <- biohttp::pluck_at(record, "germline_classification")
+  # The blocks have other names than the columns, since tibble() reads a name
+  # used in a later column as the column made before it.
+  impact_block <- biohttp::pluck_at(record, "clinical_impact_classification")
+  onco_block <- biohttp::pluck_at(record, "oncogenicity_classification")
   tibble::tibble(
     uid = as.character(uid),
     accession = chr_at(record, "accession"),
     title = chr_at(record, "title"),
     significance = clinvar_description(germline),
-    review_status = chr_at(germline, "review_status"),
+    review_status = clinvar_text(germline, "review_status"),
     last_evaluated = clinvar_last_evaluated(germline),
     conditions = clinvar_conditions(germline),
-    clinical_impact = clinvar_description(
-      biohttp::pluck_at(record, "clinical_impact_classification")
-    ),
-    oncogenicity = clinvar_description(
-      biohttp::pluck_at(record, "oncogenicity_classification")
-    )
+    clinical_impact = clinvar_description(impact_block),
+    oncogenicity = clinvar_description(onco_block),
+    clinical_impact_review_status = clinvar_text(impact_block, "review_status"),
+    oncogenicity_review_status = clinvar_text(onco_block, "review_status")
   )
 }
 
-# The description of one classification block. ClinVar does not leave out a
-# classification a record lacks. It sends the block with an empty description,
-# so "" becomes NA here. Otherwise it reads as a value.
-clinvar_description <- function(block) {
-  value <- chr_at(block, "description")
+# The two review status columns of the somatic classifications. They are the
+# last columns of every table that has them.
+CLINVAR_SOMATIC_REVIEW <- c(
+  "clinical_impact_review_status",
+  "oncogenicity_review_status"
+)
+
+# One text field of a classification block. ClinVar does not leave out a
+# classification a record lacks. It sends the block with every text field
+# empty, so "" becomes NA here. Otherwise it reads as a value.
+clinvar_text <- function(block, field) {
+  value <- chr_at(block, field)
   if (length(value) != 1L || is.na(value) || !nzchar(trimws(value))) {
     return(NA_character_)
   }
   value
+}
+
+# The description of one classification block, NA when the record has no
+# such classification.
+clinvar_description <- function(block) {
+  clinvar_text(block, "description")
 }
 
 # The evaluation date of one classification block. ClinVar sends
@@ -516,8 +570,8 @@ clinvar_category <- function(significance) {
 #' @section A term can match several records:
 #' ClinVar's search is a text search, and an rsID or an HGVS name often matches
 #' more than one record. `rs113488022` matches BRAF V600G and V600E, and ClinVar
-#' lists V600G first. `NM_004333.6:c.1799T>A`, the HGVS name of V600E, lists
-#' BRAF L597Q and I208V first, two other variants.
+#' lists V600G first. `NM_004333.6:c.1799T>A`, the HGVS name of V600E, read as
+#' plain words lists BRAF L597Q and I208V first, two other variants.
 #'
 #' There are three ways to get the record you mean:
 #'
@@ -568,18 +622,39 @@ clinvar_category <- function(significance) {
 #'
 #' @section HGVS terms:
 #' An HGVS name, a term that holds `:c.`, `:g.`, `:n.` or `:m.`, uses the
-#' text search. With `allele`, the records listed are first cut down to
-#' those with the protein change. The titles of the records are then read:
+#' text search, in two steps. The name is first searched in double quotes, as
+#' one phrase, which lists the records ClinVar keeps that name for. The
+#' phrase is the accession and the change. A gene in brackets or a protein
+#' change in the term is left out of it. As plain words the search lists any
+#' record that holds the two halves of the name somewhere:
+#' `NM_000152.5:c.-32-13T>G` lists 138 records that way and 2 as a phrase.
+#' The phrase also finds a record by a name with an older transcript version,
+#' such as `NM_000546.5:c.215C>G` for the record ClinVar titles
+#' `NM_000546.6(TP53):c.215C>G`. When the phrase lists nothing, the term is
+#' searched as plain words.
+#'
+#' With `allele`, the records listed are first cut down to those with the
+#' protein change.
+#'
+#' A record the phrase lists is one ClinVar keeps that exact name for. When
+#' the phrase lists one record of a variant alone, that record is returned,
+#' whatever its title, and `n_matches` is 1. ClinVar keeps
+#' `NM_000492.4:c.1520_1522delTCT` as a name of CFTR F508del, and the record
+#' is titled `c.1521_1523del`. The haplotypes and diplotypes that hold the
+#' variant are listed with it and are not counted.
+#'
+#' In every other case the titles of the records are read. That covers a
+#' phrase that lists several such records or none, and the plain search:
 #'
 #' * When one record is titled with the same change on the same transcript
 #'   or sequence, that record is returned and `n_matches` is 1. The version
 #'   of the accession is ignored, so `NM_000492.4:c.1521_1523del` finds the
 #'   record ClinVar titles `NM_000492.3(CFTR):c.1521_1523del`.
 #' * When every record is titled on that accession and none has the change,
-#'   the result is `no_data`. `NM_000546.5:c.215C>G` lists one record, and it
-#'   is `NM_000546.6(TP53):c.215_216delinsGT`. `detail` names the records
-#'   listed and the version ClinVar titles them with, which is the version
-#'   to try.
+#'   the result is `no_data`. `NM_001048174.2:c.452C>G` lists two records,
+#'   titled `c.536C>G` and `c.410C>G` on that transcript. `detail` names the
+#'   records listed and, when it is another version than the one in the
+#'   term, the version ClinVar titles them with, which is the version to try.
 #' * When a title is on another accession, the change cannot be compared,
 #'   so the first record listed is returned as for any other term, and
 #'   `n_matches` is the number the search matched. That is the case for a
@@ -619,9 +694,11 @@ clinvar_category <- function(significance) {
 #'
 #' @return A biohttp envelope whose `data` is a one-row tibble with the columns
 #'   of [clinvar_parse_record()] and `n_matches`, the number of records that fit
-#'   the request. `no_data` when nothing matches, including when no record has
-#'   the protein change in `allele`, the SPDI in `term`, or the change of an
-#'   HGVS `term` on its own transcript.
+#'   the request. `n_matches` comes after `oncogenicity`, and the two review
+#'   status columns of the somatic classifications are last. `no_data` when
+#'   nothing matches, including when no record has the protein change in
+#'   `allele`, the SPDI in `term`, or the change of an HGVS `term` on its own
+#'   transcript.
 #'
 #' @references
 #' Landrum et al. (2018). ClinVar: improving access to variant
@@ -658,10 +735,19 @@ clinvar_classification <- function(
   } else {
     clinvar_protein_change(allele)
   }
+  phrase <- clinvar_hgvs_phrase(term)
   found <- if (clinvar_is_spdi(term)) {
     clinvar_spdi_records(term, throttle, ...)
+  } else if (!is.null(phrase)) {
+    clinvar_fetch(phrase, term, throttle, ...)
   } else {
     clinvar_fetch(as.character(term), term, throttle, ...)
+  }
+  # The phrase lists nothing for a name ClinVar does not keep in that form.
+  # The plain search can list the record all the same.
+  by_phrase <- !is.null(phrase) && !isTRUE(found$empty)
+  if (!is.null(phrase) && isTRUE(found$empty)) {
+    found <- clinvar_fetch(as.character(term), term, throttle, ...)
   }
   if (!is.null(found$stop)) {
     return(found$stop)
@@ -690,15 +776,29 @@ clinvar_classification <- function(
     records <- records[has_it]
     matched <- length(records)
   }
-  # An HGVS name picks its record from the list when one record alone is
-  # titled with it. When no record is, and every title is on the accession
-  # of the term, the titles show that the records are other changes, and
-  # none of them is returned. A title on another accession or in repeat
-  # notation cannot be compared, and neither can a list that was cut, so the
-  # first record listed is returned then, and n_matches shows how many there
-  # were.
+  # A record the phrase lists is one ClinVar keeps that exact name for, which
+  # says more than its title does: ClinVar keeps NM_000492.4:c.1520_1522delTCT
+  # for CFTR F508del and titles the record c.1521_1523del. So when the phrase
+  # lists the record of one variant alone, and only one, that record is
+  # returned with no look at its title. The haplotypes and diplotypes that
+  # hold the variant are listed with it and do not count.
+  named <- if (by_phrase && isTRUE(found$complete)) {
+    vapply(records, clinvar_is_single_variant, logical(1))
+  } else {
+    FALSE
+  }
+  # Otherwise an HGVS name picks its record from the list when one record
+  # alone is titled with it. When no record is, and every title is on the
+  # accession of the term, the titles show that the records are other
+  # changes, and none of them is returned. A title on another accession or in
+  # repeat notation cannot be compared, and neither can a list that was cut,
+  # so the first record listed is returned then, and n_matches shows how many
+  # there were.
   name <- clinvar_hgvs_name(as.character(term))
-  if (!is.null(name)) {
+  if (sum(named) == 1L) {
+    records <- records[named]
+    matched <- 1L
+  } else if (!is.null(name)) {
     same <- vapply(records, clinvar_has_hgvs, logical(1), name = name)
     comparable <- vapply(
       records,
@@ -720,6 +820,11 @@ clinvar_classification <- function(
 
   parsed <- clinvar_parse_record(records[[1]], names(records)[[1]])
   parsed$n_matches <- as.integer(matched)
+  # n_matches keeps its place, and the somatic review statuses come after it.
+  parsed <- parsed[c(
+    setdiff(names(parsed), CLINVAR_SOMATIC_REVIEW),
+    CLINVAR_SOMATIC_REVIEW
+  )]
   biohttp::status_ok(data = parsed, source = "ClinVar", http = found$http)
 }
 
