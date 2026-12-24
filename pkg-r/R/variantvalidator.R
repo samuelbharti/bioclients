@@ -90,7 +90,6 @@ variantvalidator_row <- function(body, key, submitted) {
         default = NA_character_
       )
     ),
-    assembly = locus$assembly,
     chrom = locus$chrom,
     pos = locus$pos,
     ref = locus$ref,
@@ -99,7 +98,8 @@ variantvalidator_row <- function(body, key, submitted) {
     # would make them hard to read.
     warnings = list(as.character(
       unlist(record$validation_warnings %||% list())
-    ))
+    )),
+    assembly = locus$assembly
   )
 }
 
@@ -138,8 +138,8 @@ variantvalidator_row <- function(body, key, submitted) {
 #' @param submitted The HGVS string that was sent.
 #'
 #' @return A tibble with one row per record, of `resolved`, `submitted`,
-#'   `normalized`, `gene`, `protein`, `assembly`, `chrom`, `pos`, `ref`, `alt`,
-#'   and `warnings`, where `warnings` is a list column. `NULL` when there is no
+#'   `normalized`, `gene`, `protein`, `chrom`, `pos`, `ref`, `alt`, `warnings`,
+#'   and `assembly`, where `warnings` is a list column. `NULL` when there is no
 #'   record at all.
 #'
 #' @inherit variantvalidator_normalize references

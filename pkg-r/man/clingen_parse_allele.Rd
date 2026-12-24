@@ -11,8 +11,8 @@ clingen_parse_allele(element)
 }
 \value{
 A one-row tibble of \code{resolved}, \code{caid}, \code{reason}, \code{rsid},
-\code{clinvar_allele_id}, \code{clinvar_variation_id}, \code{myvariant_hg38},
-\code{myvariant_hg38_all}, \code{chrom}, \code{pos}, \code{ref}, \code{alt}, and \code{title}.
+\code{clinvar_allele_id}, \code{clinvar_variation_id}, \code{myvariant_hg38}, \code{chrom},
+\code{pos}, \code{ref}, \code{alt}, \code{title}, and \code{myvariant_hg38_all}.
 }
 \description{
 Needs no network.

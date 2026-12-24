@@ -249,6 +249,76 @@ test_that("the id of an SNV is the one ClinGen lists", {
   expect_identical(out$myvariant_hg38_all, out$myvariant_hg38)
 })
 
+test_that("the column of every MyVariant id is the last one", {
+  # The columns in front of it are at fixed positions, for a resolved row and
+  # for an unresolved one.
+  columns <- c(
+    "resolved",
+    "caid",
+    "reason",
+    "rsid",
+    "clinvar_allele_id",
+    "clinvar_variation_id",
+    "myvariant_hg38",
+    "chrom",
+    "pos",
+    "ref",
+    "alt",
+    "title",
+    "myvariant_hg38_all"
+  )
+  resolved <- clingen_parse_batch(read_fixture("clingen_alleles_indels.json"))
+  unresolved <- clingen_parse_allele(list(errorType = "NoConsistentAlignment"))
+
+  expect_named(resolved, columns)
+  expect_named(unresolved, columns)
+})
+
+test_that("the client puts the input first and every MyVariant id last", {
+  reset_transport()
+  body <- read_fixture_text("clingen_alleles_indels.json")
+  httr2::local_mocked_responses(function(req) mock_json(body))
+
+  res <- clingen_alleles(c(
+    "NM_1:c.1del",
+    NA,
+    "NM_3:c.3dup",
+    "x",
+    "NM_5:c.5del"
+  ))
+  out <- biohttp::body_or_null(res)
+
+  expect_identical(
+    names(out)[1:8],
+    c(
+      "hgvs",
+      "resolved",
+      "caid",
+      "reason",
+      "rsid",
+      "clinvar_allele_id",
+      "clinvar_variation_id",
+      "myvariant_hg38"
+    )
+  )
+  expect_identical(
+    names(out)[9:14],
+    c(
+      "chrom",
+      "pos",
+      "ref",
+      "alt",
+      "title",
+      "myvariant_hg38_all"
+    )
+  )
+  expect_identical(out$myvariant_hg38_all[2], NA_character_)
+  expect_identical(
+    out$myvariant_hg38_all[5],
+    "chr10:g.87958018del;chr10:g.87958013del"
+  )
+})
+
 test_that("an allele with no gnomAD record and no listed id has NA", {
   # ClinGen lists neither for the BRAF V600K delins.
   out <- clingen_parse_batch(read_fixture("clingen_alleles_indels.json"))

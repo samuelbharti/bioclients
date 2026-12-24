@@ -133,6 +133,28 @@ test_that("a build VariantValidator does not know is read as GRCh38", {
   expect_identical(out$pos, 7676154L)
 })
 
+test_that("the assembly column is the last one", {
+  # The columns in front of it are at fixed positions.
+  columns <- c(
+    "resolved",
+    "submitted",
+    "normalized",
+    "gene",
+    "protein",
+    "chrom",
+    "pos",
+    "ref",
+    "alt",
+    "warnings",
+    "assembly"
+  )
+  resolved <- read_fixture("variantvalidator_tp53_grch37.json")
+  rejected <- read_fixture("variantvalidator_tp53_ref_mismatch.json")
+
+  expect_named(variantvalidator_parse(resolved), columns)
+  expect_named(variantvalidator_parse(rejected), columns)
+})
+
 test_that("a rejected variant has no locus and no assembly", {
   body <- read_fixture("variantvalidator_tp53_ref_mismatch.json")
   out <- variantvalidator_parse(body, "NM_000546.6:c.215A>G")

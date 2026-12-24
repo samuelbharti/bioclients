@@ -194,8 +194,8 @@ clingen_pick_myvariant <- function(ids) {
 #' @param element One parsed Allele Registry element.
 #'
 #' @return A one-row tibble of `resolved`, `caid`, `reason`, `rsid`,
-#'   `clinvar_allele_id`, `clinvar_variation_id`, `myvariant_hg38`,
-#'   `myvariant_hg38_all`, `chrom`, `pos`, `ref`, `alt`, and `title`.
+#'   `clinvar_allele_id`, `clinvar_variation_id`, `myvariant_hg38`, `chrom`,
+#'   `pos`, `ref`, `alt`, `title`, and `myvariant_hg38_all`.
 #'
 #' @inherit clingen_alleles references
 #'
@@ -216,12 +216,12 @@ clingen_parse_allele <- function(element) {
       clinvar_allele_id = NA_integer_,
       clinvar_variation_id = NA_integer_,
       myvariant_hg38 = NA_character_,
-      myvariant_hg38_all = NA_character_,
       chrom = NA_character_,
       pos = NA_integer_,
       ref = NA_character_,
       alt = NA_character_,
-      title = NA_character_
+      title = NA_character_,
+      myvariant_hg38_all = NA_character_
     ))
   }
   records <- element$externalRecords %||% list()
@@ -255,18 +255,18 @@ clingen_parse_allele <- function(element) {
     } else {
       built
     },
-    myvariant_hg38_all = if (length(myvariant) == 0) {
-      NA_character_
-    } else {
-      paste(myvariant, collapse = ";")
-    },
     chrom = locus$chrom,
     pos = locus$pos,
     ref = locus$ref,
     alt = locus$alt,
     title = as.character(
       (element$communityStandardTitle %||% list(NA_character_))[[1]]
-    )
+    ),
+    myvariant_hg38_all = if (length(myvariant) == 0) {
+      NA_character_
+    } else {
+      paste(myvariant, collapse = ";")
+    }
   )
 }
 

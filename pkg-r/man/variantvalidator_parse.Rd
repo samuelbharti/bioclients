@@ -13,8 +13,8 @@ variantvalidator_parse(body, submitted = NA_character_)
 }
 \value{
 A tibble with one row per record, of \code{resolved}, \code{submitted},
-\code{normalized}, \code{gene}, \code{protein}, \code{assembly}, \code{chrom}, \code{pos}, \code{ref}, \code{alt},
-and \code{warnings}, where \code{warnings} is a list column. \code{NULL} when there is no
+\code{normalized}, \code{gene}, \code{protein}, \code{chrom}, \code{pos}, \code{ref}, \code{alt}, \code{warnings},
+and \code{assembly}, where \code{warnings} is a list column. \code{NULL} when there is no
 record at all.
 }
 \description{
