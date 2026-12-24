@@ -5,8 +5,9 @@
 * This version fixes results that were wrong or incomplete with no error. Each
   one was found by running real inputs against the live services. Where a
   result gains information, it is in a new column at the end of the table or
-  in `detail`, and no column was renamed, removed or moved. Some calls that
-  returned a wrong answer now return `no_data` with the reason in `detail`.
+  in `detail`, and no column was renamed, removed or moved. In a batch table
+  `status` stays the last column, after any new one. Some calls that returned
+  a wrong answer now return `no_data` with the reason in `detail`.
 
 ## ClinVar
 
@@ -27,7 +28,9 @@
   names the records and the version ClinVar titles them with:
   `NM_000546.5:c.215C>G` returned a delins record. When the titles are on
   another transcript, the first record is returned as before and `n_matches`
-  says how many matched.
+  says how many matched. The same holds for a record ClinVar titles in repeat
+  notation, such as `c.1846AAG[2]`, which cannot be compared with a `del` or
+  `dup` name.
 * `clinvar_parse_record()` and `clinvar_classification()` give `NA` for
   `last_evaluated` when ClinVar has no date. It was "1/01/01 00:00", ClinVar's
   placeholder.
@@ -40,9 +43,10 @@
   `"insulin"` returned INS. Now `"GBA"` gives GBA1, `"p53"` gives TP53, and a
   word that is no symbol, alias or identifier is `no_data`. An Ensembl gene
   id, an Entrez id, a UniProt accession, a RefSeq id and an Ensembl transcript
-  or protein id are each looked up on their own field. An Ensembl transcript
-  or protein id with a version, such as `"ENST00000269305.9"`, now resolves;
-  it was `no_data`.
+  or protein id are each looked up on their own field. A version on an Ensembl
+  or RefSeq id is dropped before the lookup, so `"NM_000546.5"`, a version
+  RefSeq has replaced, gives TP53. `"ENST00000269305.9"` now resolves too; it
+  was `no_data`.
 * `mygene_gene()` and `mygene_genes()` no longer pick a gene for an alias that
   several genes share with the same score. `"PD1"` returned SPATA2, the first
   of three tied hits. The single call is now `no_data` and `detail` names
@@ -139,12 +143,13 @@
   milder consequence. The order is the one in the Ensembl consequence table,
   and a tie keeps the first transcript listed.
 * `vep_variants()` and `vep_variants_all()` report a MANE Plus Clinical
-  transcript when the MANE Select consequence lies outside a coding sequence
-  and the MANE Plus Clinical one is more severe, and the row has a new
-  `mane_plus_clinical` column. 9-21994300-A-T, in exon 1 beta of CDKN2A, was
-  `upstream_gene_variant` of CDKN2B-AS1 and is now CDKN2A `missense_variant`;
-  a KRAS exon 4A variant was `intron_variant` and is now `stop_gained`. A
-  variant that is coding on MANE Select stays there.
+  transcript when the variant lies outside the coding sequence of the MANE
+  Select transcript and the MANE Plus Clinical consequence is more severe, and
+  the row has a new `mane_plus_clinical` column. 9-21994300-A-T, in exon 1
+  beta of CDKN2A, was `upstream_gene_variant` of CDKN2B-AS1 and is now CDKN2A
+  `missense_variant`; a KRAS exon 4A variant was `intron_variant` and is now
+  `stop_gained`; SCN5A 3-38579495-G-A was `splice_region_variant` and is now
+  `stop_gained`. A variant that is coding on MANE Select stays there.
 * `vep_region()` sends the mitochondrion as `MT` when it is written `M` or
   `chrM`. VEP answered `intergenic_variant` for `chrM` before. The `key`
   column keeps the caller's form.
@@ -338,20 +343,25 @@
   be another gene (`TERC` gives the partners of GAR1). When `matched` differs
   from the input, `detail` now says which protein the rows belong to. A STRING
   id, an Ensembl id or a UniProt accession is resolved as before, with no
-  note.
+  note. A gene name shaped like a UniProt accession, such as `B3GNT1`, is read
+  as one, and a name of the form `C6orf8` is always read as a name.
 * `string_partners()` and `string_network()` have a new argument, `strict`.
   With `strict = TRUE`, `string_partners()` returns `no_data` for a name
   STRING matched to a protein with another name, and `string_network()` leaves
   such an input out of `queried` and drops the edges of its protein unless
   that protein was itself queried. `detail` names the input and the protein.
-  The default, `FALSE`, keeps the results of 0.2.0.
+  The default, `FALSE`, keeps the results of 0.2.0. `strict` is for gene
+  symbols: a RefSeq id, an Entrez id or a locus name of another species is
+  treated as a name STRING does not hold.
 * `string_network()` names in `detail` every input STRING matched to a protein
   with another name, as in `TERC (GAR1)`, and every input it has no match for.
   With `reconcile = TRUE` the identifier map is now read also when there are
   no edges, since that is where an unknown symbol reads as a gene with no
   partners. A STRING name that is itself one of the inputs is never renamed to
   another input: for `GAR1`, `TERC` and `DKC1` the edges of GAR1 stay GAR1,
-  where they were labelled TERC.
+  where they were labelled TERC. The identifier map is asked at most three
+  times, and an input it gave no answer for, or whose request failed, is named
+  in `detail` as not checked.
 
 ## DGIdb
 
@@ -410,17 +420,16 @@
   help said rows came newest first, which was not so, and now states the
   order.
 * `europepmc_search()` checks `limit`, which has to be a whole number from 1
-  to 1000. Before, a `limit` of 0 or above 1000 returned `ok` with two rows of
-  `NA`.
+  to 1000, given as a number or as text that reads as one. Before, a `limit`
+  of 0 or above 1000 returned `ok` with two rows of `NA`.
 * `europepmc_search()` and `europepmc_count()` return an error when Europe PMC
   sends an error message in the body.
 * `europepmc_parse_results()` returns `title` as plain text. HTML entities are
   decoded (numeric ones, the quotes and dashes, `&nbsp;`, `&hellip;`, `&deg;`,
   `&plusmn;`, `&times;`, `&micro;` and the Greek letters), inline tags such as
-  `<i>` and `<sub>` are removed, and a superscript exponent after a digit is
-  written with a caret, so `10<sup>7</sup>` reads `10^7`. A named body with no
-  result list returns `NULL`. Before, such a body gave one row of `NA` for
-  each field.
+  `<i>` and `<sub>` are removed, and a power of ten is written with a caret,
+  so `10<sup>7</sup>` reads `10^7`. A named body with no result list returns
+  `NULL`. Before, such a body gave one row of `NA` for each field.
 
 ## OmniPath
 
