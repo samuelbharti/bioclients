@@ -1,0 +1,10 @@
+[
+  {
+    "stId": "R-HSA-6784531",
+    "displayName": "tRNA processing in the nucleus",
+    "name": ["tRNA processing in the nucleus"],
+    "isInDisease": false,
+    "speciesName": "Homo sapiens",
+    "schemaClass": "Pathway"
+  }
+]
