@@ -1,0 +1,24 @@
+{
+  "data": [
+    {
+      "geneSymbol": "CD99",
+      "gencodeId": "ENSG00000002586.18",
+      "entrezGeneId": 4267,
+      "chromosome": "chrX",
+      "geneType": "protein coding"
+    },
+    {
+      "geneSymbol": "CD99",
+      "gencodeId": "ENSG00000002586.18_PAR_Y",
+      "entrezGeneId": 4267,
+      "chromosome": "chrY",
+      "geneType": "protein coding"
+    }
+  ],
+  "paging_info": {
+    "numberOfPages": 1,
+    "page": 0,
+    "maxItemsPerPage": 250,
+    "totalNumberOfItems": 2
+  }
+}

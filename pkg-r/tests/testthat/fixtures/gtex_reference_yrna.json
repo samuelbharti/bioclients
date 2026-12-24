@@ -1,0 +1,66 @@
+{
+  "data": [
+    {
+      "geneSymbol": "Y_RNA",
+      "gencodeId": "ENSG00000200344.1",
+      "entrezGeneId": null,
+      "chromosome": "chr1",
+      "geneType": "misc RNA"
+    },
+    {
+      "geneSymbol": "Y_RNA",
+      "gencodeId": "ENSG00000252254.1",
+      "entrezGeneId": null,
+      "chromosome": "chr1",
+      "geneType": "misc RNA"
+    },
+    {
+      "geneSymbol": "Y_RNA",
+      "gencodeId": "ENSG00000222511.2",
+      "entrezGeneId": null,
+      "chromosome": "chr1",
+      "geneType": "misc RNA"
+    },
+    {
+      "geneSymbol": "Y_RNA",
+      "gencodeId": "ENSG00000202461.1",
+      "entrezGeneId": null,
+      "chromosome": "chr1",
+      "geneType": "misc RNA"
+    },
+    {
+      "geneSymbol": "Y_RNA",
+      "gencodeId": "ENSG00000201405.1",
+      "entrezGeneId": null,
+      "chromosome": "chr1",
+      "geneType": "misc RNA"
+    },
+    {
+      "geneSymbol": "Y_RNA",
+      "gencodeId": "ENSG00000239106.1",
+      "entrezGeneId": null,
+      "chromosome": "chr1",
+      "geneType": "misc RNA"
+    },
+    {
+      "geneSymbol": "Y_RNA",
+      "gencodeId": "ENSG00000207302.1",
+      "entrezGeneId": null,
+      "chromosome": "chr1",
+      "geneType": "misc RNA"
+    },
+    {
+      "geneSymbol": "Y_RNA",
+      "gencodeId": "ENSG00000252802.1",
+      "entrezGeneId": null,
+      "chromosome": "chr1",
+      "geneType": "misc RNA"
+    }
+  ],
+  "paging_info": {
+    "numberOfPages": 95,
+    "page": 0,
+    "maxItemsPerPage": 8,
+    "totalNumberOfItems": 756
+  }
+}

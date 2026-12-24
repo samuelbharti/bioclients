@@ -7,7 +7,8 @@
 hpa_gene(ensembl, ...)
 }
 \arguments{
-\item{ensembl}{An Ensembl gene id, for example \code{"ENSG00000141510"}.}
+\item{ensembl}{An Ensembl gene id, for example \code{"ENSG00000141510"}. A
+version, as in \code{"ENSG00000141510.17"}, is dropped.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
