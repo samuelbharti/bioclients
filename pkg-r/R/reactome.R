@@ -8,7 +8,7 @@
 # GeneCards cross-reference of a protein is the approved symbol and nothing
 # else. The UniProt resource answers a symbol too, but it also matches older
 # gene names, so a name that two genes have carried returns the pathways of
-# both.
+# both. It is asked only for an accession Reactome holds as a UniProt entry.
 #
 # Reactome answers with a top-level JSON array, not an object wrapping one. A
 # parser reaching for a `results` or `pathways` key finds nothing and reports
@@ -75,28 +75,49 @@ REACTOME_ACCESSION <- paste0(
   "[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})$"
 )
 
-# The `detail` of an answer from the UniProt mapping. B3GNT1 is an older name
-# of both B3GNT2 and B4GAT1, and the UniProt mapping returns the pathways of
-# the two together.
-REACTOME_UNIPROT_DETAIL <- paste0(
-  "Found through Reactome's UniProt mapping, which matches a UniProt",
-  " accession and also older gene names. For an older gene name the pathways",
-  " can belong to more than one gene"
-)
+# The UniProt entry accession an identifier could be: upper case, with no
+# isoform suffix and no version. NULL when it does not have the shape of one.
+reactome_accession <- function(id) {
+  accession <- sub("[-.][0-9]+$", "", toupper(id))
+  if (grepl(REACTOME_ACCESSION, accession)) accession else NULL
+}
 
-# The mapping routes to ask for one identifier, in order. Each is a resource
-# name and the identifier as that resource writes it.
+# Whether Reactome holds a UniProt entry with this accession.
+#
+# The shape does not tell an accession from a name. P2RY12 and B3GAT3 are
+# approved symbols with the shape of an accession, and B3GNT1 is an older name
+# of two genes. data/query/uniprot:<id>/identifier matches the accession only:
+# it answers 200 with the accession as plain text for an entry Reactome holds,
+# and 404 for a name, a secondary accession or an entry Reactome does not hold.
+#
+# Returns `held`, TRUE or FALSE, or NA with the failed envelope in `res` when
+# the request got neither answer.
+reactome_holds_accession <- function(accession, ...) {
+  res <- biohttp::get_text(
+    REACTOME_URL,
+    path = paste0("data/query/uniprot:", accession, "/identifier"),
+    source = "Reactome",
+    ...
+  )
+  if (isTRUE(res$ok)) {
+    return(list(held = TRUE, res = res))
+  }
+  if (identical(res$http, 404L)) {
+    return(list(held = FALSE, res = res))
+  }
+  list(held = NA, res = res)
+}
+
+# The mapping routes to ask for one identifier that is not a UniProt accession,
+# in order. Each is a resource name and the identifier as that resource writes
+# it.
 #
 # The mapping matches the exact text. It is case-sensitive, and it knows no
-# version of an Ensembl id and no isoform of a UniProt accession, so those are
-# dropped here. C2orf49 is a gene and C2ORF49 is a 404, so a symbol goes out as
-# it was written. The second try is the symbol in upper case, or with a
-# lower-case "orf" for an open reading frame symbol, because other sources
-# write C2ORF49. Some of those symbols end in a letter, CXorf49B for example,
-# and that letter is upper case.
-#
-# A symbol is asked before an accession because some symbols fit the accession
-# pattern, P2RY12 and B3GAT3 for example.
+# version of an Ensembl id, so that is dropped here. C2orf49 is a gene and
+# C2ORF49 is a 404, so a symbol goes out as it was written. The second try is
+# the symbol in upper case, or with a lower-case "orf" for an open reading
+# frame symbol, because other sources write C2ORF49. Some of those symbols end
+# in a letter, CXorf49B for example, and that letter is upper case.
 reactome_routes <- function(id) {
   if (grepl("^ENS[A-Z]*G[0-9]+(\\.[0-9]+)?$", id, ignore.case = TRUE)) {
     return(list(c("ENSEMBL", sub("\\.[0-9]+$", "", toupper(id)))))
@@ -113,10 +134,6 @@ reactome_routes <- function(id) {
   if (!identical(approved, id)) {
     routes <- c(routes, list(c("GeneCards", approved)))
   }
-  accession <- sub("[-.][0-9]+$", "", toupper(id))
-  if (grepl(REACTOME_ACCESSION, accession)) {
-    routes <- c(routes, list(c("UniProt", accession)))
-  }
   routes
 }
 
@@ -128,7 +145,7 @@ reactome_routes <- function(id) {
 #'
 #' * a gene symbol from the GeneCards cross-reference, which holds the approved
 #'   symbol of a human gene,
-#' * a UniProt accession from UniProt, without its isoform suffix,
+#' * a UniProt accession from UniProt, without its isoform suffix or version,
 #' * an Ensembl gene id from Ensembl, without its version,
 #' * an Entrez gene id from NCBI Gene.
 #'
@@ -138,11 +155,14 @@ reactome_routes <- function(id) {
 #' more in that form, so `"nf1"` finds NF1, and `"C2ORF49"` and `"c2orf49"`
 #' find C2orf49.
 #'
-#' An older name of a gene, such as `"MLL"` for KMT2A, finds nothing. The
-#' exception is an older name that has the shape of a UniProt accession, such
-#' as `"B3GNT1"`. It is asked from the UniProt mapping, which matches older
-#' gene names as well as accessions, and it can return the pathways of more
-#' than one gene. Every answer from the UniProt mapping says so in `detail`.
+#' An older name of a gene, such as `"MLL"` for KMT2A, finds nothing.
+#'
+#' Some gene symbols have the shape of a UniProt accession, `"P2RY12"` and
+#' `"B3GAT3"` for example. An input of that shape is first looked up among the
+#' UniProt entries Reactome holds, which costs one more request. When Reactome
+#' holds the entry, the input is an accession and its pathways come from the
+#' UniProt mapping. When it does not, the input is asked as a gene symbol. A
+#' secondary accession, or one Reactome does not hold, finds nothing.
 #'
 #' The answer for a gene and for its protein can differ. An Ensembl gene id can
 #' return a pathway that the UniProt accession of the same gene does not.
@@ -155,7 +175,8 @@ reactome_routes <- function(id) {
 #'   (`"4763"`) is also accepted.
 #' @param species The NCBI taxon id of the pathways. Defaults to human. A gene
 #'   symbol finds human genes only.
-#' @param ... Passed to [biohttp::get_json()], for example `throttle`.
+#' @param ... Passed to [biohttp::get_json()], and to [biohttp::get_text()] for
+#'   the accession lookup, for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
 #'   [reactome_parse_pathways()].
@@ -180,8 +201,23 @@ reactome_pathways <- function(symbol, species = 9606, ...) {
       detail = "no usable gene symbol was supplied"
     ))
   }
+  routes <- reactome_routes(cleaned)
+  accession <- reactome_accession(cleaned)
+  if (!is.null(accession)) {
+    check <- reactome_holds_accession(accession, ...)
+    # With no answer, the input could be an accession or a symbol, and a guess
+    # could return the pathways of another gene. The failure is returned.
+    if (is.na(check$held)) {
+      return(check$res)
+    }
+    # The UniProt mapping also matches older gene names, so it is asked only
+    # for an accession.
+    if (check$held) {
+      routes <- list(c("UniProt", accession))
+    }
+  }
   http <- NA_integer_
-  for (route in reactome_routes(cleaned)) {
+  for (route in routes) {
     res <- biohttp::get_json(
       REACTOME_URL,
       path = paste0("data/mapping/", route[1], "/", route[2], "/pathways"),
@@ -199,24 +235,13 @@ reactome_pathways <- function(symbol, species = 9606, ...) {
       return(res)
     }
     parsed <- reactome_parse_pathways(res$data)
-    if (is.null(parsed)) {
-      next
-    }
-    if (identical(route[1], "UniProt")) {
-      # The answer does not show whether an accession or a gene name matched.
-      return(biohttp::envelope(
-        "ok",
+    if (!is.null(parsed)) {
+      return(biohttp::status_ok(
         data = parsed,
         source = "Reactome",
-        http = res$http,
-        detail = REACTOME_UNIPROT_DETAIL
+        http = res$http
       ))
     }
-    return(biohttp::status_ok(
-      data = parsed,
-      source = "Reactome",
-      http = res$http
-    ))
   }
   # Reactome answers 404 for a gene it has no pathways for and for an
   # identifier it does not know. The source has nothing either way, so it is
