@@ -39,28 +39,14 @@ monarch_as_number <- function(x) {
   suppressWarnings(as.numeric(x))
 }
 
-# The envelope for a page after the first that did not come back. A 404 there
-# is a lost page, because the first page had rows, so it is an error. Any
-# other failure keeps its own status, so a timeout still reads as one.
+# The envelope for a page after the first that did not come back. See
+# later_page_failure().
 monarch_page_failure <- function(res, page, entity) {
-  failed <- biohttp::envelope(
-    if (identical(res$status, "no_data")) "error" else res$status,
-    source = "Monarch",
-    http = res$http,
-    error = res$error,
-    detail = paste0(
-      "page ",
-      page,
-      " of Monarch's associations for ",
-      entity,
-      " failed: ",
-      res$detail %||% res$status
-    )
+  later_page_failure(
+    res,
+    "Monarch",
+    paste0("page ", page, " of Monarch's associations for ", entity)
   )
-  # biohttp 0.1.3 adds retry_after to the envelope, and 0.1.2's envelope()
-  # does not take it, so it is copied over when the response has one.
-  failed$retry_after <- res$retry_after
-  failed
 }
 
 #' Turn a Monarch search response into a table

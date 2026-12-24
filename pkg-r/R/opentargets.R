@@ -118,11 +118,15 @@ opentargets_is_id <- function(term) {
 # and ORPHANET_68336 does not resolve. So the prefix of a known id is
 # upper-cased and then Orphanet is put back. The body of the id is left as it
 # is.
+#
+# Orphanet writes its own ids with the prefix ORPHA, as in ORPHA:68336. Open
+# Targets holds no id under ORPHA_, so that prefix is rewritten to Orphanet_
+# as well.
 opentargets_normalize_id <- function(id) {
   id <- gsub(":", "_", trimws(as.character(id)))
   known <- grepl(OPENTARGETS_ID_PATTERN, id, ignore.case = TRUE)
   id[known] <- sub("^([A-Za-z]+)_", "\\U\\1_", id[known], perl = TRUE)
-  sub("^ORPHANET_", "Orphanet_", id)
+  sub("^ORPHA(NET)?_", "Orphanet_", id)
 }
 
 # The Ensembl gene id the target queries take, or NULL when there is none. The
@@ -574,7 +578,9 @@ opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
 #' The discovery direction. `disease_id` is an Open Targets id in either
 #' separator form and any case; `MONDO:0018975`, `MONDO_0018975` and
 #' `mondo:0018975` all work. The prefix is sent upper-case, except
-#' `Orphanet`, which Open Targets writes in mixed case.
+#' `Orphanet`, which Open Targets writes in mixed case. An Orphanet id can
+#' also be written with the prefix `ORPHA`, as Orphanet writes it:
+#' `ORPHA:68336` is sent as `Orphanet_68336`.
 #'
 #' Open Targets sends the associations with the highest scores first, `size`
 #' of them. When it holds more, the result stays `ok` and `detail` gives the

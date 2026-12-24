@@ -19,20 +19,23 @@ gain an argument, and each default keeps the result of 0.2.0: `assembly` in
 `string_network()`, `sort` in `europepmc_search()`, and `complexes` in
 `omnipath_interactions()`.
 
-bioclients imports biohttp, which is on CRAN at 0.1.2. `DESCRIPTION` asks for
-`biohttp (>= 0.1.2)`. The tests and the check below used the CRAN build of
-biohttp.
+bioclients imports biohttp, which is on CRAN at 0.2.0. `DESCRIPTION` now asks
+for `biohttp (>= 0.2.0)`. It asked for 0.1.2 before. The tests and the check
+below used the CRAN build of biohttp.
 
 ## R CMD check results
 
 `R CMD check --as-cran --run-donttest`, with the incoming and remote checks
 on: 0 errors | 0 warnings | 3 NOTEs
 
-* Possibly invalid URL and ROR ID. <https://ror.org/03wc8by49> answered HTTP
-  429, too many requests, so the check also listed that ROR ID as possibly
-  invalid. The ROR API lists 03wc8by49 as Posit, and the record is active.
-* Examples with an elapsed time over 5 seconds. There were 3, from 7.4 to 21.8
-  seconds. Each one used at most 0.13 seconds of CPU time. The rest is the wait
+* Possibly invalid URLs. <https://panelapp.genomicsengland.co.uk/> answers R's
+  curl client with HTTP 202. The site is behind Cloudflare, and the curl
+  command-line tool gets HTTP 200 from it. The same URL was in 0.2.0.
+  <https://ror.org/03wc8by49> answered HTTP 429, too many requests, so the check
+  also listed that ROR ID as possibly invalid. The ROR API lists 03wc8by49 as
+  Posit, and the record is active.
+* Examples with an elapsed time over 5 seconds. There were 2, at 8.1 and 8.9
+  seconds. Each one used at most 0.08 seconds of CPU time. The rest is the wait
   for the service.
 * A file named `''NULL''` in the check directory. It appears only in the local
   run on Windows. The GitHub Actions checks, Windows included, do not show it.

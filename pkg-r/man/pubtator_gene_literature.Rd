@@ -21,8 +21,10 @@ A biohttp envelope whose \code{data} is a list of \code{count}, \code{entity}
 (the id that was searched), \code{results} (the tibble from
 \code{\link[=pubtator_parse_results]{pubtator_parse_results()}}, which may be \code{NULL}), and \code{source_url}. A
 count of 0 is \code{ok}, not \code{no_data}, for an Entrez id and for a symbol
-PubTator lists a gene for. \code{no_data} when no usable symbol or id was
-given, or when PubTator has no gene named for the symbol.
+PubTator lists a gene for. \code{detail} is set on an \code{ok} result when
+PubTator lists the symbol first as a synonym of another gene. \code{no_data}
+when no usable symbol or id was given, or when PubTator has no gene
+named for the symbol.
 }
 \description{
 Give the Entrez id when it is known. With an id the call makes one request
@@ -44,6 +46,20 @@ Entrez id finds these. The lookup lists at most 100 genes that start with
 the text. When it lists 100 and none has the name, which happens for a
 symbol of one or two letters, the symbol is searched under the id its name
 would have, and a count of 0 there is \code{no_data} too.
+
+A count by symbol can be too low when PubTator files the gene under an
+older name and also holds another gene with the new name. \code{"GBA1"} is such
+a symbol: the gene named GBA1 in PubTator's list has about 13 articles,
+and the articles of human GBA1 are under \verb{@GENE_GBA}, about 7,900. The
+lookup marks every gene "All Species" and gives no field that says which
+one is the human gene, so the client takes the gene with the name. The
+Entrez id is the sure route: \code{entrez = 2629} counts the human gene.
+
+The result says when this can be the case. When the lookup lists another
+gene first, matched on the symbol as a synonym, the count is still that of
+the gene with the name, and \code{detail} names the other gene and its id. The
+note does not mean the count is wrong: C7 gets one, because CXCL10 has C7
+as a synonym, and the gene named C7 is the human one.
 }
 \section{Rate limit}{
 

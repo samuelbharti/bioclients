@@ -1,0 +1,22 @@
+{
+  "errors": [
+    {
+      "message": "One of 'gene_id' or 'gene_symbol' is required"
+    }
+  ],
+  "data": {
+    "g1": {
+      "symbol": "BRAF",
+      "gnomad_constraint": {
+        "pli": 0.999999999999986,
+        "oe_lof": 0.1529742462665,
+        "oe_lof_upper": 0.232340953586856,
+        "mis_z": 5.52026315945187,
+        "syn_z": 1.01945376423295,
+        "oe_mis": 0.577213067266456,
+        "lof_z": 7.34872468347375
+      }
+    },
+    "g2": null
+  }
+}

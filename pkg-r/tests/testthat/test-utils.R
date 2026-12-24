@@ -53,3 +53,57 @@ test_that("a version is dropped from an Ensembl gene id and nothing else", {
     c("ENSG00000141510", NA)
   )
 })
+
+# --- A page after the first that failed --------------------------------------
+
+test_that("a later page that answers no_data is an error that names the page", {
+  # biohttp calls a 404 no_data, and the first page had rows.
+  res <- biohttp::status_no_data(source = "X", http = 404L, detail = "HTTP 404")
+  out <- later_page_failure(res, "Some Service", "page 3 of the rows for TP53")
+
+  expect_false(out$ok)
+  expect_identical(out$status, "error")
+  expect_identical(out$http, 404L)
+  expect_identical(out$source, "Some Service")
+  expect_null(out$data)
+  expect_identical(out$detail, "page 3 of the rows for TP53 failed: HTTP 404")
+})
+
+test_that("a later page that failed any other way keeps its status and error", {
+  timeout <- biohttp::envelope(
+    "timeout",
+    source = "X",
+    http = 408L,
+    error = "timed out"
+  )
+  out <- later_page_failure(timeout, "Some Service", "page 2")
+
+  expect_identical(out$status, "timeout")
+  expect_identical(out$http, 408L)
+  expect_identical(out$error, "timed out")
+  # With no detail on the response, its status says what went wrong.
+  expect_identical(out$detail, "page 2 failed: timeout")
+
+  failed <- biohttp::status_error(
+    source = "X",
+    http = 500L,
+    error = "boom",
+    detail = "HTTP 500"
+  )
+  out <- later_page_failure(failed, "Some Service", "page 2")
+  expect_identical(out$status, "error")
+  expect_identical(out$error, "boom")
+  expect_identical(out$detail, "page 2 failed: HTTP 500")
+})
+
+test_that("a later page that was rate limited keeps its retry_after", {
+  # The wait the service asked for goes with the failure, so a caller can
+  # still honour it.
+  limited <- biohttp::envelope("rate_limited", source = "X", http = 429L)
+  limited$retry_after <- 12
+  out <- later_page_failure(limited, "Some Service", "page 2")
+
+  expect_identical(out$status, "rate_limited")
+  expect_identical(out$retry_after, 12)
+  expect_identical(out$detail, "page 2 failed: rate_limited")
+})

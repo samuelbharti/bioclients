@@ -139,3 +139,23 @@ col_num <- function(records, ...) {
     numeric(1)
   )
 }
+
+# The envelope for a page after the first that failed.
+#
+# A client that reads a result in pages returns this in place of a short
+# table. biohttp calls a 404 or an empty answer no_data, which on a later
+# page does not mean "nothing found", because the first page had rows, so
+# no_data becomes an error. Any other failure keeps its status, so a timeout
+# still reads as one. `what` names the page and what it holds, and the detail
+# is `what`, " failed: " and the detail of the response, or its status when
+# it has none.
+later_page_failure <- function(res, source, what) {
+  biohttp::envelope(
+    if (identical(res$status, "no_data")) "error" else res$status,
+    source = source,
+    http = res$http,
+    error = res$error,
+    detail = paste0(what, " failed: ", res$detail %||% res$status),
+    retry_after = res$retry_after %||% NA_real_
+  )
+}

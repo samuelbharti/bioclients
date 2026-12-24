@@ -14,7 +14,8 @@ reactome_pathways(symbol, species = 9606, ...)
 \item{species}{The NCBI taxon id of the pathways. Defaults to human. A gene
 symbol finds human genes only.}
 
-\item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
+\item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, and to \code{\link[biohttp:get_text]{biohttp::get_text()}} for
+the accession lookup, for example \code{throttle}.}
 }
 \value{
 A biohttp envelope whose \code{data} is the tibble described in
@@ -30,7 +31,7 @@ kind of identifier is asked from its own database:
 \itemize{
 \item a gene symbol from the GeneCards cross-reference, which holds the approved
 symbol of a human gene,
-\item a UniProt accession from UniProt, without its isoform suffix,
+\item a UniProt accession from UniProt, without its isoform suffix or version,
 \item an Ensembl gene id from Ensembl, without its version,
 \item an Entrez gene id from NCBI Gene.
 }
@@ -41,11 +42,14 @@ case, with a lower-case \code{orf} in an open reading frame symbol such as
 more in that form, so \code{"nf1"} finds NF1, and \code{"C2ORF49"} and \code{"c2orf49"}
 find C2orf49.
 
-An older name of a gene, such as \code{"MLL"} for KMT2A, finds nothing. The
-exception is an older name that has the shape of a UniProt accession, such
-as \code{"B3GNT1"}. It is asked from the UniProt mapping, which matches older
-gene names as well as accessions, and it can return the pathways of more
-than one gene. Every answer from the UniProt mapping says so in \code{detail}.
+An older name of a gene, such as \code{"MLL"} for KMT2A, finds nothing.
+
+Some gene symbols have the shape of a UniProt accession, \code{"P2RY12"} and
+\code{"B3GAT3"} for example. An input of that shape is first looked up among the
+UniProt entries Reactome holds, which costs one more request. When Reactome
+holds the entry, the input is an accession and its pathways come from the
+UniProt mapping. When it does not, the input is asked as a gene symbol. A
+secondary accession, or one Reactome does not hold, finds nothing.
 
 The answer for a gene and for its protein can differ. An Ensembl gene id can
 return a pathway that the UniProt accession of the same gene does not.
