@@ -440,6 +440,24 @@ test_that("a page size outside 1 to 500 is refused before any request", {
 
   expect_error(monarch_associations("MONDO:1", limit = 1000), "limit")
   expect_error(monarch_associations("MONDO:1", limit = 0), "limit")
+  expect_error(monarch_associations("MONDO:1", limit = "1000"), "limit")
+  expect_error(monarch_associations("MONDO:1", limit = "many"), "limit")
+  expect_error(monarch_associations("MONDO:1", limit = c(5, 10)), "limit")
+  expect_error(monarch_associations("MONDO:1", limit = TRUE), "limit")
   expect_error(monarch_associations("MONDO:1", max_pages = 0), "max_pages")
+  expect_error(monarch_associations("MONDO:1", max_pages = "all"), "max_pages")
   expect_identical(calls, 0L)
+})
+
+test_that("limit and max_pages given as text are read as numbers", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(monarch_page_mock(5L, seen))
+
+  res <- monarch_associations("MONDO:1", limit = "2", max_pages = "2")
+
+  expect_identical(res$status, "ok")
+  expect_identical(sort(seen$offsets), c(0L, 2L))
+  expect_identical(nrow(biohttp::body_or_null(res)), 4L)
+  expect_match(res$detail, "read 4 of 5 associations", fixed = TRUE)
 })

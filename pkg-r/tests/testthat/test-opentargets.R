@@ -596,7 +596,15 @@ test_that("a size outside 1 to 3000 is refused before any request", {
   )
   expect_error(opentargets_disease_targets("MONDO_0018975", size = NA), "size")
   expect_error(
-    opentargets_disease_targets("MONDO_0018975", size = "20"),
+    opentargets_disease_targets("MONDO_0018975", size = "many"),
+    "size"
+  )
+  expect_error(
+    opentargets_disease_targets("MONDO_0018975", size = "3001"),
+    "size"
+  )
+  expect_error(
+    opentargets_gene_diseases("ENSG00000141510", size = TRUE),
     "size"
   )
   expect_identical(calls, 0L)
@@ -615,4 +623,20 @@ test_that("a size of 3000 is sent as it is", {
 
   expect_identical(res$status, "ok")
   expect_identical(seen, 3000L)
+})
+
+test_that("a size given as text is read as the number", {
+  reset_transport()
+  fixture <- read_fixture_text("opentargets_tp53.json")
+  seen <- list()
+  httr2::local_mocked_responses(function(req) {
+    seen[[length(seen) + 1]] <<- req$body$data$variables$size
+    mock_json(fixture)
+  })
+
+  res <- opentargets_gene_diseases("ENSG00000141510", size = "20")
+  opentargets_disease_targets("MONDO_0018975", size = "1000")
+
+  expect_identical(res$status, "ok")
+  expect_identical(seen, list(20L, 1000L))
 })

@@ -12,7 +12,9 @@ versioned id such as \code{"ENSG00000141510.17"} is sent without its version,
 and a lower-case id is sent upper-case. More than one value is an error.}
 
 \item{size}{How many associations to ask for, from 1 to 3000, the most
-Open Targets sends in one answer. A value outside that range is an error.}
+Open Targets sends in one answer. A number given as text, such as
+\code{"20"}, is read as that number. A value outside that range, or one that
+is not a single number, is an error.}
 
 \item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}, for example \code{throttle}.}
 }

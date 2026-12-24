@@ -11,8 +11,9 @@ hpo_search(query, limit = 10, ...)
 is an error.}
 
 \item{limit}{Maximum terms to return, 1 or more. HPO sends no more than
-100 terms for one search, so a larger \code{limit} returns up to 100. A value
-below 1, or one that is not a single number, is an error.}
+100 terms for one search, so a larger \code{limit} returns up to 100. A number
+given as text, such as \code{"10"}, is read as that number. A value below 1,
+or one that is not a single number, is an error.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }

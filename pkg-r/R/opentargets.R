@@ -147,14 +147,21 @@ opentargets_gene_id <- function(ensembl_id) {
 # `size` gets a GraphQL error, so it is refused before the request.
 OPENTARGETS_PAGE_MAX <- 3000L
 
+# The number in an argument that takes one number. A caller can pass it as
+# text, such as "20", which reads as the same number. NA for anything else:
+# more than one value, text that is not a number, a logical.
+opentargets_as_number <- function(x) {
+  if (length(x) != 1 || !(is.numeric(x) || is.character(x))) {
+    return(NA_real_)
+  }
+  suppressWarnings(as.numeric(x))
+}
+
+# The `size` argument as a whole number, or an error when it is not one
+# number from 1 to OPENTARGETS_PAGE_MAX.
 opentargets_check_size <- function(size) {
-  if (
-    !is.numeric(size) ||
-      length(size) != 1 ||
-      is.na(size) ||
-      size < 1 ||
-      size > OPENTARGETS_PAGE_MAX
-  ) {
+  size <- opentargets_as_number(size)
+  if (is.na(size) || size < 1 || size > OPENTARGETS_PAGE_MAX) {
     stop(
       "size has to be between 1 and ",
       OPENTARGETS_PAGE_MAX,
@@ -162,7 +169,7 @@ opentargets_check_size <- function(size) {
       call. = FALSE
     )
   }
-  invisible(size)
+  as.integer(size)
 }
 
 # The no_data envelope of a target or disease query. Open Targets answers an
@@ -512,7 +519,9 @@ opentargets_post <- function(query, variables, ...) {
 #'   versioned id such as `"ENSG00000141510.17"` is sent without its version,
 #'   and a lower-case id is sent upper-case. More than one value is an error.
 #' @param size How many associations to ask for, from 1 to 3000, the most
-#'   Open Targets sends in one answer. A value outside that range is an error.
+#'   Open Targets sends in one answer. A number given as text, such as
+#'   `"20"`, is read as that number. A value outside that range, or one that
+#'   is not a single number, is an error.
 #' @param ... Passed to [biohttp::post_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
@@ -532,7 +541,7 @@ opentargets_post <- function(query, variables, ...) {
 #'
 #' @export
 opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
-  opentargets_check_size(size)
+  size <- opentargets_check_size(size)
   id <- opentargets_gene_id(ensembl_id)
   if (is.null(id)) {
     return(biohttp::status_no_data(
@@ -542,7 +551,7 @@ opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
   }
   res <- opentargets_post(
     OPENTARGETS_DISEASES_QUERY,
-    list(id = id, size = as.integer(size)),
+    list(id = id, size = size),
     ...
   )
   if (!isTRUE(res$ok)) {
@@ -580,7 +589,9 @@ opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
 #' @param disease_id One EFO, MONDO, HP, or Orphanet id. More than one value
 #'   is an error.
 #' @param size How many associations to ask for, from 1 to 3000, the most
-#'   Open Targets sends in one answer. A value outside that range is an error.
+#'   Open Targets sends in one answer. A number given as text, such as
+#'   `"20"`, is read as that number. A value outside that range, or one that
+#'   is not a single number, is an error.
 #' @inheritParams opentargets_gene_diseases
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
@@ -595,7 +606,7 @@ opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
 #'
 #' @export
 opentargets_disease_targets <- function(disease_id, size = 1000, ...) {
-  opentargets_check_size(size)
+  size <- opentargets_check_size(size)
   check_one_value(
     disease_id,
     substitute(disease_id),
@@ -611,7 +622,7 @@ opentargets_disease_targets <- function(disease_id, size = 1000, ...) {
   id <- opentargets_normalize_id(disease_id)
   res <- opentargets_post(
     OPENTARGETS_TARGETS_QUERY,
-    list(id = id, size = as.integer(size)),
+    list(id = id, size = size),
     ...
   )
   if (!isTRUE(res$ok)) {

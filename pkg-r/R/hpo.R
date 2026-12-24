@@ -18,8 +18,20 @@ HPO_TERM_WEB <- "https://hpo.jax.org/browse/term"
 # as 100.
 HPO_SEARCH_MAX <- 100L
 
+# The number in an argument that takes one number. A caller can pass it as
+# text, such as "10", which reads as the same number. NA for anything else:
+# more than one value, text that is not a number, a logical.
+hpo_as_number <- function(x) {
+  if (length(x) != 1 || !(is.numeric(x) || is.character(x))) {
+    return(NA_real_)
+  }
+  suppressWarnings(as.numeric(x))
+}
+
 # The text for `detail` when a search matched more terms than it returned, or
 # NULL. A `totalCount` of 100 is a floor, because JAX stops counting there.
+# With fewer than 100 terms read, a higher `limit` reads more of them. The
+# sentence on the cap of 100 is for a search that matched 100 or more.
 hpo_search_detail <- function(read, total) {
   if (is.na(total)) {
     return(NULL)
@@ -35,14 +47,19 @@ hpo_search_detail <- function(read, total) {
     if (capped) "at least " else "",
     total,
     " matching terms.",
+    if (!capped) {
+      " Raise `limit` to read the rest."
+    } else if (read < HPO_SEARCH_MAX) {
+      paste0(" Raise `limit`, up to ", HPO_SEARCH_MAX, ", to read more.")
+    },
     if (capped) {
       paste0(
         " HPO counts and sends no more than ",
         HPO_SEARCH_MAX,
-        " terms for one search, so more terms can match."
+        " terms for one search, so more than ",
+        HPO_SEARCH_MAX,
+        " terms can match."
       )
-    } else {
-      " Raise `limit` to read the rest."
     }
   )
 }
@@ -200,8 +217,9 @@ hpo_parse_term <- function(body) {
 #' @param query Free text, for example `"seizure"`. One value: more than one
 #'   is an error.
 #' @param limit Maximum terms to return, 1 or more. HPO sends no more than
-#'   100 terms for one search, so a larger `limit` returns up to 100. A value
-#'   below 1, or one that is not a single number, is an error.
+#'   100 terms for one search, so a larger `limit` returns up to 100. A number
+#'   given as text, such as `"10"`, is read as that number. A value below 1,
+#'   or one that is not a single number, is an error.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
@@ -222,12 +240,8 @@ hpo_parse_term <- function(body) {
 #' @export
 hpo_search <- function(query, limit = 10, ...) {
   check_one_value(query, quote(query), "query", "Call this once per search.")
-  if (
-    !is.numeric(limit) ||
-      length(limit) != 1 ||
-      is.na(limit) ||
-      limit < 1
-  ) {
+  limit <- hpo_as_number(limit)
+  if (is.na(limit) || limit < 1) {
     stop("limit has to be one number, 1 or more", call. = FALSE)
   }
   if (biohttp::is_blank(query)) {

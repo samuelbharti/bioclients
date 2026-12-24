@@ -11,7 +11,9 @@ opentargets_disease_targets(disease_id, size = 1000, ...)
 is an error.}
 
 \item{size}{How many associations to ask for, from 1 to 3000, the most
-Open Targets sends in one answer. A value outside that range is an error.}
+Open Targets sends in one answer. A number given as text, such as
+\code{"20"}, is read as that number. A value outside that range, or one that
+is not a single number, is an error.}
 
 \item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}, for example \code{throttle}.}
 }

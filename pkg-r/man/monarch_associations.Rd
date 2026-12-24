@@ -24,7 +24,9 @@ With more pages it is the page size, and up to \code{limit} times \code{max_page
 associations are returned.}
 
 \item{max_pages}{The most pages to read, which caps the number of requests.
-The default is 1, so one request is made.}
+The default is 1, so one request is made. \code{limit} and \code{max_pages} each
+take one number. A number given as text, such as \code{"200"}, is read as that
+number, and anything else is an error.}
 
 \item{...}{Passed to both \code{\link[biohttp:get_json]{biohttp::get_json()}} and
 \code{\link[biohttp:get_json_many]{biohttp::get_json_many()}}, so only an argument both take is accepted,

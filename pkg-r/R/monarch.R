@@ -29,6 +29,16 @@ MONARCH_GENE_PHENOTYPE <- "biolink:GeneToPhenotypicFeatureAssociation"
 # larger `limit`.
 MONARCH_PAGE_MAX <- 500L
 
+# The number in an argument that takes one number. A caller can pass it as
+# text, such as "200", which reads as the same number. NA for anything else:
+# more than one value, text that is not a number, a logical.
+monarch_as_number <- function(x) {
+  if (length(x) != 1 || !(is.numeric(x) || is.character(x))) {
+    return(NA_real_)
+  }
+  suppressWarnings(as.numeric(x))
+}
+
 # The envelope for a page after the first that did not come back. A 404 there
 # is a lost page, because the first page had rows, so it is an error. Any
 # other failure keeps its own status, so a timeout still reads as one.
@@ -306,7 +316,9 @@ monarch_search <- function(text, limit = 10, ...) {
 #'   With more pages it is the page size, and up to `limit` times `max_pages`
 #'   associations are returned.
 #' @param max_pages The most pages to read, which caps the number of requests.
-#'   The default is 1, so one request is made.
+#'   The default is 1, so one request is made. `limit` and `max_pages` each
+#'   take one number. A number given as text, such as `"200"`, is read as that
+#'   number, and anything else is an error.
 #' @param ... Passed to both [biohttp::get_json()] and
 #'   [biohttp::get_json_many()], so only an argument both take is accepted,
 #'   such as `throttle`, `timeout` or `headers`.
@@ -336,12 +348,8 @@ monarch_associations <- function(
     "entity",
     "Call this once per entity."
   )
-  if (
-    length(limit) != 1 ||
-      is.na(limit) ||
-      limit < 1 ||
-      limit > MONARCH_PAGE_MAX
-  ) {
+  limit <- monarch_as_number(limit)
+  if (is.na(limit) || limit < 1 || limit > MONARCH_PAGE_MAX) {
     stop(
       "limit has to be between 1 and ",
       MONARCH_PAGE_MAX,
@@ -349,7 +357,8 @@ monarch_associations <- function(
       call. = FALSE
     )
   }
-  if (length(max_pages) != 1 || is.na(max_pages) || max_pages < 1) {
+  max_pages <- monarch_as_number(max_pages)
+  if (is.na(max_pages) || max_pages < 1) {
     stop("max_pages has to be 1 or more", call. = FALSE)
   }
   if (biohttp::is_blank(entity)) {

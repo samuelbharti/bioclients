@@ -159,7 +159,42 @@ test_that("a limit below 1 or not one number is refused before any request", {
   expect_error(hpo_search("seizure", limit = c(5, 10)), "limit")
   expect_error(hpo_search("seizure", limit = NA), "limit")
   expect_error(hpo_search("seizure", limit = "ten"), "limit")
+  expect_error(hpo_search("seizure", limit = "0"), "limit")
+  expect_error(hpo_search("seizure", limit = TRUE), "limit")
+  expect_error(hpo_search("seizure", limit = NULL), "limit")
   expect_identical(calls, 0L)
+})
+
+test_that("a limit given as text is read as the number", {
+  reset_transport()
+  urls <- character()
+  httr2::local_mocked_responses(function(req) {
+    urls <<- c(urls, req$url)
+    mock_json('{"terms":[{"id":"HP:0001250","name":"Seizure"}],"totalCount":1}')
+  })
+
+  res <- hpo_search("seizure", limit = "10")
+  hpo_search("seizure", limit = "500")
+
+  expect_identical(res$status, "ok")
+  expect_match(urls[1], "limit=10(&|$)")
+  expect_match(urls[2], "limit=100(&|$)")
+})
+
+test_that("fewer than 100 terms read of 100 or more says to raise limit", {
+  # The fixture has 3 terms and a totalCount of 100.
+  reset_transport()
+  fixture <- read_fixture_text("hpo_search_seizure.json")
+  httr2::local_mocked_responses(function(req) mock_json(fixture))
+
+  res <- hpo_search("seizure", limit = 3)
+
+  expect_match(
+    res$detail,
+    "Raise `limit`, up to 100, to read more",
+    fixed = TRUE
+  )
+  expect_match(res$detail, "no more than 100 terms", fixed = TRUE)
 })
 
 test_that("a limit above 100 is sent as 100 and detail says more can match", {
@@ -238,7 +273,8 @@ test_that("a search that reads 100 terms says that more can match", {
 
   expect_identical(nrow(biohttp::body_or_null(res)), 100L)
   expect_match(res$detail, "read 100 of at least 100", fixed = TRUE)
-  expect_match(res$detail, "more terms can match", fixed = TRUE)
+  expect_match(res$detail, "more than 100 terms can match", fixed = TRUE)
+  expect_false(grepl("Raise", res$detail, fixed = TRUE))
 })
 
 test_that("a search that reads all its matches has no detail", {
