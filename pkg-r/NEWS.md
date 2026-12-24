@@ -1,4 +1,4 @@
-# bioclients (development version)
+# bioclients 0.2.1
 
 ## All clients
 
