@@ -50,8 +50,11 @@ UNIPROT_FEATURE_LABELS <- c(
 #' involved in the pathogenesis" is far weaker, and so is "The disease may be
 #' caused by variants affecting the gene". All arrive as `DISEASE` comments, so
 #' treating them alike would promote a speculative association to a causal
-#' one. `causal` carries the distinction, read from the note text: it is `TRUE`
-#' when the note says "caused by" without "may be" in front of it.
+#' one. `causal` carries the distinction, read from the first sentence of the
+#' note: it is `TRUE` when that sentence says "caused by" without "may be" in
+#' front of it. UniProt states the claim in the first sentence. A later
+#' sentence can say "caused by" about something else, such as the mechanism
+#' or variants in another gene, so it is not read.
 #'
 #' @param body A parsed UniProtKB entry.
 #'
@@ -97,13 +100,11 @@ uniprot_parse_diseases <- function(body) {
     } else {
       NA_character_
     }
-    note <- tolower(paste(
-      unlist(
-        biohttp::pluck_at(comment, "note", "texts") %||% list(),
-        use.names = FALSE
-      ),
-      collapse = " "
-    ))
+    texts <- col_chr(biohttp::pluck_at(comment, "note", "texts"), "value")
+    note <- paste(texts[!is.na(texts)], collapse = " ")
+    # The first sentence ends at the first full stop that a space follows, so
+    # the point in "3.3-kb" does not end it.
+    lead <- tolower(sub("\\.\\s.*$", "", note))
     rows[[length(rows) + 1L]] <- list(
       id = id,
       name = name,
@@ -112,8 +113,7 @@ uniprot_parse_diseases <- function(body) {
       ),
       mim = mim,
       # "may be caused by" also holds "caused by", and it is the weaker claim.
-      # A note with a plain "caused by" anywhere still counts as causal.
-      causal = grepl("(?<!may be )caused by", note, perl = TRUE)
+      causal = grepl("(?<!may be )caused by", lead, perl = TRUE)
     )
   }
   if (length(rows) == 0) {
@@ -214,7 +214,56 @@ uniprot_features_at <- function(features, position) {
   ]
 }
 
+# TRUE for an isoform accession such as P04637-2.
+uniprot_is_isoform <- function(accession) {
+  grepl("-[0-9]+$", accession)
+}
+
+# The accession of the entry an isoform belongs to: P04637 for P04637-2.
+uniprot_canonical <- function(accession) {
+  sub("-[0-9]+$", "", accession)
+}
+
+# The sentence that says why an inactive entry has no data, with the
+# accessions that replaced it. NULL for an active entry.
+#
+# UniProt answers a demerged or deleted accession with HTTP 200 and an entry
+# of type "Inactive" that has no comments.
+uniprot_inactive_detail <- function(body, accession) {
+  if (!identical(biohttp::pluck_at(body, "entryType"), "Inactive")) {
+    return(NULL)
+  }
+  reason <- biohttp::pluck_at(body, "inactiveReason")
+  type <- tolower(chr_at(reason, "inactiveReasonType"))
+  why <- chr_at(reason, "deletedReason")
+  moved <- as.character(unlist(biohttp::pluck_at(reason, "mergeDemergeTo")))
+  paste0(
+    accession,
+    " is no longer an active UniProt entry",
+    if (!is.na(type)) {
+      paste0(" (", type, if (!is.na(why)) paste0(": ", why), ")")
+    },
+    ".",
+    if (length(moved) > 0) {
+      paste0(
+        " UniProt replaced it with ",
+        paste(moved, collapse = ", "),
+        ". Call again with one of them."
+      )
+    }
+  )
+}
+
 #' Diseases UniProt curates for an accession
+#'
+#' @section Isoform and inactive accessions:
+#' UniProt keeps disease comments on the entry and returns none for an
+#' isoform accession such as `"P04637-2"`. That gives `no_data`, and `detail`
+#' names the entry accession to ask for.
+#'
+#' An accession UniProt has demerged or deleted, such as `"P62158"`, also
+#' gives `no_data`. `detail` says the entry is inactive, with UniProt's
+#' reason and the accessions that replaced it.
 #'
 #' @param accession One UniProt accession, for example `"P04637"`. An isoform
 #'   suffix (`"P04637-2"`) is kept and a trailing version (`"P15056.255"`, the
@@ -223,7 +272,9 @@ uniprot_features_at <- function(features, position) {
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
-#'   [uniprot_parse_diseases()].
+#'   [uniprot_parse_diseases()]. `no_data`, with the reason in `detail`, when
+#'   the entry curates no disease involvement, is inactive, or is asked for
+#'   by an isoform accession.
 #'
 #' @references
 #' The UniProt Consortium (2025). UniProt: the Universal Protein
@@ -258,10 +309,22 @@ uniprot_diseases <- function(accession, ...) {
   }
   parsed <- uniprot_parse_diseases(res$data)
   if (is.null(parsed)) {
+    detail <- uniprot_inactive_detail(res$data, cleaned)
+    if (is.null(detail) && uniprot_is_isoform(cleaned)) {
+      detail <- paste0(
+        "UniProt keeps disease comments on the entry and returns none for ",
+        "the isoform accession ",
+        cleaned,
+        ". Call uniprot_diseases(\"",
+        uniprot_canonical(cleaned),
+        "\") for the entry."
+      )
+    }
     return(biohttp::status_no_data(
       source = "UniProt",
       http = res$http,
-      detail = paste0("UniProt curates no disease involvement for ", cleaned)
+      detail = detail %||%
+        paste0("UniProt curates no disease involvement for ", cleaned)
     ))
   }
   biohttp::status_ok(data = parsed, source = "UniProt", http = res$http)
@@ -271,13 +334,21 @@ uniprot_diseases <- function(accession, ...) {
 #'
 #' From the EBI Proteins API, which is a different host to [uniprot_diseases()].
 #'
+#' @section Isoform accessions:
+#' The Proteins API lists domains, regions and sites on the canonical
+#' accession. For an isoform accession such as `"P04637-2"` it answers with an
+#' empty list, which would read as a protein with no annotated features. So
+#' an isoform accession with no features gives `no_data`, and `detail` names
+#' the canonical accession. Positions there are in the canonical sequence.
+#'
 #' @inheritParams uniprot_diseases
 #' @param types Feature types to request. Defaults to the set that helps when
 #'   placing a variant in a protein's architecture.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
-#'   [uniprot_parse_features()].
+#'   [uniprot_parse_features()]. `no_data` for an isoform accession the
+#'   Proteins API returns no features for.
 #'
 #' @references
 #' Nightingale et al. (2017). The Proteins API: accessing key integrated
@@ -318,9 +389,20 @@ uniprot_features <- function(
   if (!isTRUE(res$ok)) {
     return(res)
   }
-  biohttp::status_ok(
-    data = uniprot_parse_features(res$data),
-    source = "EBI Proteins",
-    http = res$http
-  )
+  parsed <- uniprot_parse_features(res$data)
+  if (nrow(parsed) == 0 && uniprot_is_isoform(cleaned)) {
+    return(biohttp::status_no_data(
+      source = "EBI Proteins",
+      http = res$http,
+      detail = paste0(
+        "The Proteins API returned no features of these types for the ",
+        "isoform accession ",
+        cleaned,
+        ". It lists them on the canonical accession, ",
+        uniprot_canonical(cleaned),
+        "."
+      )
+    ))
+  }
+  biohttp::status_ok(data = parsed, source = "EBI Proteins", http = res$http)
 }
