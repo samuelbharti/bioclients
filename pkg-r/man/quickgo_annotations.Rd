@@ -33,10 +33,11 @@ A biohttp envelope whose \code{data} is the tibble described in
 \description{
 QuickGO sends its annotation lines in pages of at most 200. Every page is
 read, up to \code{max_pages}, and the lines from all pages are collapsed to one
-row per term. Pages left unread after \code{max_pages} do not fail the call:
-the result stays \code{ok}, and \code{detail} gives the number of lines read and the
-number QuickGO holds. A page after the first that fails makes the whole
-call fail, with that page's envelope.
+row per term. A term the gene product is annotated as not having is in the
+table too, with \code{negated = TRUE}. Pages left unread after \code{max_pages} do
+not fail the call: the result stays \code{ok}, and \code{detail} gives the number of
+lines read and the number QuickGO holds. A page after the first that fails
+makes the whole call fail, with that page's envelope.
 }
 \examples{
 \donttest{

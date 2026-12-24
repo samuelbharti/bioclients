@@ -23,9 +23,23 @@ Run VEP for a variant id
 
 The same caveat applies to \code{\link[=gnomad_frequency]{gnomad_frequency()}} and
 \code{\link[=clinvar_classification]{clinvar_classification()}}.
-\code{7:g.140753336A>T} and \code{7:g.140753336A>C} share \code{rs113488022}, so Ensembl may
-answer for more than one allele. The first record is used. Post coordinates
-with \code{\link[=vep_variants]{vep_variants()}} when the allele matters.
+\code{7:g.140753336A>T} and \code{7:g.140753336A>C} share \code{rs113488022}, so Ensembl
+answers for every alternate allele of the rsID in one record. The result
+covers all of them: \code{allele_string} lists the alleles, reference first,
+\code{consequences} has one row per transcript and allele, and its
+\code{variant_allele} column says which allele a row is for. \code{most_severe} is
+the most severe consequence over all the alleles. Filter \code{consequences} on
+\code{variant_allele} to read one allele, or post coordinates with
+\code{\link[=vep_variants]{vep_variants()}}.
+}
+
+\section{An rsID at several locations}{
+
+Ensembl sends one record per location. An rsID in the MHC, such as
+\code{rs9264942}, is on chromosome 6 and on alternate haplotypes of it, and each
+of those has its own alleles and consequences. The record on a reference
+chromosome (1 to 22, X, Y or MT) is the one returned. When no record is on
+a reference chromosome, the first one is returned.
 }
 
 \examples{

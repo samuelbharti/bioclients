@@ -14,13 +14,5 @@
     "isInDisease": true,
     "speciesName": "Homo sapiens",
     "schemaClass": "Pathway"
-  },
-  {
-    "stId": "R-HSA-9013149",
-    "displayName": "RAC1 GTPase cycle",
-    "name": ["RAC1 GTPase cycle"],
-    "isInDisease": false,
-    "speciesName": "Homo sapiens",
-    "schemaClass": "Pathway"
   }
 ]

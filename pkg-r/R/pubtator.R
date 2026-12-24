@@ -10,10 +10,123 @@
 # as `no_data`, because IMPC may never have phenotyped the gene; PubTator has
 # searched the whole corpus either way.
 #
+# PubTator's id for a gene is not always its symbol in upper case. A hyphen
+# in the name is an underscore in the id, so HLA-B is @GENE_HLA_B, and
+# @GENE_HLA-B counts 0. Some genes go by another name: MT-CO1 is @GENE_COX1.
+# So a symbol is first sent to the entity lookup, entity/autocomplete/, which
+# lists genes whose name or synonym starts with the text, and the search uses
+# the id of the gene whose name is the symbol. The lookup sends at most 100
+# entities and answers a larger `limit` with an array holding one message.
+# For a text it knows no gene for, it sends an empty array.
+#
+# An id built from a symbol, such as @GENE_TP53, counts the articles for the
+# gene of that name in every species. An id built from an Entrez id, such as
+# @GENE_7157, counts those for that one gene, so the count is smaller:
+# 286059 against 291462 for TP53 on 2026-12-23.
+#
 # Endpoint: https://www.ncbi.nlm.nih.gov/research/pubtator3-api
 
 PUBTATOR_URL <- "https://www.ncbi.nlm.nih.gov/research/pubtator3-api"
 PUBTATOR_WEB <- "https://www.ncbi.nlm.nih.gov/research/pubtator3"
+
+# The most entities the lookup sends in one answer.
+PUBTATOR_LOOKUP_MAX <- 100L
+
+# An Entrez id as text. A whole number of 1 or more is written in full,
+# because as.character() writes 100000 as "1e+05". Any other number, such as
+# the 0 or -1 a table can use for "no id", is no id and gives "", the same
+# as text that is not all digits. Text passes through, trimmed.
+pubtator_entrez <- function(entrez) {
+  if (is.numeric(entrez) && length(entrez) == 1 && !is.na(entrez)) {
+    if (!is.finite(entrez) || entrez < 1 || entrez != round(entrez)) {
+      return("")
+    }
+    return(sprintf("%.0f", entrez))
+  }
+  trimws(as.character(entrez %||% ""))
+}
+
+# Look a gene symbol up in PubTator's entity list. Returns a list with one of:
+# `entity`, the id to search, with `listed` saying whether the lookup named
+# the gene, or `envelope`, the result to return when the lookup failed or
+# PubTator has no gene of that name.
+pubtator_lookup <- function(symbol, ...) {
+  res <- biohttp::get_json(
+    PUBTATOR_URL,
+    path = "entity/autocomplete/",
+    query = list(query = symbol, concept = "gene", limit = PUBTATOR_LOOKUP_MAX),
+    source = "PubTator3",
+    ...
+  )
+  if (!isTRUE(res$ok)) {
+    # The lookup answers 200 and an empty array for a text it knows no gene
+    # for, so a 404, which biohttp calls no_data, is a failed lookup.
+    if (identical(res$status, "no_data")) {
+      res <- biohttp::status_error(
+        source = "PubTator3",
+        http = res$http,
+        error = res$error,
+        detail = paste0(
+          "PubTator3's gene lookup for ",
+          symbol,
+          " failed: ",
+          res$detail %||% res$status
+        )
+      )
+    }
+    return(list(envelope = res))
+  }
+  body <- if (is.list(res$data)) res$data else as.list(res$data)
+  hits <- Filter(
+    function(hit) {
+      is.list(hit) && !biohttp::is_blank(chr_at(hit, "_id")[1])
+    },
+    body
+  )
+  if (length(hits) < length(body) || !is.null(names(body))) {
+    said <- unlist(body, use.names = FALSE)
+    return(list(
+      envelope = biohttp::status_error(
+        source = "PubTator3",
+        http = res$http,
+        error = "PubTator3's gene lookup sent an answer the client cannot read.",
+        detail = paste0(
+          "the gene lookup for ",
+          symbol,
+          " did not send a list of entities",
+          if (is.character(said)) paste0(": ", paste(said, collapse = " "))
+        )
+      )
+    ))
+  }
+  named <- tolower(col_chr(hits, "name")) %in% tolower(symbol)
+  if (any(named)) {
+    return(list(entity = chr_at(hits[[which(named)[1]]], "_id"), listed = TRUE))
+  }
+  if (length(hits) < PUBTATOR_LOOKUP_MAX) {
+    return(list(envelope = pubtator_no_gene(symbol, res$http)))
+  }
+  # A full list may have cut the gene off, so the symbol is searched under
+  # the id its name would have: upper case, a hyphen written as an underscore.
+  list(
+    entity = paste0("@GENE_", gsub("-", "_", toupper(symbol), fixed = TRUE)),
+    listed = FALSE
+  )
+}
+
+# The no_data result for a symbol PubTator has no gene for.
+pubtator_no_gene <- function(symbol, http) {
+  biohttp::status_no_data(
+    source = "PubTator3",
+    http = http,
+    detail = paste0(
+      "PubTator3 lists no gene named ",
+      symbol,
+      ". It can file a gene under another name, as it files MT-CO1 under ",
+      "COX1, so give the Entrez id to count by id."
+    )
+  )
+}
 
 #' Build the PubTator3 entity token for a gene
 #'
@@ -21,8 +134,18 @@ PUBTATOR_WEB <- "https://www.ncbi.nlm.nih.gov/research/pubtator3"
 #' back to the symbol. Exported because the token is what appears in
 #' `source_id`, so a caller reconstructing a citation needs the same rule.
 #'
+#' Needs no network, so the token for a symbol is the symbol in upper case.
+#' That is PubTator's id for most genes and not for all: it writes HLA-B as
+#' `@GENE_HLA_B` and files MT-CO1 under `@GENE_COX1`.
+#' [pubtator_gene_literature()] looks the id up, and returns the one it
+#' searched in `entity`.
+#'
 #' @param symbol A gene symbol.
 #' @param entrez An NCBI Gene id. Used in preference to `symbol` when present.
+#'   A number is written in full, so `100000` gives `"@GENE_100000"`. A value
+#'   that is no id is ignored and the symbol is used: a number that is not a
+#'   whole number of 1 or more, such as `0`, `-1` or `7157.5`, and text that
+#'   is not all digits or is `"0"`.
 #'
 #' @return A single string such as `"@GENE_7157"`, or `NULL` when neither
 #'   argument is usable.
@@ -35,8 +158,9 @@ PUBTATOR_WEB <- "https://www.ncbi.nlm.nih.gov/research/pubtator3"
 #'
 #' @export
 pubtator_entity <- function(symbol = NULL, entrez = NULL) {
-  id <- trimws(as.character(entrez %||% ""))
-  if (length(id) == 1 && !is.na(id) && grepl("^[0-9]+$", id)) {
+  id <- pubtator_entrez(entrez)
+  # All digits and not all zeros: 0 is no gene's id.
+  if (length(id) == 1 && !is.na(id) && grepl("^[0-9]*[1-9][0-9]*$", id)) {
     return(paste0("@GENE_", id))
   }
   cleaned <- clean_symbol(symbol)
@@ -119,15 +243,44 @@ pubtator_parse_results <- function(body) {
 
 #' Articles PubTator3 has tagged with a gene
 #'
-#' @param symbol A gene symbol.
+#' Give the Entrez id when it is known. With an id the call makes one request
+#' and counts the articles tagged with that one gene, which is the human gene
+#' when the id is a human one.
+#'
+#' With a symbol alone the call makes two requests. The first asks
+#' PubTator's entity lookup for the gene whose name is the symbol, without
+#' regard to case, and the second searches the id that gene has. PubTator's
+#' id is not always the symbol: HLA-B is `@GENE_HLA_B`. An id found by name
+#' covers the gene of that name in every species, so the count for a symbol
+#' is larger than the count for the Entrez id of the human gene.
+#'
+#' When PubTator has no gene of that name the result is `no_data`, and
+#' `detail` says so. This happens for an alias, such as MLL for KMT2A, and for
+#' a gene PubTator files under another name: MT-CO1 is `@GENE_COX1`. The
+#' Entrez id finds these. The lookup lists at most 100 genes that start with
+#' the text. When it lists 100 and none has the name, which happens for a
+#' symbol of one or two letters, the symbol is searched under the id its name
+#' would have, and a count of 0 there is `no_data` too.
+#'
+#' @section Rate limit:
+#' No `throttle` is set by default. A call with a symbol alone sends two
+#' requests, so a loop over symbols sends two per gene. In a long run, pass
+#' a `throttle` through `...` to space the requests out, or give Entrez ids,
+#' which take one request each.
+#'
+#' @param symbol A gene symbol. Used when `entrez` is not given.
 #' @param entrez An NCBI Gene id, preferred over `symbol`. `@GENE_7157` names
-#'   TP53 by its Entrez id, while `@GENE_TP53` relies on PubTator resolving the
-#'   symbol, which can go wrong for an alias. [mygene_gene()] returns the id.
+#'   TP53 by its Entrez id, and no lookup by name is needed.
+#'   [mygene_gene()] returns the id. A value that is no id, such as `0`, `-1`
+#'   or text that is not all digits, is ignored and the symbol is used.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
-#' @return A biohttp envelope whose `data` is a list of `count`, `entity`,
-#'   `results` (the tibble from [pubtator_parse_results()], which may be
-#'   `NULL`), and `source_url`. A count of 0 is `ok`, not `no_data`.
+#' @return A biohttp envelope whose `data` is a list of `count`, `entity`
+#'   (the id that was searched), `results` (the tibble from
+#'   [pubtator_parse_results()], which may be `NULL`), and `source_url`. A
+#'   count of 0 is `ok`, not `no_data`, for an Entrez id and for a symbol
+#'   PubTator lists a gene for. `no_data` when no usable symbol or id was
+#'   given, or when PubTator has no gene named for the symbol.
 #'
 #' @references
 #' Wei et al. (2024). PubTator 3.0: an AI-powered literature resource for
@@ -143,12 +296,23 @@ pubtator_parse_results <- function(body) {
 #'
 #' @export
 pubtator_gene_literature <- function(symbol = NULL, entrez = NULL, ...) {
-  entity <- pubtator_entity(symbol, entrez)
+  entity <- pubtator_entity(NULL, entrez)
+  listed <- TRUE
+  cleaned <- NULL
   if (is.null(entity)) {
-    return(biohttp::status_no_data(
-      source = "PubTator3",
-      detail = "no usable gene symbol or Entrez id was supplied"
-    ))
+    cleaned <- clean_symbol(symbol)
+    if (is.null(cleaned)) {
+      return(biohttp::status_no_data(
+        source = "PubTator3",
+        detail = "no usable gene symbol or Entrez id was supplied"
+      ))
+    }
+    found <- pubtator_lookup(cleaned, ...)
+    if (!is.null(found$envelope)) {
+      return(found$envelope)
+    }
+    entity <- found$entity
+    listed <- found$listed
   }
   res <- biohttp::get_json(
     PUBTATOR_URL,
@@ -169,6 +333,11 @@ pubtator_gene_literature <- function(symbol = NULL, entrez = NULL, ...) {
       http = res$http,
       detail = "PubTator3 returned no count"
     ))
+  }
+  # The lookup did not name the gene, and no article is tagged with the id
+  # built from the symbol, so nothing shows that PubTator has this gene.
+  if (!listed && count == 0L) {
+    return(pubtator_no_gene(cleaned, res$http))
   }
   biohttp::status_ok(
     data = list(

@@ -33,8 +33,9 @@ A biohttp envelope whose \code{data} is a tibble with one row per entry
 in \code{variant_ids}, in the same order: the columns of
 \code{\link[=gnomad_parse_variant]{gnomad_parse_variant()}} plus \code{status}. \code{status} is \code{"ok"} for a row
 whose chunk was answered, the failing envelope's status for a row whose
-chunk failed, and \code{"no_data"} for a blank or malformed id, which is never
-sent. \code{variant_id} is the caller's id with surrounding spaces trimmed.
+chunk failed, and \code{"no_data"} for a blank, malformed or mitochondrial id,
+which is never sent. \code{variant_id} is the caller's id with surrounding
+spaces trimmed.
 When every chunk failed, the first failing envelope comes back instead
 of a table. \code{no_data} when no id has the right shape.
 }
@@ -66,6 +67,15 @@ for the chromosome, digits for the position, and only A, C, G or T in each
 allele, in either case. An id of any other shape gets a row of \code{NA} with
 status \code{"no_data"} and is never sent, because the batched query carries
 each id in its text.
+}
+
+\section{Mitochondrial variants}{
+
+gnomAD keeps mitochondrial variants in a separate table, with heteroplasmy
+counts in place of allele counts, and this client does not read it. An id
+on chromosome \code{M} or \code{MT} gets a row of \code{NA} with status \code{"no_data"} and is
+never sent. The envelope's \code{detail} says how many ids that was. When every
+usable id is mitochondrial, the envelope is \code{no_data} with the same reason.
 }
 
 \examples{

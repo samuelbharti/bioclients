@@ -8,8 +8,8 @@ opentargets_drugs(ensembl_id, ...)
 }
 \arguments{
 \item{ensembl_id}{One Ensembl gene id, for example \code{"ENSG00000141510"}. A
-versioned id such as \code{"ENSG00000141510.17"} is sent without its version.
-More than one value is an error.}
+versioned id such as \code{"ENSG00000141510.17"} is sent without its version,
+and a lower-case id is sent upper-case. More than one value is an error.}
 
 \item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}, for example \code{throttle}.}
 }
@@ -18,7 +18,9 @@ A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=opentargets_parse_drugs]{opentargets_parse_drugs()}}.
 }
 \description{
-Takes an Ensembl gene id, the same as \code{\link[=opentargets_gene_diseases]{opentargets_gene_diseases()}}.
+Takes an Ensembl gene id, the same as \code{\link[=opentargets_gene_diseases]{opentargets_gene_diseases()}}. An id
+Open Targets does not know is \code{no_data}, and \code{detail} says that the id is
+not known.
 }
 \examples{
 \donttest{

@@ -1,0 +1,16 @@
+[
+  {
+    "ENSP00000253577": {"name":"ABCB7","source":"MedlinePlus","evidence":"CURATED","score":5.0,"explicit":false,"url":"https://medlineplus.gov/genetics/condition/chronic-myeloid-leukemia"},
+    "ENSP00000253577": {"name":"ABCB7","source":"MedlinePlus","evidence":"CURATED","score":5.0,"explicit":false,"url":"https://medlineplus.gov/genetics/condition/dermatofibrosarcoma-protuberans"},
+    "ENSP00000253577": {"name":"ABCB7","source":"MedlinePlus","evidence":"CURATED","score":5.0,"explicit":false,"url":"https://medlineplus.gov/genetics/condition/ewing-sarcoma"},
+    "ENSP00000227507": {"name":"CCND1","source":"MedlinePlus","evidence":"CURATED","score":5.0,"explicit":false,"url":"https://medlineplus.gov/genetics/condition/multiple-myeloma"},
+    "ENSP00000245414": {"name":"IRF1","source":"MedlinePlus","evidence":"CURATED","score":5.0,"explicit":false,"url":"https://medlineplus.gov/genetics/condition/lung-cancer"},
+    "ENSP00000226382": {"name":"PHOX2B","source":"MedlinePlus","evidence":"CURATED","score":5.0,"explicit":false,"url":"https://medlineplus.gov/genetics/condition/neuroblastoma"},
+    "ENSP00000167586": {"name":"KRT14","source":"AmyCo","evidence":"CURATED","score":4.0,"explicit":false,"url":"http://83.212.109.111:8084/amyco/47"},
+    "ENSP00000227507": {"name":"CCND1","source":"UniProtKB-KW","evidence":"CURATED","score":4.0,"explicit":false,"url":"https://www.uniprot.org/uniprot/CCND1_HUMAN"},
+    "ENSP00000245414": {"name":"IRF1","source":"UniProtKB-KW","evidence":"CURATED","score":4.0,"explicit":false,"url":"https://www.uniprot.org/uniprot/IRF1_HUMAN"},
+    "ENSP00000167586": {"name":"KRT14","source":"AmyCo","evidence":"CURATED","score":3.0,"explicit":false,"url":"http://83.212.109.111:8084/amyco/57"},
+    "ENSP00000167586": {"name":"KRT14","source":"AmyCo","evidence":"CURATED","score":3.0,"explicit":false,"url":"http://83.212.109.111:8084/amyco/58"}
+  },
+  false
+]

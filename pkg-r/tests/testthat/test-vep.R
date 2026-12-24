@@ -588,6 +588,201 @@ test_that("a MANE Select tie keeps the first listed", {
   expect_identical(vep_parse_element(element)$gene, "A")
 })
 
+test_that("MANE Plus Clinical is reported when MANE Select only sits near the site", {
+  # 9-21994300-A-T is a missense variant in exon 1 beta of CDKN2A. The only
+  # MANE transcript of CDKN2A at the site is its MANE Plus Clinical
+  # transcript, and the one MANE Select transcript there is upstream of
+  # CDKN2B-AS1. The reply is trimmed to five of its 31 transcripts.
+  body <- read_fixture("vep_cdkn2a_exon1beta.json")
+  expect_identical(body[[1]]$input, "9 21994300 . A T . . .")
+  out <- vep_parse_batch(body, vep_key("9", 21994300, "A", "T"))
+
+  expect_identical(out$gene, "CDKN2A")
+  expect_identical(out$consequence, "missense_variant")
+  expect_identical(out$transcript, "ENST00000579755")
+  expect_identical(out$mane_plus_clinical, "NM_058195.4")
+  # `mane` is the MANE Select id, and this transcript has none.
+  expect_true(is.na(out$mane))
+})
+
+test_that("a variant coding on MANE Select stays there when MANE Plus Clinical is more severe", {
+  # 9-21971098-C-A is in exon 2 of CDKN2A, which the two MANE transcripts
+  # read in two reading frames: synonymous on MANE Select (p16) and
+  # stop_gained on MANE Plus Clinical (p14ARF). The reply is trimmed to four
+  # of its transcripts.
+  body <- read_fixture("vep_cdkn2a_exon2.json")
+  expect_identical(body[[1]]$input, "9 21971098 . C A . . .")
+  expect_identical(body[[1]]$most_severe_consequence, "stop_gained")
+  out <- vep_parse_batch(body, vep_key("9", 21971098, "C", "A"))
+
+  expect_identical(out$gene, "CDKN2A")
+  expect_identical(out$transcript, "ENST00000304494")
+  expect_identical(out$consequence, "synonymous_variant")
+  expect_identical(out$mane, "NM_000077.5")
+  expect_true(is.na(out$mane_plus_clinical))
+})
+
+test_that("a MANE Select intron hit gives way to a more severe MANE Plus Clinical hit", {
+  # 12-25215521-G-A is in exon 4A of KRAS, which only the MANE Plus Clinical
+  # transcript has: stop_gained there, intron_variant on MANE Select. The
+  # reply is trimmed to the two MANE transcripts.
+  body <- read_fixture("vep_kras_exon4a.json")
+  expect_identical(body[[1]]$input, "12 25215521 . G A . . .")
+  out <- vep_parse_batch(body, vep_key("12", 25215521, "G", "A"))
+
+  expect_identical(out$gene, "KRAS")
+  expect_identical(out$transcript, "ENST00000256078")
+  expect_identical(out$consequence, "stop_gained")
+  expect_identical(out$mane_plus_clinical, "NM_033360.4")
+  expect_true(is.na(out$mane))
+})
+
+test_that("a MANE Select splice region hit in an intron gives way to MANE Plus Clinical", {
+  # 3-38579495-G-A is SCN5A p.Gln1077Ter on the MANE Plus Clinical
+  # transcript. On MANE Select it is a splice region position in an intron,
+  # and splice_region_variant ranks ahead of coding_sequence_variant, so the
+  # rank of the term cannot say that the variant is outside the coding
+  # sequence. The reply is trimmed to the two MANE transcripts.
+  body <- read_fixture("vep_scn5a_splice_region.json")
+  element <- body[[1]]
+  expect_identical(element$input, "3 38579495 . G A . . .")
+  select <- Filter(
+    function(tc) !is.null(tc$mane_select),
+    element$transcript_consequences
+  )[[1]]
+  expect_identical(
+    unlist(select$consequence_terms),
+    c(
+      "splice_region_variant",
+      "splice_polypyrimidine_tract_variant",
+      "intron_variant"
+    )
+  )
+  expect_null(select$cds_start)
+  expect_null(select$cds_end)
+
+  out <- vep_parse_batch(body, vep_key("3", 38579495, "G", "A"))
+  expect_identical(out$gene, "SCN5A")
+  expect_identical(out$transcript, "ENST00000413689")
+  expect_identical(out$consequence, "stop_gained")
+  expect_identical(out$mane_plus_clinical, "NM_001099404.2")
+  expect_true(is.na(out$mane))
+})
+
+test_that("a consequence is in the coding sequence by its cds fields or its terms", {
+  inside <- function(...) vep_in_coding_sequence(list(...))
+  # VEP sends both fields, or one of them for a deletion across an exon edge.
+  expect_true(inside(cds_start = 215, cds_end = 215))
+  expect_true(inside(
+    cds_end = 454,
+    consequence_terms = list("splice_acceptor_variant", "intron_variant")
+  ))
+  expect_true(inside(
+    cds_start = 3840,
+    consequence_terms = list("splice_donor_variant", "intron_variant")
+  ))
+  # An element saved without the fields is read by its terms.
+  expect_true(inside(consequence_terms = list("synonymous_variant")))
+  expect_true(inside(
+    consequence_terms = list("splice_region_variant", "synonymous_variant")
+  ))
+  expect_true(inside(consequence_terms = list("coding_sequence_variant")))
+  # Splice terms rank ahead of coding_sequence_variant and say nothing here.
+  expect_false(inside(
+    consequence_terms = list("splice_region_variant", "intron_variant")
+  ))
+  expect_false(inside(consequence_terms = list("splice_acceptor_variant")))
+  expect_false(inside(consequence_terms = list("splice_donor_variant")))
+  expect_false(inside(consequence_terms = list("5_prime_UTR_variant")))
+  expect_false(inside(consequence_terms = list("intron_variant")))
+  expect_false(inside(gene_symbol = "A"))
+})
+
+# One MANE Select and one MANE Plus Clinical transcript with the given terms.
+vep_mane_pair <- function(select_term, plus_term) {
+  list(
+    transcript_consequences = list(
+      list(
+        gene_symbol = "PLUS",
+        consequence_terms = list(plus_term),
+        mane_plus_clinical = "NM_2"
+      ),
+      list(
+        gene_symbol = "SELECT",
+        consequence_terms = list(select_term),
+        mane_select = "NM_1"
+      )
+    )
+  )
+}
+
+test_that("MANE Plus Clinical replaces MANE Select only from outside a coding sequence", {
+  pick <- function(select_term, plus_term) {
+    vep_pick_transcript(vep_mane_pair(select_term, plus_term))$gene_symbol
+  }
+  # Outside a coding sequence, and MANE Plus Clinical is more severe.
+  expect_identical(pick("intron_variant", "stop_gained"), "PLUS")
+  expect_identical(pick("5_prime_UTR_variant", "missense_variant"), "PLUS")
+  expect_identical(pick("3_prime_UTR_variant", "missense_variant"), "PLUS")
+  expect_identical(
+    pick("non_coding_transcript_exon_variant", "missense_variant"),
+    "PLUS"
+  )
+  expect_identical(pick("downstream_gene_variant", "intron_variant"), "PLUS")
+  # In a coding sequence, whatever MANE Plus Clinical says.
+  expect_identical(pick("synonymous_variant", "stop_gained"), "SELECT")
+  expect_identical(pick("missense_variant", "stop_gained"), "SELECT")
+  expect_identical(pick("coding_sequence_variant", "stop_gained"), "SELECT")
+  # Outside a coding sequence, and MANE Plus Clinical is no more severe.
+  expect_identical(pick("intron_variant", "intron_variant"), "SELECT")
+  expect_identical(pick("3_prime_UTR_variant", "intron_variant"), "SELECT")
+  # A splice region position is outside the coding sequence unless VEP gives
+  # it a coding position.
+  expect_identical(pick("splice_region_variant", "stop_gained"), "PLUS")
+  expect_identical(pick("splice_region_variant", "intron_variant"), "SELECT")
+  exonic <- vep_mane_pair("splice_region_variant", "stop_gained")
+  exonic$transcript_consequences[[2]]$cds_start <- 3229L
+  expect_identical(vep_pick_transcript(exonic)$gene_symbol, "SELECT")
+})
+
+test_that("with no MANE Select transcript, MANE Plus Clinical wins over the rest", {
+  element <- list(
+    most_severe_consequence = "stop_gained",
+    transcript_consequences = list(
+      list(gene_symbol = "A", consequence_terms = list("stop_gained")),
+      list(
+        gene_symbol = "B",
+        consequence_terms = list("intron_variant"),
+        mane_plus_clinical = "NM_1"
+      ),
+      list(
+        gene_symbol = "C",
+        consequence_terms = list("missense_variant"),
+        mane_plus_clinical = "NM_2"
+      ),
+      list(
+        gene_symbol = "D",
+        consequence_terms = list("missense_variant"),
+        mane_plus_clinical = "NM_3"
+      )
+    )
+  )
+  out <- vep_parse_element(element)
+  # The most severe of the MANE Plus Clinical ones, the first listed on a tie.
+  expect_identical(out$gene, "C")
+  expect_identical(out$mane_plus_clinical, "NM_2")
+  expect_true(is.na(out$mane))
+})
+
+test_that("a MANE Select pick has no MANE Plus Clinical id", {
+  body <- read_fixture("vep_region.json")
+  out <- vep_parse_element(body[[1]])
+
+  expect_false(is.na(out$mane))
+  expect_true(is.na(out$mane_plus_clinical))
+  expect_true("mane_plus_clinical" %in% names(vep_empty_row()))
+})
+
 test_that("a MANE Select transcript with an unknown term ranks last", {
   element <- list(
     most_severe_consequence = "intron_variant",
@@ -902,4 +1097,559 @@ test_that("vep_variants_all applies a default throttle for VEP's host", {
   captured <- "unset"
   vep_variants_all("1", 1, "A", "T", throttle = NULL)
   expect_null(captured)
+})
+
+# --- Trap: the mitochondrion is MT -------------------------------------------
+
+test_that("M and chrM are sent as MT", {
+  # VEP answers intergenic_variant for a variant sent on `M`, with no error.
+  # MT is the name Ensembl uses.
+  expect_identical(vep_region("chrM", 3243, "A", "G"), "MT 3243 . A G . . .")
+  expect_identical(vep_region("M", 3243, "A", "G"), "MT 3243 . A G . . .")
+  expect_identical(vep_region("MT", 3243, "A", "G"), "MT 3243 . A G . . .")
+  # The key keeps the form the caller wrote.
+  expect_identical(vep_key("chrM", 3243, "A", "G"), "M-3243-A-G")
+})
+
+test_that("a variant written as chrM gets the MT result under its own key", {
+  # The reply to `MT 3243 . A G . . .`, the MELAS variant in MT-TL1.
+  body <- read_fixture("vep_region_mt.json")
+  expect_identical(body[[1]]$input, "MT 3243 . A G . . .")
+
+  out <- vep_parse_batch(body, vep_key("chrM", 3243, "A", "G"))
+  expect_identical(out$key, "M-3243-A-G")
+  expect_identical(out$gene, "MT-TL1")
+  expect_identical(out$consequence, "non_coding_transcript_exon_variant")
+})
+
+test_that("vep_variants lines a chrM row up with the caller's input", {
+  reset_transport()
+  fixture <- readLines(
+    testthat::test_path("fixtures", "vep_region_mt.json"),
+    warn = FALSE
+  )
+  sent <- NULL
+  httr2::local_mocked_responses(function(req) {
+    sent <<- req$body$data
+    mock_json(paste(fixture, collapse = ""))
+  })
+
+  res <- vep_variants("chrM", 3243, "A", "G")
+
+  expect_identical(sent$variants, list("MT 3243 . A G . . ."))
+  expect_true(res$ok)
+  expect_null(res$detail)
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$key, vep_key("chrM", 3243, "A", "G"))
+  expect_identical(out$gene, "MT-TL1")
+})
+
+test_that("vep_variants_all sends M, chrM and MT once and fills every row", {
+  reset_transport()
+  fixture <- readLines(
+    testthat::test_path("fixtures", "vep_region_mt.json"),
+    warn = FALSE
+  )
+  sent <- list()
+  httr2::local_mocked_responses(function(req) {
+    sent <<- c(sent, list(req$body$data$variants))
+    mock_json(paste(fixture, collapse = ""))
+  })
+
+  chrom <- c("chrM", "MT", "M")
+  res <- vep_variants_all(chrom, rep(3243, 3), rep("A", 3), rep("G", 3))
+
+  expect_identical(sent, list(list("MT 3243 . A G . . .")))
+  expect_true(res$ok)
+  expect_null(res$detail)
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$key, vep_key(chrom, 3243, "A", "G"))
+  expect_identical(out$key, c("M-3243-A-G", "MT-3243-A-G", "M-3243-A-G"))
+  expect_identical(out$gene, rep("MT-TL1", 3))
+  expect_identical(out$status, rep("ok", 3))
+})
+
+# --- REVEL on another transcript of the gene ---------------------------------
+
+test_that("REVEL is read from a transcript with the same amino acid change", {
+  # BRAF V600E with REVEL=1. VEP puts REVEL on ENST00000288602 and leaves it
+  # off the MANE Select transcript, ENST00000646891. Both report V/E.
+  body <- read_fixture("vep_revel_braf.json")
+  picked <- vep_pick_transcript(body[[1]])
+  expect_identical(picked$transcript_id, "ENST00000646891")
+  expect_null(picked$revel)
+
+  out <- vep_parse_element(body[[1]])
+  expect_identical(out$transcript, "ENST00000646891")
+  expect_identical(out$amino_acids, "V/E")
+  expect_equal(out$revel, 0.931)
+})
+
+test_that("REVEL is not taken from another gene or another amino acid change", {
+  element <- list(
+    most_severe_consequence = "missense_variant",
+    transcript_consequences = list(
+      list(
+        gene_id = "ENSG1",
+        amino_acids = "V/E",
+        consequence_terms = list("missense_variant"),
+        mane_select = "NM_1"
+      ),
+      list(gene_id = "ENSG2", amino_acids = "V/E", revel = 0.9),
+      list(gene_id = "ENSG1", amino_acids = "G/R", revel = 0.8),
+      list(gene_id = "ENSG1", revel = 0.7)
+    )
+  )
+  expect_true(is.na(vep_parse_element(element)$revel))
+
+  # The picked transcript's own score is used when it has one.
+  element$transcript_consequences[[1]]$revel <- 0.1
+  element$transcript_consequences[[5]] <- list(
+    gene_id = "ENSG1",
+    amino_acids = "V/E",
+    revel = 0.6
+  )
+  expect_equal(vep_parse_element(element)$revel, 0.1)
+})
+
+# --- Trap: VEP drops an input it cannot read ---------------------------------
+
+# Five variants went out and three elements came back: VEP sent nothing for
+# chromosome 99 or for the <DEL> allele, and an element with the consequence
+# "?" and no transcripts for the "*" allele.
+vep_unread_inputs <- function() {
+  list(
+    chrom = c("7", "99", "7", "7", "17"),
+    pos = c(140753336, 100, 140753336, 140753336, 7676154),
+    ref = c("A", "A", "A", "A", "G"),
+    alt = c("T", "T", "<DEL>", "*", "C")
+  )
+}
+
+test_that("vep_variants says how many variants VEP gave no result for", {
+  reset_transport()
+  fixture <- readLines(
+    testthat::test_path("fixtures", "vep_region_unread.json"),
+    warn = FALSE
+  )
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste(fixture, collapse = ""))
+  })
+
+  v <- vep_unread_inputs()
+  res <- vep_variants(v$chrom, v$pos, v$ref, v$alt)
+
+  expect_true(res$ok)
+  # The "*" allele counts too: its element holds no result.
+  expect_match(res$detail, "VEP gave no result for 3 of 5 variants")
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$key, vep_key(v$chrom, v$pos, v$ref, v$alt))
+  expect_identical(out$gene, c("BRAF", NA, NA, NA, "TP53"))
+})
+
+test_that("vep_variants_all gives a variant with no result the status no_data", {
+  reset_transport()
+  fixture <- readLines(
+    testthat::test_path("fixtures", "vep_region_unread.json"),
+    warn = FALSE
+  )
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste(fixture, collapse = ""))
+  })
+
+  v <- vep_unread_inputs()
+  res <- vep_variants_all(v$chrom, v$pos, v$ref, v$alt)
+
+  expect_true(res$ok)
+  expect_match(res$detail, "VEP gave no result for 3 of 5 variants")
+  expect_false(grepl("failed", res$detail, fixed = TRUE))
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$key, vep_key(v$chrom, v$pos, v$ref, v$alt))
+  expect_identical(out$gene, c("BRAF", NA, NA, NA, "TP53"))
+  expect_identical(out$status, c("ok", "no_data", "no_data", "no_data", "ok"))
+  expect_false("chunk_failed" %in% names(out))
+})
+
+test_that("an element with the consequence ? is not an answer", {
+  body <- read_fixture("vep_region_unread.json")
+  keys <- vep_key("7", 140753336, "A", c("T", "*"))
+
+  expect_identical(vep_answered(body, keys), c(TRUE, FALSE))
+})
+
+test_that("the detail counts a failed chunk next to the variants with no result", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  # Three chunks of two, two and one. The first is answered without its
+  # second variant, the second fails, the third is answered in full.
+  httr2::local_mocked_responses(function(req) {
+    inputs <- unlist(req$body$data$variants, use.names = FALSE)
+    if (any(grepl("^1 3 ", inputs))) {
+      return(httr2::response(status_code = 500))
+    }
+    elements <- lapply(inputs[!grepl("^1 2 ", inputs)], function(input) {
+      list(
+        input = input,
+        most_severe_consequence = "missense_variant",
+        transcript_consequences = list(list(
+          gene_symbol = "GENE",
+          consequence_terms = list("missense_variant")
+        ))
+      )
+    })
+    mock_json(jsonlite::toJSON(elements, auto_unbox = TRUE))
+  })
+
+  res <- vep_variants_all(
+    rep("1", 5),
+    1:5,
+    rep("A", 5),
+    rep("T", 5),
+    chunk_size = 2
+  )
+
+  expect_true(res$ok)
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$status, c("ok", "no_data", "error", "error", "ok"))
+  expect_match(res$detail, "VEP gave no result for 1 of 5 variants")
+  expect_match(
+    res$detail,
+    "2 of 5 variants were in a request that failed (error: 2)",
+    fixed = TRUE
+  )
+  reset_transport()
+})
+
+test_that("a result with every variant answered has no detail", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  seen$calls <- list()
+  httr2::local_mocked_responses(vep_chunk_mock(seen))
+
+  expect_null(vep_variants(c("1", "1"), 1:2, c("A", "A"), c("T", "T"))$detail)
+  reset_transport()
+  res <- vep_variants_all(c("1", "1"), 1:2, c("A", "A"), c("T", "T"))
+  expect_null(res$detail)
+  expect_identical(biohttp::body_or_null(res)$status, c("ok", "ok"))
+})
+
+test_that("the consequence of an allele VEP cannot read is NA, not a question mark", {
+  body <- read_fixture("vep_region_unread.json")
+  unread <- body[[2]]
+  expect_identical(unread$allele_string, "A/*")
+  expect_identical(unread$most_severe_consequence, "?")
+
+  expect_true(is.na(vep_parse_element(unread)$consequence))
+  # The same on a transcript that carries the mark.
+  element <- list(
+    most_severe_consequence = "?",
+    transcript_consequences = list(list(
+      gene_symbol = "A",
+      consequence_terms = list("?")
+    ))
+  )
+  expect_true(is.na(vep_parse_element(element)$consequence))
+})
+
+# --- Assembly ----------------------------------------------------------------
+
+test_that("GRCh37 positions go to the GRCh37 server and GRCh38 is the default", {
+  reset_transport()
+  urls <- character()
+  httr2::local_mocked_responses(function(req) {
+    urls <<- c(urls, req$url)
+    mock_json("[]")
+  })
+
+  vep_variants("7", 140753336, "A", "T")
+  vep_variants("7", 140453136, "A", "T", assembly = "GRCh37")
+  # A cold cache, or the two calls below would be served from it.
+  reset_transport()
+  vep_variants_all("7", 140753336, "A", "T", throttle = NULL)
+  vep_variants_all(
+    "7",
+    140453136,
+    "A",
+    "T",
+    throttle = NULL,
+    assembly = "GRCh37"
+  )
+
+  hosts <- sub("^https://([^/]+)/.*$", "\\1", urls)
+  expect_identical(
+    hosts,
+    rep(c("rest.ensembl.org", "grch37.rest.ensembl.org"), 2)
+  )
+  # The route is the same on both servers.
+  expect_length(unique(sub("^https://[^/]+([^?]+).*$", "\\1", urls)), 1)
+  reset_transport()
+})
+
+test_that("assembly is matched without case and takes the UCSC names", {
+  expect_identical(vep_assembly(c("GRCh38", "GRCh37")), "GRCh38")
+  expect_identical(vep_assembly("GRCh38"), "GRCh38")
+  expect_identical(vep_assembly("grch38"), "GRCh38")
+  expect_identical(vep_assembly("hg38"), "GRCh38")
+  expect_identical(vep_assembly("GRCh37"), "GRCh37")
+  expect_identical(vep_assembly("grch37"), "GRCh37")
+  expect_identical(vep_assembly("hg19"), "GRCh37")
+  expect_identical(vep_assembly("HG19"), "GRCh37")
+
+  reset_transport()
+  url <- NULL
+  httr2::local_mocked_responses(function(req) {
+    url <<- req$url
+    mock_json("[]")
+  })
+  vep_variants("7", 140453136, "A", "T", assembly = "hg19")
+  expect_match(url, "https://grch37.rest.ensembl.org/", fixed = TRUE)
+})
+
+test_that("an unknown assembly is refused before any request", {
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json("[]")
+  })
+
+  expect_error(
+    vep_variants("7", 1, "A", "T", assembly = "hg18"),
+    "`assembly` has to be"
+  )
+  expect_error(
+    vep_variants_all("7", 1, "A", "T", assembly = "T2T"),
+    "`assembly` has to be"
+  )
+  # A name cut short is not guessed at.
+  expect_error(vep_variants("7", 1, "A", "T", assembly = "GRCh3"), "assembly")
+  expect_error(vep_assembly(c("GRCh37", "GRCh38")), "assembly")
+  expect_error(vep_assembly(37), "assembly")
+  expect_false(called)
+})
+
+test_that("GRCh37 asks for the canonical mark unless the caller set it", {
+  reset_transport()
+  urls <- character()
+  httr2::local_mocked_responses(function(req) {
+    urls <<- c(urls, req$url)
+    mock_json("[]")
+  })
+  flags <- function(url) sub("^.*\\?", "", url)
+
+  vep_variants("7", 140453136, "A", "T", assembly = "GRCh37")
+  vep_variants_all(
+    "7",
+    140453137,
+    "A",
+    "T",
+    throttle = NULL,
+    assembly = "GRCh37"
+  )
+  vep_variants(
+    "7",
+    140453138,
+    "A",
+    "T",
+    options = c(vep_default_options(), list(canonical = 0)),
+    assembly = "GRCh37"
+  )
+  vep_variants("7", 140753336, "A", "T")
+
+  default_flags <- "AlphaMissense=1&mane=1&numbers=1&vcf_string=1"
+  expect_identical(flags(urls[[1]]), paste0(default_flags, "&canonical=1"))
+  expect_identical(flags(urls[[2]]), paste0(default_flags, "&canonical=1"))
+  # The caller turned the flag off, and it stays off.
+  expect_identical(flags(urls[[3]]), default_flags)
+  # GRCh38 is sent what it was always sent.
+  expect_identical(flags(urls[[4]]), default_flags)
+
+  expect_identical(
+    vep_assembly_options(list(canonical = 1, hgvs = 1), "GRCh37"),
+    list(canonical = 1, hgvs = 1)
+  )
+  reset_transport()
+})
+
+test_that("a GRCh37 result has no MANE id and reports the canonical transcript", {
+  # BRAF V600E at its GRCh37 position, 7-140453136-A-T, from the GRCh37
+  # server with canonical=1. MANE exists on GRCh38 only.
+  body <- read_fixture("vep_region_grch37.json")
+  expect_identical(body[[1]]$assembly_name, "GRCh37")
+
+  out <- vep_parse_batch(body, vep_key("7", 140453136, "A", "T"))
+  expect_identical(out$gene, "BRAF")
+  expect_identical(out$consequence, "missense_variant")
+  expect_identical(out$transcript, "ENST00000288602")
+  expect_true(out$canonical)
+  expect_true(is.na(out$mane))
+  expect_true(is.na(out$mane_plus_clinical))
+})
+
+test_that("on GRCh37 the canonical transcript is preferred among the most severe", {
+  # BRCA1 c.5266dup at its GRCh37 position, 17-41209079-T-TG, with
+  # canonical=1. It is a frameshift on twelve transcripts. VEP lists
+  # ENST00000309486 first and marks ENST00000471181 canonical. The reply is
+  # trimmed to three of them.
+  body <- read_fixture("vep_grch37_brca1.json")
+  element <- body[[1]]
+  expect_identical(element$input, "17 41209079 . T TG . . .")
+  expect_identical(element$assembly_name, "GRCh37")
+  expect_identical(
+    element$transcript_consequences[[1]]$transcript_id,
+    "ENST00000309486"
+  )
+
+  out <- vep_parse_element(element)
+  expect_identical(out$transcript, "ENST00000471181")
+  expect_identical(out$consequence, "frameshift_variant")
+  expect_true(out$canonical)
+
+  # Without the mark, the first listed is reported, as before.
+  unmarked <- element
+  unmarked$transcript_consequences <- lapply(
+    unmarked$transcript_consequences,
+    function(tc) {
+      tc$canonical <- NULL
+      tc
+    }
+  )
+  expect_identical(vep_parse_element(unmarked)$transcript, "ENST00000309486")
+})
+
+test_that("the canonical mark does not choose the transcript on GRCh38", {
+  element <- list(
+    assembly_name = "GRCh38",
+    most_severe_consequence = "missense_variant",
+    transcript_consequences = list(
+      list(gene_symbol = "A", consequence_terms = list("missense_variant")),
+      list(
+        gene_symbol = "B",
+        consequence_terms = list("missense_variant"),
+        canonical = 1L
+      )
+    )
+  )
+  expect_identical(vep_parse_element(element)$gene, "A")
+
+  element$assembly_name <- "GRCh37"
+  expect_identical(vep_parse_element(element)$gene, "B")
+  # A canonical transcript without the most severe consequence is not taken.
+  element$transcript_consequences[[2]]$consequence_terms <- list(
+    "intron_variant"
+  )
+  expect_identical(vep_parse_element(element)$gene, "A")
+})
+
+# --- Trap: hg19 chrM is another sequence -------------------------------------
+
+test_that("on GRCh37 a variant on chrM or M is not sent and MT is", {
+  # Ensembl's GRCh37 MT is rCRS. The chrM of UCSC hg19 is an older sequence
+  # with other coordinates, so sending it as MT could annotate another base.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  seen$calls <- list()
+  httr2::local_mocked_responses(vep_chunk_mock(seen))
+
+  chrom <- c("chrM", "MT", "7", "M")
+  pos <- c(3243, 3243, 140453136, 3243)
+  res <- vep_variants(chrom, pos, rep("A", 4), rep("G", 4), assembly = "GRCh37")
+
+  expect_identical(
+    seen$calls,
+    list(c("MT 3243 . A G . . .", "7 140453136 . A G . . ."))
+  )
+  expect_true(res$ok)
+  expect_match(res$detail, "2 of 4 variants were not sent", fixed = TRUE)
+  expect_match(res$detail, "NC_001807", fixed = TRUE)
+  expect_match(res$detail, "rCRS", fixed = TRUE)
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$key, vep_key(chrom, pos, "A", "G"))
+  # The chrM and M rows do not take the answer of the MT row.
+  expect_identical(out$gene, c(NA, "GENE3243", "GENE140453136", NA))
+})
+
+test_that("vep_variants_all gives a GRCh37 chrM variant a no_data row", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  seen$calls <- list()
+  httr2::local_mocked_responses(vep_chunk_mock(seen))
+
+  chrom <- c("chrM", "MT", "7", "M")
+  pos <- c(3243, 3243, 140453136, 3243)
+  res <- vep_variants_all(
+    chrom,
+    pos,
+    rep("A", 4),
+    rep("G", 4),
+    assembly = "hg19"
+  )
+
+  expect_identical(
+    seen$calls,
+    list(c("7 140453136 . A G . . .", "MT 3243 . A G . . ."))
+  )
+  expect_true(res$ok)
+  expect_match(res$detail, "2 of 4 variants were not sent", fixed = TRUE)
+  expect_false(grepl("VEP gave no result", res$detail, fixed = TRUE))
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$key, vep_key(chrom, pos, "A", "G"))
+  expect_identical(out$gene, c(NA, "GENE3243", "GENE140453136", NA))
+  expect_identical(out$status, c("no_data", "ok", "ok", "no_data"))
+})
+
+test_that("a GRCh37 call with only chrM variants is no_data without a request", {
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json("[]")
+  })
+
+  one <- vep_variants("chrM", 3243, "A", "G", assembly = "GRCh37")
+  all <- vep_variants_all(
+    c("M", "chrM"),
+    c(1, 2),
+    c("A", "A"),
+    c("G", "G"),
+    assembly = "GRCh37"
+  )
+
+  for (res in list(one, all)) {
+    expect_identical(res$status, "no_data")
+    expect_match(res$detail, "NC_001807", fixed = TRUE)
+  }
+  expect_false(called)
+})
+
+# --- Genome order ------------------------------------------------------------
+
+test_that("M sorts where MT does, after Y and before other sequences", {
+  chrom <- c("GL000220.1", "M", "Y", "1", "chrM", "MT")
+  pos <- c(1, 300, 1, 1, 100, 200)
+  order <- vep_sort_order(chrom, pos, rep("A", 6), rep("T", 6))
+
+  # 1, Y, then the three mitochondrial inputs by position, then the scaffold.
+  expect_identical(chrom[order], c("1", "Y", "chrM", "MT", "M", "GL000220.1"))
+})
+
+test_that("mane_plus_clinical is the last column of the batch table", {
+  element <- list(
+    input = "7 140753336 . A T . . .",
+    most_severe_consequence = "missense_variant",
+    transcript_consequences = list(list(
+      gene_symbol = "BRAF",
+      consequence_terms = list("missense_variant"),
+      mane_select = "NM_004333.6"
+    ))
+  )
+  out <- vep_parse_batch(list(element), "7-140753336-A-T")
+  expect_identical(
+    utils::tail(names(out), 2L),
+    c("clin_sig", "mane_plus_clinical")
+  )
+  expect_identical(names(out)[1:4], c("key", "gene", "consequence", "mane"))
 })

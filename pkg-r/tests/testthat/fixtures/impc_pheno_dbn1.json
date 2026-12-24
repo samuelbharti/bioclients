@@ -1,0 +1,91 @@
+{
+  "responseHeader": {
+    "status": 0,
+    "QTime": 0,
+    "params": {
+      "q": "marker_symbol:Dbn1",
+      "fl": "marker_accession_id,marker_symbol,mp_term_id,mp_term_name,allele_accession_id,allele_symbol,zygosity",
+      "rows": "500",
+      "wt": "json"
+    }
+  },
+  "response": {
+    "numFound": 126,
+    "start": 0,
+    "numFoundExact": true,
+    "docs": [
+      {
+        "mp_term_id": "MP:0010025",
+        "mp_term_name": "decreased total body fat amount",
+        "marker_symbol": "Dbn1",
+        "marker_accession_id": "MGI:1931838",
+        "allele_symbol": "Dbn1<tm1a(KOMP)Wtsi>",
+        "allele_accession_id": "MGI:4363390",
+        "zygosity": "homozygote"
+      },
+      {
+        "mp_term_id": "MP:0001415",
+        "mp_term_name": "increased exploration in new environment",
+        "marker_symbol": "Dbn1",
+        "marker_accession_id": "MGI:1931838",
+        "allele_symbol": "Dbn1<tm1b(KOMP)Wtsi>",
+        "allele_accession_id": "MGI:5501061",
+        "zygosity": "heterozygote"
+      },
+      {
+        "mp_term_id": "MP:0010025",
+        "mp_term_name": "decreased total body fat amount",
+        "marker_symbol": "Dbn1",
+        "marker_accession_id": "MGI:1931838",
+        "allele_symbol": "Dbn1<tm1a(KOMP)Wtsi>",
+        "allele_accession_id": "MGI:4363390",
+        "zygosity": "homozygote"
+      },
+      {
+        "mp_term_id": "MP:0011110",
+        "mp_term_name": "preweaning lethality, incomplete penetrance",
+        "marker_symbol": "Dbn1",
+        "marker_accession_id": "MGI:1931838",
+        "allele_symbol": "Dbn1<tm1b(KOMP)Wtsi>",
+        "allele_accession_id": "MGI:5501061",
+        "zygosity": "homozygote"
+      },
+      {
+        "mp_term_id": "MP:0010025",
+        "mp_term_name": "decreased total body fat amount",
+        "marker_symbol": "Dbn1",
+        "marker_accession_id": "MGI:1931838",
+        "allele_symbol": "Dbn1<tm1b(KOMP)Wtsi>",
+        "allele_accession_id": "MGI:5501061",
+        "zygosity": "heterozygote"
+      },
+      {
+        "mp_term_id": "MP:0011110",
+        "mp_term_name": "preweaning lethality, incomplete penetrance",
+        "marker_symbol": "Dbn1",
+        "marker_accession_id": "MGI:1931838",
+        "allele_symbol": "Dbn1<tm1a(KOMP)Wtsi>",
+        "allele_accession_id": "MGI:4363390",
+        "zygosity": "homozygote"
+      },
+      {
+        "mp_term_id": "MP:0001566",
+        "mp_term_name": "increased circulating phosphate level",
+        "marker_symbol": "Dbn1",
+        "marker_accession_id": "MGI:1931838",
+        "allele_symbol": "Dbn1<tm1b(KOMP)Wtsi>",
+        "allele_accession_id": "MGI:5501061",
+        "zygosity": "heterozygote"
+      },
+      {
+        "mp_term_id": "MP:0001566",
+        "mp_term_name": "increased circulating phosphate level",
+        "marker_symbol": "Dbn1",
+        "marker_accession_id": "MGI:1931838",
+        "allele_symbol": "Dbn1<em1(IMPC)Bay>",
+        "allele_accession_id": "MGI:6257430",
+        "zygosity": "homozygote"
+      }
+    ]
+  }
+}

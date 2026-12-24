@@ -7,7 +7,8 @@
 alphafold_model(accession, ...)
 }
 \arguments{
-\item{accession}{A UniProt accession, for example \code{"P15056"}.}
+\item{accession}{A UniProt accession, for example \code{"P15056"}, or an isoform
+accession, for example \code{"P21359-5"}.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -19,6 +20,17 @@ A biohttp envelope whose \code{data} is a one-row tibble. See
 Fetches metadata only, so checking whether a model exists, and how confident
 it is, does not download a multi-megabyte structure file. Use \code{pdb_url} from
 the result when something needs the coordinates.
+}
+\details{
+The model returned is the one built for the accession asked for. A
+canonical accession such as \code{"P04637"} returns the model of the canonical
+sequence, and an isoform accession such as \code{"P04637-2"} returns the model of
+that isoform.
+
+Some long proteins have a model for a few shorter isoforms and none for the
+canonical sequence, NF1 (\code{"P21359"}) and DMD (\code{"P11532"}) for example. The
+canonical accession is then \code{no_data}, and \code{detail} names the isoforms that
+have a model.
 }
 \examples{
 \donttest{

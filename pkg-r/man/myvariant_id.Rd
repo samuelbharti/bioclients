@@ -12,11 +12,14 @@ myvariant_id(chrom, pos, ref, alt)
 \item{pos}{A 1-based VCF position.}
 
 \item{ref, alt}{Reference and alternate alleles, VCF style, with the anchor
-base for an insertion or a deletion.}
+base for an insertion or a deletion. They are used as given: a shared
+base at the start of a longer \code{ref} and \code{alt} is not trimmed.}
 }
 \value{
 A character vector with one id per variant. A variant with a
-missing or empty part gets \code{NA}.
+missing or empty part gets \code{NA}, and so does an allele that is not a run
+of the letters A, C, G, T and N, such as the VCF alleles \code{*} and
+\verb{<DEL>}.
 }
 \description{
 Needs no network. MyVariant indexes variants by an HGVS \code{g.} string, so a
@@ -36,11 +39,30 @@ to build the \code{ids} for \code{\link[=myvariant_variants]{myvariant_variants(
 A deletion is written the way MyVariant indexes it: \verb{g.<n>del} for one base
 and \verb{g.<start>_<end>del} for more. MyVariant answers \code{notfound} for the
 range form of a 1-base deletion.
+
+Any other change of more than one base is written as
+\verb{g.<start>_<end>delins<alt>}, where the range covers the bases of \code{ref}.
+That covers a delins and a change of two or more bases in a row, such as
+BRAF V600K, \code{chr7:g.140753336_140753337delinsTT}. It is the id MyVariant
+files the ClinVar record under. A deletion or an insertion is recognised
+by its anchor base: \code{alt} is the first base of \code{ref}, or \code{ref} is the first
+base of \code{alt}. Without the anchor the change is a delins.
+}
+
+\section{Duplications}{
+
+An insertion that repeats the bases next to it is a duplication, such as
+BRCA1 c.5266dup, \code{17-43057062-T-TG}. This function has no reference
+sequence, so it writes every insertion as \verb{g.<pos>_<pos+1>ins<bases>}.
+MyVariant files the ClinVar record of a duplication under
+\verb{g.<pos>_<pos+1>dup}. \code{\link[=myvariant_variants]{myvariant_variants()}} asks for that id too and
+reads the ClinVar data from it, so the insertion id is the one to pass.
 }
 
 \examples{
 myvariant_id("17", 7676154, "G", "C")
 myvariant_id("chr1", 100, "AT", "A")
+myvariant_id("7", 140753336, "AC", "TT")
 myvariant_id(c("17", "13"), c(7676154, 32340300), c("G", "GT"), c("C", "G"))
 
 }

@@ -72,7 +72,8 @@ hpa_parse_gene <- function(body, ensembl = NA_character_) {
 #' Keyed by Ensembl gene id, which is what HPA's per-gene JSON path takes.
 #' Resolve a symbol first with [mygene_gene()].
 #'
-#' @param ensembl An Ensembl gene id, for example `"ENSG00000141510"`.
+#' @param ensembl An Ensembl gene id, for example `"ENSG00000141510"`. A
+#'   version, as in `"ENSG00000141510.17"`, is dropped.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is a one-row tibble. See
@@ -91,7 +92,8 @@ hpa_parse_gene <- function(body, ensembl = NA_character_) {
 #'
 #' @export
 hpa_gene <- function(ensembl, ...) {
-  id <- trimws(as.character(ensembl %||% ""))
+  # HPA's path takes the bare id. Ensembl and VEP write the versioned form.
+  id <- strip_gene_version(trimws(as.character(ensembl %||% "")))
   # HPA's path is the id with .json appended, so a malformed id would fetch
   # some other page.
   if (!grepl("^ENSG[0-9]+$", id)) {

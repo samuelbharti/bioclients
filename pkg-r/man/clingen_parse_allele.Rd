@@ -12,7 +12,7 @@ clingen_parse_allele(element)
 \value{
 A one-row tibble of \code{resolved}, \code{caid}, \code{reason}, \code{rsid},
 \code{clinvar_allele_id}, \code{clinvar_variation_id}, \code{myvariant_hg38}, \code{chrom},
-\code{pos}, \code{ref}, \code{alt}, and \code{title}.
+\code{pos}, \code{ref}, \code{alt}, \code{title}, and \code{myvariant_hg38_all}.
 }
 \description{
 Needs no network.
@@ -33,14 +33,43 @@ with the blank-node id \code{"_:CA"} and the loci filled in. That row has
 says the allele is not registered.
 }
 
-\section{The GRCh38 position}{
+\section{The GRCh38 locus}{
 
-ClinGen sends interbase (0-based) coordinates. \code{pos} is the VCF POS, which
-is 1-based. For an SNV, or any change with bases on both sides, it is the
-first base of \code{ref}. For an insertion or a deletion it is the base before
-the event, where VCF puts its anchor base. ClinGen sends no anchor base, so
-\code{ref} and \code{alt} are as ClinGen gives them, and one of them is \code{""} for an
-insertion or a deletion.
+\code{chrom}, \code{pos}, \code{ref} and \code{alt} are the VCF values of the allele on GRCh38.
+They are read from the gnomAD record ClinGen lists for the allele, gnomAD 4
+first and then gnomAD 3. A gnomAD id is left-aligned, and it has the base
+before an insertion or a deletion in both \code{ref} and \code{alt}, so
+\code{NM_000492.4:c.1521_1523del} is \code{7}, \code{117559590}, \code{ATCT}, \code{A}.
+
+An allele with no gnomAD record gets ClinGen's own coordinates. ClinGen
+sends them interbase (0-based), and \code{pos} is turned into the 1-based VCF
+POS: the first base of \code{ref} for an SNV or any change with bases on both
+sides, and the base before the event for an insertion or a deletion.
+ClinGen sends no base before the event, so one of \code{ref} and \code{alt} is \code{""}
+on such a row. ClinGen also puts an insertion or a deletion at the right
+end of a repeat, so on a row with an empty \code{ref} or \code{alt}, \code{pos} can be to
+the right of the VCF position.
+}
+
+\section{The MyVariant id}{
+
+\code{myvariant_hg38} is the id to pass to \code{\link[=myvariant_variants]{myvariant_variants()}}. When ClinGen
+lists a gnomAD record for the allele, the id is built from that locus with
+\code{\link[=myvariant_id]{myvariant_id()}}. MyVariant keeps its gnomAD and ClinVar data under the id
+of the left-aligned locus, and ClinGen does not always list that id. For
+\code{NM_000314.8:c.800del} ClinGen lists only \code{chr10:g.87958018del}, at the
+right end of a repeat, and MyVariant keeps the ClinVar data under
+\code{chr10:g.87958013del}. An insertion is written \verb{g.<pos>_<pos+1>ins<bases>},
+and \code{\link[=myvariant_variants]{myvariant_variants()}} finds the ClinVar data of a duplication from
+that id.
+
+An allele with no gnomAD record gets an id ClinGen lists: the single one,
+or of several the one with the lowest start position, which is the one at
+the left end of a repeat.
+
+\code{myvariant_hg38_all} holds every id ClinGen lists, in ClinGen's order,
+joined with \verb{;}. The built id comes after them when ClinGen does not list
+it.
 }
 
 \examples{

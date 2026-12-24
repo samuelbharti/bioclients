@@ -19,11 +19,21 @@ placing a variant in a protein's architecture.}
 }
 \value{
 A biohttp envelope whose \code{data} is the tibble described in
-\code{\link[=uniprot_parse_features]{uniprot_parse_features()}}.
+\code{\link[=uniprot_parse_features]{uniprot_parse_features()}}. \code{no_data} for an isoform accession the
+Proteins API returns no features for.
 }
 \description{
 From the EBI Proteins API, which is a different host to \code{\link[=uniprot_diseases]{uniprot_diseases()}}.
 }
+\section{Isoform accessions}{
+
+The Proteins API lists domains, regions and sites on the canonical
+accession. For an isoform accession such as \code{"P04637-2"} it answers with an
+empty list, which would read as a protein with no annotated features. So
+an isoform accession with no features gives \code{no_data}, and \code{detail} names
+the canonical accession. Positions there are in the canonical sequence.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(uniprot_features("P15056"))

@@ -22,10 +22,10 @@ res <- mygene_gene("TP53")
 res$status
 #> [1] "ok"
 biohttp::body_or_null(res)
-#> # A tibble: 1 × 8
-#>   symbol name              summary          entrez ensembl_gene uniprot hgnc  type_of_gene
-#>   <chr>  <chr>             <chr>            <chr>  <chr>        <chr>   <chr> <chr>
-#> 1 TP53   tumor protein p53 This gene encod… 7157   ENSG0000014… P04637  11998 protein-cod…
+#> # A tibble: 1 × 9
+#>   symbol name             summary entrez ensembl_gene uniprot hgnc  type_of_gene n_uniprot
+#>   <chr>  <chr>            <chr>   <chr>  <chr>        <chr>   <chr> <chr>            <int>
+#> 1 TP53   tumor protein p… This g… 7157   ENSG0000014… P04637  11998 protein-cod…         1
 ```
 
 `res` is a list. `status` says what happened and `data` holds the table.

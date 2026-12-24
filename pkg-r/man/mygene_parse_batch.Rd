@@ -26,7 +26,9 @@ Hits are grouped by the echoed query and resolved through \code{\link[=mygene_pi
 then mapped back onto \code{symbols} in input order, so a caller zips the
 result onto its input by position. An unmatched or invalid token yields a row
 of \code{NA} instead of being dropped, because a shorter table would silently
-shift every row after it.
+shift every row after it. An alias that several genes share with the same
+score yields a row of \code{NA} too, since \code{\link[=mygene_pick_hit]{mygene_pick_hit()}} picks none of
+them.
 
 A versioned Ensembl id in \code{symbols}, such as \code{"ENSG00000141510.17"}, is
 matched against the hits for the bare id, which is what \code{\link[=mygene_genes]{mygene_genes()}}

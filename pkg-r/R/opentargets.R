@@ -114,9 +114,10 @@ opentargets_is_id <- function(term) {
 # MONDO_0018975. opentargets_is_id() ignores case, so "mondo:0018975" counts as
 # an id, and it has to go out as MONDO_0018975 or the lookup finds nothing.
 #
-# Orphanet is the one mixed-case prefix: Open Targets writes Orphanet_636, and
-# ORPHANET_636 does not resolve. So the prefix of a known id is upper-cased and
-# then Orphanet is put back. The body of the id is left as it is.
+# Orphanet is the one mixed-case prefix: Open Targets writes Orphanet_68336,
+# and ORPHANET_68336 does not resolve. So the prefix of a known id is
+# upper-cased and then Orphanet is put back. The body of the id is left as it
+# is.
 opentargets_normalize_id <- function(id) {
   id <- gsub(":", "_", trimws(as.character(id)))
   known <- grepl(OPENTARGETS_ID_PATTERN, id, ignore.case = TRUE)
@@ -127,6 +128,8 @@ opentargets_normalize_id <- function(id) {
 # The Ensembl gene id the target queries take, or NULL when there is none. The
 # id is trimmed, and a versioned id (ENSG00000141510.17, the form Ensembl and
 # VEP write) loses its version, because Open Targets knows only the bare id.
+# It is upper-cased, because Open Targets matches the case: ensg00000141510
+# finds no target.
 opentargets_gene_id <- function(ensembl_id) {
   check_one_value(
     ensembl_id,
@@ -137,7 +140,87 @@ opentargets_gene_id <- function(ensembl_id) {
   if (biohttp::is_blank(ensembl_id)) {
     return(NULL)
   }
-  strip_gene_version(trimws(as.character(ensembl_id)))
+  strip_gene_version(toupper(trimws(as.character(ensembl_id))))
+}
+
+# The most rows Open Targets sends for one page of associations. A larger
+# `size` gets a GraphQL error, so it is refused before the request.
+OPENTARGETS_PAGE_MAX <- 3000L
+
+# The number in an argument that takes one number. A caller can pass it as
+# text, such as "20", which reads as the same number. NA for anything else:
+# more than one value, text that is not a number, a logical.
+opentargets_as_number <- function(x) {
+  if (length(x) != 1 || !(is.numeric(x) || is.character(x))) {
+    return(NA_real_)
+  }
+  suppressWarnings(as.numeric(x))
+}
+
+# The `size` argument as a whole number, or an error when it is not one
+# number from 1 to OPENTARGETS_PAGE_MAX.
+opentargets_check_size <- function(size) {
+  size <- opentargets_as_number(size)
+  if (is.na(size) || size < 1 || size > OPENTARGETS_PAGE_MAX) {
+    stop(
+      "size has to be between 1 and ",
+      OPENTARGETS_PAGE_MAX,
+      ", the most associations Open Targets sends in one answer",
+      call. = FALSE
+    )
+  }
+  as.integer(size)
+}
+
+# The no_data envelope of a target or disease query. Open Targets answers an
+# id it does not know, which includes an obsolete id, with a null `target` or
+# `disease`. A known id with nothing to report comes back as an
+# object with empty rows. The two get different text, so an id with a typing
+# mistake does not read as a gene with no associations.
+opentargets_no_data <- function(res, entity, id, nothing) {
+  unknown <- "data" %in%
+    names(res$data) &&
+    is.null(biohttp::pluck_at(res$data, "data", entity))
+  kind <- if (entity == "target") "gene" else "disease"
+  biohttp::status_no_data(
+    source = "Open Targets",
+    http = res$http,
+    detail = if (unknown) {
+      paste0(id, " is not a ", kind, " id Open Targets knows")
+    } else {
+      paste0(nothing, id)
+    }
+  )
+}
+
+# The ok envelope of an associations query. Open Targets sends the number of
+# associations it holds with each page. When that is above the rows read,
+# `detail` gives both numbers.
+opentargets_associations_ok <- function(res, parsed, entity, field) {
+  count <- as.integer(num_at(
+    biohttp::pluck_at(res$data, "data", entity, field),
+    "count"
+  ))
+  detail <- NULL
+  if (!is.na(count) && count > nrow(parsed)) {
+    detail <- paste0(
+      "read ",
+      nrow(parsed),
+      " of ",
+      count,
+      " associations, the ones with the highest scores. `size` sets how many",
+      " are read, up to ",
+      OPENTARGETS_PAGE_MAX,
+      "."
+    )
+  }
+  biohttp::envelope(
+    "ok",
+    data = parsed,
+    source = "Open Targets",
+    http = res$http,
+    detail = detail
+  )
 }
 
 #' Turn target-to-disease rows into a table
@@ -424,10 +507,21 @@ opentargets_post <- function(query, variables, ...) {
 #' service would make one failure look like the other's: a MyGene outage would
 #' read as an Open Targets outage.
 #'
+#' Open Targets sends the associations with the highest scores first, `size`
+#' of them. When it holds more, the result stays `ok` and `detail` gives the
+#' number read and the number Open Targets holds.
+#'
+#' An id Open Targets does not know is `no_data`, and `detail` says that the
+#' id is not known. A known gene with no associations is `no_data` too, with a
+#' `detail` that says there are none.
+#'
 #' @param ensembl_id One Ensembl gene id, for example `"ENSG00000141510"`. A
-#'   versioned id such as `"ENSG00000141510.17"` is sent without its version.
-#'   More than one value is an error.
-#' @param size How many associations to ask for.
+#'   versioned id such as `"ENSG00000141510.17"` is sent without its version,
+#'   and a lower-case id is sent upper-case. More than one value is an error.
+#' @param size How many associations to ask for, from 1 to 3000, the most
+#'   Open Targets sends in one answer. A number given as text, such as
+#'   `"20"`, is read as that number. A value outside that range, or one that
+#'   is not a single number, is an error.
 #' @param ... Passed to [biohttp::post_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
@@ -447,6 +541,7 @@ opentargets_post <- function(query, variables, ...) {
 #'
 #' @export
 opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
+  size <- opentargets_check_size(size)
   id <- opentargets_gene_id(ensembl_id)
   if (is.null(id)) {
     return(biohttp::status_no_data(
@@ -456,7 +551,7 @@ opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
   }
   res <- opentargets_post(
     OPENTARGETS_DISEASES_QUERY,
-    list(id = id, size = as.integer(size)),
+    list(id = id, size = size),
     ...
   )
   if (!isTRUE(res$ok)) {
@@ -464,13 +559,14 @@ opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
   }
   parsed <- opentargets_parse_diseases(res$data, id)
   if (is.null(parsed)) {
-    return(biohttp::status_no_data(
-      source = "Open Targets",
-      http = res$http,
-      detail = paste0("no Open Targets associations for ", id)
+    return(opentargets_no_data(
+      res,
+      "target",
+      id,
+      "no Open Targets associations for "
     ))
   }
-  biohttp::status_ok(data = parsed, source = "Open Targets", http = res$http)
+  opentargets_associations_ok(res, parsed, "target", "associatedDiseases")
 }
 
 #' Genes associated with a disease
@@ -480,9 +576,22 @@ opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
 #' `mondo:0018975` all work. The prefix is sent upper-case, except
 #' `Orphanet`, which Open Targets writes in mixed case.
 #'
+#' Open Targets sends the associations with the highest scores first, `size`
+#' of them. When it holds more, the result stays `ok` and `detail` gives the
+#' number read and the number Open Targets holds. For a disease with more
+#' than 3000 associated genes, the 3000 with the highest scores are the most
+#' this function reads.
+#'
+#' An id Open Targets does not know, or an obsolete one, is `no_data`, and
+#' `detail` says that the id is not known. [opentargets_resolve_disease()]
+#' finds the id Open Targets uses for a disease name.
+#'
 #' @param disease_id One EFO, MONDO, HP, or Orphanet id. More than one value
 #'   is an error.
-#' @param size How many associations to ask for.
+#' @param size How many associations to ask for, from 1 to 3000, the most
+#'   Open Targets sends in one answer. A number given as text, such as
+#'   `"20"`, is read as that number. A value outside that range, or one that
+#'   is not a single number, is an error.
 #' @inheritParams opentargets_gene_diseases
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
@@ -497,6 +606,7 @@ opentargets_gene_diseases <- function(ensembl_id, size = 20, ...) {
 #'
 #' @export
 opentargets_disease_targets <- function(disease_id, size = 1000, ...) {
+  size <- opentargets_check_size(size)
   check_one_value(
     disease_id,
     substitute(disease_id),
@@ -512,7 +622,7 @@ opentargets_disease_targets <- function(disease_id, size = 1000, ...) {
   id <- opentargets_normalize_id(disease_id)
   res <- opentargets_post(
     OPENTARGETS_TARGETS_QUERY,
-    list(id = id, size = as.integer(size)),
+    list(id = id, size = size),
     ...
   )
   if (!isTRUE(res$ok)) {
@@ -520,13 +630,14 @@ opentargets_disease_targets <- function(disease_id, size = 1000, ...) {
   }
   parsed <- opentargets_parse_targets(res$data, id)
   if (is.null(parsed)) {
-    return(biohttp::status_no_data(
-      source = "Open Targets",
-      http = res$http,
-      detail = paste0("no Open Targets targets for ", id)
+    return(opentargets_no_data(
+      res,
+      "disease",
+      id,
+      "no Open Targets targets for "
     ))
   }
-  biohttp::status_ok(data = parsed, source = "Open Targets", http = res$http)
+  opentargets_associations_ok(res, parsed, "disease", "associatedTargets")
 }
 
 #' Resolve a disease term to ontology records
@@ -591,7 +702,9 @@ opentargets_resolve_disease <- function(term, limit = 5, ...) {
 
 #' Known drugs and clinical candidates for a gene
 #'
-#' Takes an Ensembl gene id, the same as [opentargets_gene_diseases()].
+#' Takes an Ensembl gene id, the same as [opentargets_gene_diseases()]. An id
+#' Open Targets does not know is `no_data`, and `detail` says that the id is
+#' not known.
 #'
 #' @inheritParams opentargets_gene_diseases
 #'
@@ -620,10 +733,11 @@ opentargets_drugs <- function(ensembl_id, ...) {
   }
   parsed <- opentargets_parse_drugs(res$data)
   if (is.null(parsed)) {
-    return(biohttp::status_no_data(
-      source = "Open Targets",
-      http = res$http,
-      detail = paste0("no Open Targets known drugs for ", id)
+    return(opentargets_no_data(
+      res,
+      "target",
+      id,
+      "no Open Targets known drugs for "
     ))
   }
   biohttp::status_ok(data = parsed, source = "Open Targets", http = res$http)
@@ -633,7 +747,9 @@ opentargets_drugs <- function(ensembl_id, ...) {
 #'
 #' Takes an Ensembl gene id, the same as [opentargets_gene_diseases()].
 #'
-#' Most genes have none, so `no_data` is the usual answer here.
+#' Most genes have none, so `no_data` is the usual answer here. An id Open
+#' Targets does not know is `no_data` too, and `detail` says that the id is
+#' not known.
 #'
 #' @inheritParams opentargets_gene_diseases
 #'
@@ -662,10 +778,11 @@ opentargets_pgx <- function(ensembl_id, ...) {
   }
   parsed <- opentargets_parse_pgx(res$data)
   if (is.null(parsed)) {
-    return(biohttp::status_no_data(
-      source = "Open Targets",
-      http = res$http,
-      detail = paste0("no Open Targets pharmacogenomics for ", id)
+    return(opentargets_no_data(
+      res,
+      "target",
+      id,
+      "no Open Targets pharmacogenomics for "
     ))
   }
   biohttp::status_ok(data = parsed, source = "Open Targets", http = res$http)

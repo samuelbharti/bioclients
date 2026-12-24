@@ -96,7 +96,7 @@ HGNC ids the others need, so a lookup usually starts there.
 | --- | --- | --- | --- |
 | QuickGO | Gene Ontology annotations | UniProt accession | `quickgo_annotations()` |
 | g:Profiler | GO terms, pathways and other term sets over-represented in a gene list | Gene symbols, Ensembl gene ids or Entrez ids, mixed | `gprofiler_enrich()` |
-| Reactome | Pathways a gene takes part in | Gene symbol | `reactome_pathways()` |
+| Reactome | Pathways a gene takes part in | Gene symbol, UniProt accession, Ensembl gene id or Entrez id | `reactome_pathways()` |
 | KEGG | Pathways a human gene is in, and the compounds in a pathway (academic use only) | Entrez id; KEGG pathway id | `kegg_gene_pathways()`, `kegg_pathway_compounds()` |
 | STRING | Interaction partners and the network within a gene set | Gene symbols | `string_partners()`, `string_network()`, `string_map_ids()` |
 | OmniPath | Directed, signed interactions (who acts on whom, stimulation or inhibition) with their resources and PubMed ids | Gene symbols or UniProt accessions | `omnipath_interactions()` |

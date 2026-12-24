@@ -7,8 +7,12 @@
 ensembl_gene_model(gene_id, ...)
 }
 \arguments{
-\item{gene_id}{An Ensembl gene id, for example \code{"ENSG00000157764"}. One
-value: more than one is an error.}
+\item{gene_id}{An Ensembl gene id, for example \code{"ENSG00000157764"}. A
+version, as in \code{"ENSG00000157764.14"}, is dropped before the lookup,
+because Ensembl answers a versioned id with HTTP 400. A transcript id is
+\code{no_data} and is not sent: the model is the canonical transcript of a
+gene, so the gene id is what selects it. One value: more than one is an
+error.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }

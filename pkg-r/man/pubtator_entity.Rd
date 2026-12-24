@@ -9,7 +9,11 @@ pubtator_entity(symbol = NULL, entrez = NULL)
 \arguments{
 \item{symbol}{A gene symbol.}
 
-\item{entrez}{An NCBI Gene id. Used in preference to \code{symbol} when present.}
+\item{entrez}{An NCBI Gene id. Used in preference to \code{symbol} when present.
+A number is written in full, so \code{100000} gives \code{"@GENE_100000"}. A value
+that is no id is ignored and the symbol is used: a number that is not a
+whole number of 1 or more, such as \code{0}, \code{-1} or \code{7157.5}, and text that
+is not all digits or is \code{"0"}.}
 }
 \value{
 A single string such as \code{"@GENE_7157"}, or \code{NULL} when neither
@@ -19,6 +23,13 @@ argument is usable.
 Prefers the Entrez id, which names the gene without ambiguity, and falls
 back to the symbol. Exported because the token is what appears in
 \code{source_id}, so a caller reconstructing a citation needs the same rule.
+}
+\details{
+Needs no network, so the token for a symbol is the symbol in upper case.
+That is PubTator's id for most genes and not for all: it writes HLA-B as
+\verb{@GENE_HLA_B} and files MT-CO1 under \verb{@GENE_COX1}.
+\code{\link[=pubtator_gene_literature]{pubtator_gene_literature()}} looks the id up, and returns the one it
+searched in \code{entity}.
 }
 \examples{
 pubtator_entity("TP53", 7157)

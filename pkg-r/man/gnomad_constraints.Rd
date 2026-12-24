@@ -49,6 +49,12 @@ still get their answer. That gene is a row of \code{NA} with status \code{"ok"},
 because the chunk was answered.
 }
 
+\section{Repeated symbols}{
+
+A symbol that appears more than once is sent once. Every row that asked for
+it carries the same answer, so the result still has one row per entry.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(gnomad_constraints(c("BRAF", "TP53", "EGFR")))

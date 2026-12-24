@@ -81,3 +81,27 @@ test_that("only an Ensembl gene id is accepted", {
   expect_identical(hpa_gene("")$status, "no_data")
   expect_identical(hpa_gene("ENSG123/../search")$status, "no_data")
 })
+
+test_that("a versioned Ensembl id is looked up without its version", {
+  # Ensembl and VEP write ENSG00000141510.17. HPA's path takes the bare id.
+  reset_transport()
+  fixture <- paste(
+    readLines(testthat::test_path("fixtures", "hpa_tp53.json"), warn = FALSE),
+    collapse = ""
+  )
+  urls <- character()
+  httr2::local_mocked_responses(function(req) {
+    urls <<- c(urls, req$url)
+    mock_json(fixture)
+  })
+
+  res <- hpa_gene("ENSG00000141510.17")
+
+  expect_true(res$ok)
+  expect_match(urls, "/ENSG00000141510\\.json$")
+  expect_identical(res$data$ensembl, "ENSG00000141510")
+  expect_identical(
+    res$data$source_url,
+    "https://www.proteinatlas.org/ENSG00000141510"
+  )
+})

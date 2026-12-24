@@ -12,8 +12,10 @@ pharos_parse_targets(body, symbols)
 \item{symbols}{The gene symbols that were queried, in the order asked.}
 }
 \value{
-A tibble of \code{symbol}, \code{tdl}, and \code{source_url}, one row per entry in
-\code{symbols}. \code{tdl} is one of \code{Tclin}, \code{Tchem}, \code{Tbio}, \code{Tdark}, or \code{NA}.
+A tibble of \code{symbol}, \code{tdl}, \code{source_url}, and \code{n_targets}, one row
+per entry in \code{symbols}. \code{tdl} is one of \code{Tclin}, \code{Tchem}, \code{Tbio}, \code{Tdark},
+or \code{NA}. \code{n_targets} is the number of Pharos targets the symbol names,
+\code{0} for a symbol Pharos does not return.
 }
 \description{
 Needs no network. Rows come back in \code{symbols} order, one per input.
@@ -22,6 +24,14 @@ Needs no network. Rows come back in \code{symbols} order, one per input.
 A TDL outside the four known levels is reported as \code{NA}, so a caller never
 has to guess whether an unexpected string is a new level or a typo.
 }
+\section{A symbol with several targets}{
+
+A Pharos target is a protein, and one symbol can name several. HLA-A names
+21, one per allele protein, at three different levels. \code{tdl} is the
+highest level over the symbol's targets, in the order Tclin, Tchem, Tbio,
+Tdark, and \code{n_targets} is how many targets there are.
+}
+
 \examples{
 body <- list(data = list(targets = list(targets = list(
   list(sym = "NF1", tdl = "Tbio")

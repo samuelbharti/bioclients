@@ -16,11 +16,24 @@ unusable and gives \code{no_data}. More than one value is an error.}
 }
 \value{
 A biohttp envelope whose \code{data} is the tibble described in
-\code{\link[=uniprot_parse_diseases]{uniprot_parse_diseases()}}.
+\code{\link[=uniprot_parse_diseases]{uniprot_parse_diseases()}}. \code{no_data}, with the reason in \code{detail}, when
+the entry curates no disease involvement, is inactive, or is asked for
+by an isoform accession.
 }
 \description{
 Diseases UniProt curates for an accession
 }
+\section{Isoform and inactive accessions}{
+
+UniProt keeps disease comments on the entry and returns none for an
+isoform accession such as \code{"P04637-2"}. That gives \code{no_data}, and \code{detail}
+names the entry accession to ask for.
+
+An accession UniProt has demerged or deleted, such as \code{"P62158"}, also
+gives \code{no_data}. \code{detail} says the entry is inactive, with UniProt's
+reason and the accessions that replaced it.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(uniprot_diseases("P04637"))

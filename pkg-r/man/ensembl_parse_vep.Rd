@@ -10,8 +10,13 @@ ensembl_parse_vep(record)
 \item{record}{One element of a VEP response.}
 }
 \value{
-A list of \code{most_severe}, \code{assembly}, and \code{consequences} (the tibble
-from \code{\link[=ensembl_parse_consequences]{ensembl_parse_consequences()}}). \code{NULL} when the record is empty.
+A list of \code{most_severe}, \code{assembly}, \code{consequences} (the tibble
+from \code{\link[=ensembl_parse_consequences]{ensembl_parse_consequences()}}), and \code{allele_string}. \code{allele_string}
+lists the alleles of the record, reference first, as in \code{"A/C/G/T"}.
+\code{most_severe} is the most severe consequence over every alternate allele
+in it. It is \code{NA} when Ensembl answers \code{"?"}, which it does for an id
+with no alleles it can read, such as the COSMIC id \code{COSV56056643}. \code{NULL}
+when the record is empty.
 }
 \description{
 Needs no network.
@@ -19,7 +24,8 @@ Needs no network.
 \examples{
 ensembl_parse_vep(list(
   most_severe_consequence = "missense_variant",
-  assembly_name = "GRCh38"
+  assembly_name = "GRCh38",
+  allele_string = "A/C/G/T"
 ))
 
 }

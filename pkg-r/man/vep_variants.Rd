@@ -4,7 +4,15 @@
 \alias{vep_variants}
 \title{Consequence predictions for many variants}
 \usage{
-vep_variants(chrom, pos, ref, alt, options = vep_default_options(), ...)
+vep_variants(
+  chrom,
+  pos,
+  ref,
+  alt,
+  options = vep_default_options(),
+  assembly = c("GRCh38", "GRCh37"),
+  ...
+)
 }
 \arguments{
 \item{chrom, pos, ref, alt}{Variant components, all the same length. Unequal
@@ -15,15 +23,53 @@ recycled into variants nobody asked for.}
 \code{\link[=vep_default_options]{vep_default_options()}} for the supported flags and what each one adds to
 the result.}
 
+\item{assembly}{The assembly the positions are on, \code{"GRCh38"} (the default)
+or \code{"GRCh37"}. \code{"hg38"} and \code{"hg19"} mean the same two, and case does not
+count. A position does not say which assembly it is on, so a GRCh37
+position sent as GRCh38 is annotated as whatever sits there on GRCh38,
+with no error. See the GRCh37 section.}
+
 \item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}, for example \code{throttle}.}
 }
 \value{
 A biohttp envelope whose \code{data} is a tibble with one row per variant,
-in the order asked. See \code{\link[=vep_parse_batch]{vep_parse_batch()}}.
+in the order asked. See \code{\link[=vep_parse_batch]{vep_parse_batch()}}. \code{detail} is set when a row
+is empty because VEP gave no result for it or because it was not sent.
 }
 \description{
 Consequence predictions for many variants
 }
+\section{Variants VEP cannot read}{
+
+VEP sends no element for a variant on a chromosome it does not know, or
+with a symbolic allele such as \verb{<DEL>}. It sends no error for it either, as
+long as another variant in the request gets an element. For an allele of
+\code{*} it sends an element whose consequence is \code{"?"} and nothing else. In
+both cases the variant keeps its row, filled with \code{NA}, and \code{detail} says
+how many variants VEP gave no result for.
+
+When no variant in the request gets an element, VEP answers HTTP 400 and
+the result is an \code{error} envelope. A call with one variant on an unknown
+chromosome ends that way.
+}
+
+\section{GRCh37}{
+
+MANE exists on GRCh38 only, so on GRCh37 \code{mane} and \code{mane_plus_clinical}
+are \code{NA}. The row reports the canonical transcript when it carries the
+variant's most severe consequence, and otherwise the first transcript VEP
+lists with that consequence, see \code{\link[=vep_pick_transcript]{vep_pick_transcript()}}. For that,
+\code{canonical = 1} is added to \code{options} on GRCh37 unless \code{options} already
+has a \code{canonical} entry, so the \code{canonical} column is filled.
+
+On GRCh37 the mitochondrion has to be written \code{MT}. Ensembl's GRCh37 \code{MT}
+is the rCRS sequence (NC_012920). The \code{chrM} of UCSC hg19 is an older
+sequence (NC_001807) with other coordinates, so a variant written \code{chrM} or
+\code{M} is not sent: it keeps its row, filled with \code{NA}, and \code{detail} gives the
+reason. When every variant is one of those, the result is \code{no_data}. On
+GRCh38 all three names mean the same sequence and are sent as \code{MT}.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(vep_variants("7", 140753336, "A", "T"))

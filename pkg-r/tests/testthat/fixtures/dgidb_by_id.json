@@ -1,0 +1,26 @@
+{
+  "data": {
+    "genes": {
+      "nodes": [
+        {
+          "name": "C9orf72",
+          "conceptId": "hgnc:28337",
+          "interactions": [
+            {
+              "interactionScore": 4.68227345388543
+            }
+          ]
+        },
+        {
+          "name": "mCR",
+          "conceptId": "ncbigene:359995",
+          "interactions": [
+            {
+              "interactionScore": 7.80378908980906
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

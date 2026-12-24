@@ -7,10 +7,10 @@
 protvar_function(accession, position, ...)
 }
 \arguments{
-\item{accession}{A UniProt accession, for example \code{"P04637"}.}
+\item{accession}{A canonical UniProt accession, for example \code{"P04637"}.}
 
-\item{position}{A protein position. Use \code{\link[=protvar_position]{protvar_position()}} to get one out
-of a protein-change string.}
+\item{position}{A protein position, 1 or more. Use \code{\link[=protvar_position]{protvar_position()}} to
+get one out of a protein-change string.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -19,8 +19,17 @@ A biohttp envelope whose \code{data} is a single string. See
 \code{\link[=protvar_parse_function]{protvar_parse_function()}}.
 }
 \description{
-Functional context for a residue
+The text is the function of the whole protein, so it is the same for every
+residue. A position past the end of the sequence is \code{no_data}, and \code{detail}
+gives the length of the protein.
 }
+\section{Isoforms}{
+
+ProtVar takes the canonical accession only. An isoform accession such as
+\code{"P04637-2"} is \code{no_data}, and \code{detail} names the canonical accession. The
+position then has to be one on the canonical sequence.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(protvar_function("P04637", 175))

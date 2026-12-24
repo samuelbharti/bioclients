@@ -12,7 +12,8 @@ gnomad_frequency_by_id(
 )
 }
 \arguments{
-\item{variant_id}{A gnomAD variant id, see \code{\link[=gnomad_variant_id]{gnomad_variant_id()}}.}
+\item{variant_id}{A gnomAD variant id, see \code{\link[=gnomad_variant_id]{gnomad_variant_id()}}.
+Surrounding spaces are trimmed.}
 
 \item{dataset}{The gnomAD dataset. \code{gnomad_r4} is GRCh38; the \code{gnomad_r2}
 datasets and \code{exac} are GRCh37.}
@@ -27,13 +28,21 @@ whatever sits at those coordinates on the other assembly.}
 \value{
 A biohttp envelope whose \code{data} is the one-row tibble described in
 \code{\link[=gnomad_parse_variant]{gnomad_parse_variant()}}. \code{no_data} when gnomAD has no record of the
-variant.
+variant, and for a mitochondrial id.
 }
 \description{
 Looked up by \code{chrom-pos-ref-alt}, which names one allele. This is
 the lookup \code{\link[=gnomad_frequency]{gnomad_frequency()}} cannot do, because an rsID is shared by
 every allele at a site.
 }
+\section{Mitochondrial variants}{
+
+gnomAD keeps mitochondrial variants in a separate table, with heteroplasmy
+counts in place of allele counts, and this client does not read it. An id
+on chromosome \code{M} or \code{MT} is \code{no_data} with a \code{detail} that says so, and no
+request is made.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(gnomad_frequency_by_id("17-7676154-G-C"))

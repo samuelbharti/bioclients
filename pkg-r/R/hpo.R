@@ -13,6 +13,57 @@ HPO_URL <- "https://ontology.jax.org/api"
 HPO_WEB <- "https://ontology.jax.org/app/browse/gene"
 HPO_TERM_WEB <- "https://hpo.jax.org/browse/term"
 
+# The most terms a search sends. JAX sends 100 for a larger `limit`, with no
+# error, and its `totalCount` stops at 100 too. So a larger `limit` goes out
+# as 100.
+HPO_SEARCH_MAX <- 100L
+
+# The number in an argument that takes one number. A caller can pass it as
+# text, such as "10", which reads as the same number. NA for anything else:
+# more than one value, text that is not a number, a logical.
+hpo_as_number <- function(x) {
+  if (length(x) != 1 || !(is.numeric(x) || is.character(x))) {
+    return(NA_real_)
+  }
+  suppressWarnings(as.numeric(x))
+}
+
+# The text for `detail` when a search matched more terms than it returned, or
+# NULL. A `totalCount` of 100 is a floor, because JAX stops counting there.
+# With fewer than 100 terms read, a higher `limit` reads more of them. The
+# sentence on the cap of 100 is for a search that matched 100 or more.
+hpo_search_detail <- function(read, total) {
+  if (is.na(total)) {
+    return(NULL)
+  }
+  capped <- total >= HPO_SEARCH_MAX
+  if (!capped && total <= read) {
+    return(NULL)
+  }
+  paste0(
+    "read ",
+    read,
+    " of ",
+    if (capped) "at least " else "",
+    total,
+    " matching terms.",
+    if (!capped) {
+      " Raise `limit` to read the rest."
+    } else if (read < HPO_SEARCH_MAX) {
+      paste0(" Raise `limit`, up to ", HPO_SEARCH_MAX, ", to read more.")
+    },
+    if (capped) {
+      paste0(
+        " HPO counts and sends no more than ",
+        HPO_SEARCH_MAX,
+        " terms for one search, so more than ",
+        HPO_SEARCH_MAX,
+        " terms can match."
+      )
+    }
+  )
+}
+
 #' Turn an HPO gene annotation into a table of diseases
 #'
 #' Needs no network.
@@ -156,9 +207,19 @@ hpo_parse_term <- function(body) {
 
 #' Search HPO terms by free text
 #'
+#' HPO gives the number of terms a search matched along with the terms. When
+#' that number is above the terms returned, the result stays `ok` and `detail`
+#' gives both numbers. HPO stops counting at 100 and sends no more than 100
+#' terms for one search, so a broad search such as `"seizure"` reads as "at
+#' least 100" and its later matches cannot be read. A narrower search text
+#' reaches them.
+#'
 #' @param query Free text, for example `"seizure"`. One value: more than one
 #'   is an error.
-#' @param limit Maximum terms to return.
+#' @param limit Maximum terms to return, 1 or more. HPO sends no more than
+#'   100 terms for one search, so a larger `limit` returns up to 100. A number
+#'   given as text, such as `"10"`, is read as that number. A value below 1,
+#'   or one that is not a single number, is an error.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
@@ -179,6 +240,10 @@ hpo_parse_term <- function(body) {
 #' @export
 hpo_search <- function(query, limit = 10, ...) {
   check_one_value(query, quote(query), "query", "Call this once per search.")
+  limit <- hpo_as_number(limit)
+  if (is.na(limit) || limit < 1) {
+    stop("limit has to be one number, 1 or more", call. = FALSE)
+  }
   if (biohttp::is_blank(query)) {
     return(biohttp::status_no_data(
       source = "HPO",
@@ -188,7 +253,10 @@ hpo_search <- function(query, limit = 10, ...) {
   res <- biohttp::get_json(
     HPO_URL,
     path = "hp/search",
-    query = list(q = as.character(query), limit = as.integer(limit)),
+    query = list(
+      q = as.character(query),
+      limit = as.integer(min(limit, HPO_SEARCH_MAX))
+    ),
     source = "HPO",
     ...
   )
@@ -203,7 +271,16 @@ hpo_search <- function(query, limit = 10, ...) {
       detail = paste0("HPO matched no term for ", query)
     ))
   }
-  biohttp::status_ok(data = parsed, source = "HPO", http = res$http)
+  biohttp::envelope(
+    "ok",
+    data = parsed,
+    source = "HPO",
+    http = res$http,
+    detail = hpo_search_detail(
+      nrow(parsed),
+      as.integer(num_at(res$data, "totalCount"))
+    )
+  )
 }
 
 #' Resolve one HP id to its term

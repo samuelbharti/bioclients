@@ -1,0 +1,62 @@
+[
+  {
+    "vcf_string": "12-25215521-G-A",
+    "strand": 1,
+    "id": ".",
+    "end": 25215521,
+    "assembly_name": "GRCh38",
+    "seq_region_name": "12",
+    "allele_string": "G/A",
+    "transcript_consequences": [
+      {
+        "biotype": "protein_coding",
+        "amino_acids": "R/*",
+        "mane": [
+          "MANE_Plus_Clinical"
+        ],
+        "protein_start": 164,
+        "mane_plus_clinical": "NM_033360.4",
+        "gene_symbol_source": "HGNC",
+        "cds_start": 490,
+        "impact": "HIGH",
+        "cds_end": 490,
+        "consequence_terms": [
+          "stop_gained"
+        ],
+        "cdna_start": 680,
+        "cdna_end": 680,
+        "hgnc_id": "HGNC:6407",
+        "protein_end": 164,
+        "transcript_id": "ENST00000256078",
+        "gene_id": "ENSG00000133703",
+        "exon": "5/6",
+        "variant_allele": "A",
+        "codons": "Cga/Tga",
+        "gene_symbol": "KRAS",
+        "strand": -1
+      },
+      {
+        "mane": [
+          "MANE_Select"
+        ],
+        "intron": "4/4",
+        "biotype": "protein_coding",
+        "transcript_id": "ENST00000311936",
+        "gene_id": "ENSG00000133703",
+        "gene_symbol_source": "HGNC",
+        "hgnc_id": "HGNC:6407",
+        "impact": "MODIFIER",
+        "mane_select": "NM_004985.5",
+        "variant_allele": "A",
+        "strand": -1,
+        "consequence_terms": [
+          "intron_variant"
+        ],
+        "gene_symbol": "KRAS"
+      }
+    ],
+    "input": "12 25215521 . G A . . .",
+    "most_severe_consequence": "stop_gained",
+    "start": 25215521
+  }
+]

@@ -1,0 +1,109 @@
+{
+  "id": 263,
+  "name": "Amyotrophic lateral sclerosis/motor neuron disease",
+  "version": "1.75",
+  "genes": [
+    {
+      "entity_type": "gene",
+      "entity_name": "ALS2",
+      "confidence_level": "3",
+      "gene_data": {
+        "gene_symbol": "ALS2",
+        "hgnc_id": "HGNC:443"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "SOD1",
+      "confidence_level": "3",
+      "gene_data": {
+        "gene_symbol": "SOD1",
+        "hgnc_id": "HGNC:11179"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "NEFH",
+      "confidence_level": "2",
+      "gene_data": {
+        "gene_symbol": "NEFH",
+        "hgnc_id": "HGNC:7737"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "AR",
+      "confidence_level": "1",
+      "gene_data": {
+        "gene_symbol": "AR",
+        "hgnc_id": "HGNC:644"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "ATXN2",
+      "confidence_level": "1",
+      "gene_data": {
+        "gene_symbol": "ATXN2",
+        "hgnc_id": "HGNC:10555"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "C9orf72",
+      "confidence_level": "1",
+      "gene_data": {
+        "gene_symbol": "C9orf72",
+        "hgnc_id": "HGNC:28337"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "ANXA11",
+      "confidence_level": "0",
+      "gene_data": {
+        "gene_symbol": "ANXA11",
+        "hgnc_id": "HGNC:535"
+      }
+    }
+  ],
+  "strs": [
+    {
+      "entity_type": "str",
+      "entity_name": "AR_CAG",
+      "confidence_level": "3",
+      "gene_data": {
+        "gene_symbol": "AR",
+        "hgnc_id": "HGNC:644"
+      }
+    },
+    {
+      "entity_type": "str",
+      "entity_name": "C9orf72_GGGGCC",
+      "confidence_level": "3",
+      "gene_data": {
+        "gene_symbol": "C9orf72",
+        "hgnc_id": "HGNC:28337"
+      }
+    },
+    {
+      "entity_type": "str",
+      "entity_name": "NOP56_GGCCTG",
+      "confidence_level": "3",
+      "gene_data": {
+        "gene_symbol": "NOP56",
+        "hgnc_id": "HGNC:15911"
+      }
+    },
+    {
+      "entity_type": "str",
+      "entity_name": "ATXN2_CAG",
+      "confidence_level": "0",
+      "gene_data": {
+        "gene_symbol": "ATXN2",
+        "hgnc_id": "HGNC:10555"
+      }
+    }
+  ],
+  "regions": []
+}

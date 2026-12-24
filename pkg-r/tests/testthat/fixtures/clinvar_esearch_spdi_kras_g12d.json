@@ -1,0 +1,1 @@
+{"header":{"type":"esearch","version":"0.3"},"esearchresult":{"count":"1","retmax":"1","retstart":"0","idlist":["12582"],"translationset":[],"translationstack":[{"term":"\"NC_000012.12:25245349:C:T\"[CSPDI]","field":"CSPDI","count":"1","explode":"N"},"GROUP"],"querytranslation":"\"NC_000012.12:25245349:C:T\"[CSPDI]"}}

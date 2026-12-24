@@ -11,7 +11,9 @@ test_that("the recorded QuickGO fixture parses as expected", {
     "negative regulation of endothelial cell proliferation"
   )
   expect_identical(out$evidence[1], "IMP")
-  expect_identical(out$reference[1], "PMID:16648142")
+  # The term has two IMP lines, from two papers.
+  expect_identical(out$reference[1], "PMID:16648142; PMID:17404841")
+  expect_false(any(out$negated))
 })
 
 # --- One row per term, not per evidence line ---------------------------------
@@ -27,14 +29,111 @@ test_that("a term repeated across evidence lines collapses to one row", {
   expect_false(any(duplicated(out$go_id)))
 })
 
-test_that("the first evidence line for a term is the one kept", {
+test_that("a term with several lines lists every evidence code and reference", {
+  # GO:0010628 has an IBA line and an IDA line for O00182. The experimental
+  # code comes first, with its reference.
+  out <- quickgo_parse_annotations(read_fixture("quickgo_o00182.json"))
+  row <- out[out$go_id == "GO:0010628", ]
+
+  expect_identical(row$evidence, "IDA; IBA")
+  expect_identical(row$reference, "PMID:16116184; GO_REF:0000033")
+
+  # Two lines with the same code give the code once and both references.
+  row <- out[out$go_id == "GO:0032733", ]
+  expect_identical(row$evidence, "IDA")
+  expect_identical(row$reference, "PMID:16116184; PMID:20209097")
+})
+
+test_that("a term with one line reads as that line", {
+  out <- quickgo_parse_annotations(read_fixture("quickgo_o00182.json"))
+  row <- out[out$go_id == "GO:0002519", ]
+
+  expect_identical(nrow(row), 1L)
+  expect_identical(row$evidence, "IMP")
+  expect_identical(row$reference, "PMID:25578313")
+  expect_identical(row$qualifier, "involved_in")
+  expect_false(row$negated)
+})
+
+test_that("experimental codes come before the other codes", {
   body <- list(
     results = list(
-      list(goId = "GO:1", goName = "a", goEvidence = "IMP"),
-      list(goId = "GO:1", goName = "a", goEvidence = "IEA")
+      list(goId = "GO:1", goName = "a", goEvidence = "IEA", reference = "r1"),
+      list(goId = "GO:1", goName = "a", goEvidence = "IMP", reference = "r2"),
+      list(goId = "GO:1", goName = "a", goEvidence = "ISS", reference = "r3"),
+      list(goId = "GO:1", goName = "a", goEvidence = "HDA", reference = "r4")
     )
   )
-  expect_identical(quickgo_parse_annotations(body)$evidence, "IMP")
+  out <- quickgo_parse_annotations(body)
+
+  expect_identical(out$evidence, "IMP; HDA; IEA; ISS")
+  expect_identical(out$reference, "r2; r4; r1; r3")
+})
+
+# --- Column order ------------------------------------------------------------
+
+test_that("the first six columns keep their place", {
+  # Code that reads the table by position relies on go_id to source_url being
+  # first. qualifier and negated come after them.
+  out <- quickgo_parse_annotations(read_fixture("quickgo_o00182.json"))
+
+  expect_identical(
+    names(out),
+    c(
+      "go_id",
+      "go_name",
+      "evidence",
+      "reference",
+      "aspect",
+      "source_url",
+      "qualifier",
+      "negated"
+    )
+  )
+})
+
+# --- NOT annotations ---------------------------------------------------------
+
+test_that("a term with only NOT lines is kept and marked as negated", {
+  # A qualifier that starts with NOT says the protein does not have the
+  # function. O00182 has six such terms in biological_process.
+  out <- quickgo_parse_annotations(read_fixture("quickgo_o00182.json"))
+  not_terms <- c(
+    "GO:0032673",
+    "GO:0032674",
+    "GO:0034134",
+    "GO:0034142",
+    "GO:0097029",
+    "GO:1900744"
+  )
+
+  expect_true(all(not_terms %in% out$go_id))
+  expect_type(out$negated, "logical")
+  expect_identical(out$go_id[out$negated], not_terms)
+  expect_true(all(out$qualifier[out$negated] == "NOT|involved_in"))
+  expect_true(all(out$qualifier[!out$negated] == "involved_in"))
+})
+
+test_that("a term with a NOT line and a positive line is a positive row", {
+  # A0A087X1C5 has GO:0006805 on one NOT line and two positive lines. The row
+  # is positive, its evidence comes from the positive lines, and `qualifier`
+  # shows the NOT line too.
+  out <- quickgo_parse_annotations(read_fixture("quickgo_a0a087x1c5.json"))
+  row <- out[out$go_id == "GO:0006805", ]
+
+  expect_false(row$negated)
+  expect_identical(row$qualifier, "involved_in; NOT|involved_in")
+  expect_identical(row$evidence, "IDA; IBA")
+  expect_identical(row$reference, "PMID:15051713; GO_REF:0000033")
+  expect_false(any(out$negated))
+})
+
+test_that("a line with no qualifier is not negated", {
+  body <- list(results = list(list(goId = "GO:1", goName = "a")))
+  out <- quickgo_parse_annotations(body)
+
+  expect_true(is.na(out$qualifier))
+  expect_false(out$negated)
 })
 
 # --- Only GO ids count -------------------------------------------------------

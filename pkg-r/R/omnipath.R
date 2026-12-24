@@ -10,9 +10,21 @@
 # answer for the other.
 #
 # An end can be a complex, written `COMPLEX:` and its members' accessions
-# joined by underscores, with its members' symbols joined the same way.
-# `partners` matches the end itself and never a member, so asking for PPP2CA
-# returns no edge of a complex that contains PPP2CA.
+# joined by underscores, with its members' symbols joined the same way. Each
+# list is in its own alphabetical order, so the nth symbol is not the symbol
+# of the nth accession: COMPLEX:P07949_P56159 is written GFRA1_RET, and
+# P07949 is RET. `partners` matches the end itself and never a member, so
+# asking for PPP2CA returns no edge of a complex that contains PPP2CA.
+#
+# The edges of those complexes take two more steps. GET /complexes with
+# `proteins` lists the complexes that hold a protein. It matches UniProt
+# accessions only and sends an empty array for a gene symbol. The id of a
+# complex in /interactions is `COMPLEX:` and the `components` of its
+# /complexes record joined by underscores, and that id can be sent as a
+# partner. All of /complexes is 14 MB, and every directed edge of a complex
+# is 4 MB with no evidence, so neither is read whole. On 2026-12-23, 1029
+# complexes had a directed edge in the omnipath dataset, and 4 of those were
+# not in /complexes.
 #
 # `sources` is a JSON array of resource names. `references` is one string of
 # `resource:PMID` pairs joined by semicolons, and "" for a record with no
@@ -38,6 +50,11 @@ OMNIPATH_HUMAN <- 9606L
 # Identifiers per request. 200 identifiers of 25 characters, each with a %2C,
 # make under 6 KB, against the server's limit of about 8 KB.
 OMNIPATH_CHUNK <- 200L
+
+# The most characters of complex ids in one request, counted as they are
+# sent, for the same limit. An id is far longer than a symbol, so these
+# requests are cut by length.
+OMNIPATH_PARTNERS_MAX <- 6000L
 
 # The licence purposes, as /resources writes them, that each level of the
 # `license` argument accepts.
@@ -486,15 +503,226 @@ omnipath_ids <- function(genes) {
 }
 
 # The edges whose two ends are both among `ids`, by accession or by symbol.
-# A complex end never is, since its id names several proteins.
-omnipath_within <- function(edges, ids) {
-  inside <- function(uniprot, symbol) uniprot %in% ids | symbol %in% ids
+# Without `members`, a complex end never is, since its id names several
+# proteins. With `members`, the accessions known for the set, a complex end
+# is inside when every one of its accessions is among them, or every one of
+# its symbols is among `ids`.
+omnipath_within <- function(edges, ids, members = NULL) {
+  every <- function(joined, set) {
+    vapply(
+      strsplit(joined, "_", fixed = TRUE),
+      function(parts) length(parts) > 0 && all(parts %in% set),
+      logical(1)
+    )
+  }
+  inside <- function(uniprot, symbol) {
+    found <- uniprot %in% ids | symbol %in% ids
+    complex <- grepl("^COMPLEX:", uniprot)
+    if (!is.null(members) && any(complex)) {
+      found[complex] <- every(
+        sub("^COMPLEX:", "", uniprot[complex]),
+        c(members, ids)
+      ) |
+        (!is.na(symbol[complex]) & every(symbol[complex], ids))
+    }
+    found
+  }
   edges[
     inside(edges$source_uniprot, edges$source_symbol) &
       inside(edges$target_uniprot, edges$target_symbol),
     ,
     drop = FALSE
   ]
+}
+
+# The UniProt accessions of the identifiers asked about. An identifier
+# written as an accession is one. For a symbol, they are the accessions
+# OmniPath pairs with it on the single-protein ends of `records`. `unknown`
+# lists the symbols no record gives an accession for.
+omnipath_accessions <- function(ids, records) {
+  written <- grepl(OMNIPATH_ACCESSION, ids)
+  symbols <- ids[!written]
+  uniprot <- c(col_chr(records, "source"), col_chr(records, "target"))
+  symbol <- c(
+    col_chr(records, "source_genesymbol"),
+    col_chr(records, "target_genesymbol")
+  )
+  paired <- !is.na(uniprot) &
+    !grepl("^COMPLEX:", uniprot) &
+    !is.na(symbol) &
+    symbol %in% symbols
+  list(
+    accessions = unique(c(ids[written], unname(uniprot[paired]))),
+    unknown = setdiff(symbols, symbol[paired])
+  )
+}
+
+# The complexes in a parsed /complexes response: `id`, as /interactions
+# writes a complex, and `accessions` and `symbols`, a list of the members of
+# each. A complex listed twice is kept once.
+omnipath_complexes <- function(body) {
+  records <- Filter(function(rec) is.list(rec) && !is.null(names(rec)), body)
+  members <- function(key) {
+    lapply(records, function(rec) {
+      as.character(unlist(
+        biohttp::pluck_at(rec, key, default = list()),
+        use.names = FALSE
+      ))
+    })
+  }
+  accessions <- members("components")
+  symbols <- members("components_genesymbols")
+  id <- vapply(
+    accessions,
+    function(parts) paste0("COMPLEX:", paste(parts, collapse = "_")),
+    character(1)
+  )
+  keep <- lengths(accessions) > 0 & !duplicated(id)
+  list(id = id[keep], accessions = accessions[keep], symbols = symbols[keep])
+}
+
+# Split complex ids into groups that each fit one request. Every id counts
+# its characters as sent: a character outside letters, digits, ".", "_", "~"
+# and "-" is sent as three, so the ":" of an id is "%3A". 3 more are for the
+# "%2C" that joins it to the next id. The length is worked out here, since
+# utils::URLencode() takes one string only before R 4.1.
+omnipath_id_groups <- function(complex_ids) {
+  escaped <- nchar(gsub("[A-Za-z0-9._~-]", "", complex_ids))
+  size <- nchar(complex_ids) + 2L * escaped + 3L
+  group <- integer(length(complex_ids))
+  current <- 1L
+  filled <- 0L
+  for (i in seq_along(complex_ids)) {
+    if (filled > 0L && filled + size[[i]] > OMNIPATH_PARTNERS_MAX) {
+      current <- current + 1L
+      filled <- 0L
+    }
+    group[[i]] <- current
+    filled <- filled + size[[i]]
+  }
+  unname(split(complex_ids, group))
+}
+
+# The envelope for a request of the complex steps that failed, or NULL when
+# it went through. biohttp calls a 404 no_data, which here would read as a
+# gene with no edges, so it becomes an error. Any other failure keeps its
+# status. An error body sent with HTTP 200 is an error too.
+omnipath_complex_failed <- function(res, step) {
+  if (identical(res$status, "no_data")) {
+    return(biohttp::status_error(
+      source = "OmniPath",
+      http = res$http,
+      error = res$error %||% "OmniPath sent no answer for the complexes.",
+      detail = paste0(step, " failed: ", res$detail %||% res$status)
+    ))
+  }
+  if (!isTRUE(res$ok)) {
+    return(res)
+  }
+  said <- omnipath_error_message(res$data)
+  if (!is.null(said)) {
+    return(biohttp::status_error(
+      source = "OmniPath",
+      http = res$http,
+      error = "OmniPath did not accept the query.",
+      detail = paste0(step, " failed: ", said)
+    ))
+  }
+  NULL
+}
+
+# The directed edges of the complexes that hold the genes asked about.
+# Returns a list with `records`, `accessions` (those known for the genes),
+# `note` (a sentence for `detail` when a symbol could not be looked up) and
+# `http`, or with `envelope` when a request failed.
+omnipath_complex_records <- function(ids, records, within, license, ...) {
+  known <- omnipath_accessions(ids, records)
+  note <- NULL
+  if (length(known$unknown) > 0) {
+    note <- paste0(
+      "complexes were not read for ",
+      if (length(known$unknown) <= 5) {
+        paste(known$unknown, collapse = ", ")
+      } else {
+        paste0(length(known$unknown), " of the symbols")
+      },
+      ": OmniPath finds complexes by UniProt accession, and no ",
+      "single-protein edge gives the accession of ",
+      if (length(known$unknown) == 1) "this symbol" else "these symbols",
+      ". Give the accession to read them."
+    )
+  }
+  out <- list(
+    records = list(),
+    accessions = known$accessions,
+    note = note,
+    http = NULL
+  )
+  if (length(known$accessions) == 0) {
+    return(out)
+  }
+
+  found <- list()
+  chunks <- split(
+    known$accessions,
+    ceiling(seq_along(known$accessions) / OMNIPATH_CHUNK)
+  )
+  for (i in seq_along(chunks)) {
+    res <- biohttp::get_json(
+      OMNIPATH_URL,
+      path = "complexes",
+      query = list(
+        proteins = paste(chunks[[i]], collapse = ","),
+        format = "json"
+      ),
+      source = "OmniPath",
+      ...
+    )
+    failed <- omnipath_complex_failed(
+      res,
+      paste0("the complex list, chunk ", i, " of ", length(chunks), ",")
+    )
+    if (!is.null(failed)) {
+      return(list(envelope = failed))
+    }
+    found <- c(found, res$data)
+    out$http <- res$http
+  }
+  complexes <- omnipath_complexes(found)
+  wanted <- rep(TRUE, length(complexes$id))
+  if (within) {
+    # Only a complex with every member in the set can be an end of an edge
+    # within the set.
+    wanted <- vapply(
+      seq_along(complexes$id),
+      function(i) {
+        all(complexes$accessions[[i]] %in% c(known$accessions, ids)) ||
+          (length(complexes$symbols[[i]]) > 0 &&
+            all(complexes$symbols[[i]] %in% ids))
+      },
+      logical(1)
+    )
+  }
+  groups <- omnipath_id_groups(complexes$id[wanted])
+  for (i in seq_along(groups)) {
+    res <- biohttp::get_json(
+      OMNIPATH_URL,
+      path = "interactions",
+      query = omnipath_query(groups[[i]], license),
+      source = "OmniPath",
+      ...
+    )
+    failed <- omnipath_complex_failed(
+      res,
+      paste0("the complex edges, chunk ", i, " of ", length(groups), ",")
+    )
+    if (!is.null(failed)) {
+      return(list(envelope = failed))
+    }
+    out$records <- c(out$records, res$data)
+    out$http <- res$http
+  }
+  out
 }
 
 # The /interactions query for one chunk of identifiers.
@@ -520,6 +748,32 @@ omnipath_query <- function(ids, license) {
 #'
 #' The edges come from OmniPath's default `omnipath` dataset, human only.
 #' Only directed edges are returned.
+#'
+#' @section Complexes:
+#' An end of an edge can be a protein complex. OmniPath matches a gene to an
+#' end only when the end is that one protein, so by default the result has
+#' no edge where the gene acts, or is acted on, as a member of a complex.
+#' ITGB1 has 295 such edges, all of them left out. An edge between the gene
+#' itself and a complex it is not part of is returned either way.
+#'
+#' `complexes = TRUE` adds them. The client asks OmniPath's `/complexes` for
+#' the complexes that hold each gene, then asks for the directed edges of
+#' those complexes, and puts them through the same licence filter. For one
+#' gene this is two more requests: one for its complexes and one for their
+#' edges. It is one more when the gene is in no complex, and none when no
+#' accession is known for it. A long list or a gene in many complexes takes
+#' more, since the genes go to `/complexes` 200 at a time and a request for
+#' edges holds about 6000 characters of complex ids.
+#'
+#' Three limits apply. `/complexes` takes UniProt accessions only. For a
+#' symbol, the client uses the accession OmniPath shows on the symbol's
+#' single-protein edges. A symbol with no such edge has its complexes left
+#' out, and `detail` names it: give the accession for that gene. A subunit
+#' that only acts inside a complex is such a gene. A complex
+#' that has an edge and is missing from `/complexes` is not found, which
+#' was the case for 4 of 1029 complexes in December 2026. And on a complex
+#' end, the accessions and the symbols are each in alphabetical order, so
+#' the nth symbol does not belong to the nth accession.
 #'
 #' @section Licence:
 #' OmniPath does not put its own licence on the data it serves: each record
@@ -584,7 +838,11 @@ omnipath_query <- function(ids, license) {
 #' @param within `FALSE`, the default, returns every edge with at least one
 #'   end among `genes`. `TRUE` keeps only the edges whose source and target
 #'   are both among `genes`, matched by accession or by symbol. A complex end
-#'   is never among `genes`.
+#'   is never among `genes`, unless `complexes = TRUE`: then a complex is
+#'   among them when every one of its members is.
+#' @param complexes `FALSE`, the default, leaves out the edges where a gene
+#'   takes part as a member of a complex. `TRUE` reads them too. See the
+#'   Complexes section.
 #' @param license `"commercial"`, the default, keeps the resources whose
 #'   licence allows commercial use. `"academic"` also keeps those that allow
 #'   academic or non-profit use only. See the Licence section.
@@ -596,7 +854,9 @@ omnipath_query <- function(ids, license) {
 #'   given, when OmniPath has no edge for them, or when no edge it has gets
 #'   its direction from a resource the licence level allows. An error when
 #'   the licence table cannot be read or the edges come without their
-#'   evidence, since the filter could not run.
+#'   evidence, since the filter could not run. With `complexes = TRUE`, an
+#'   error when the complex list or the edges of the complexes cannot be
+#'   read, and `detail` names any symbol whose complexes were left out.
 #'
 #' @references
 #' Turei et al. (2026). OmniPath: integrated knowledgebase for multi-omics
@@ -611,6 +871,7 @@ omnipath_query <- function(ids, license) {
 #' biohttp::body_or_null(
 #'   omnipath_interactions(c("TP53", "MDM2", "CDKN2A"), within = TRUE)
 #' )
+#' biohttp::body_or_null(omnipath_interactions("GFRA1", complexes = TRUE))
 #' }
 #'
 #' @export
@@ -618,11 +879,15 @@ omnipath_interactions <- function(
   genes,
   within = FALSE,
   license = c("commercial", "academic"),
+  complexes = FALSE,
   ...
 ) {
   license <- match.arg(license)
   if (!is.logical(within) || length(within) != 1L || is.na(within)) {
     stop("`within` has to be TRUE or FALSE.", call. = FALSE)
+  }
+  if (!is.logical(complexes) || length(complexes) != 1L || is.na(complexes)) {
+    stop("`complexes` has to be TRUE or FALSE.", call. = FALSE)
   }
   ids <- omnipath_ids(genes)
   if (length(ids) == 0) {
@@ -686,6 +951,21 @@ omnipath_interactions <- function(
     http <- res$http
   }
 
+  # The edges where a gene is a member of a complex. `members` stays NULL
+  # without them, and a complex end is then never inside a set.
+  members <- NULL
+  note <- NULL
+  if (complexes) {
+    added <- omnipath_complex_records(ids, records, within, license, ...)
+    if (!is.null(added$envelope)) {
+      return(added$envelope)
+    }
+    records <- c(records, added$records)
+    members <- added$accessions
+    note <- added$note
+    http <- added$http %||% http
+  }
+
   label <- if (length(ids) <= 5) {
     paste(ids, collapse = ", ")
   } else {
@@ -695,7 +975,13 @@ omnipath_interactions <- function(
     return(biohttp::status_no_data(
       source = "OmniPath",
       http = http,
-      detail = paste0("OmniPath has no directed interactions for ", label)
+      detail = paste(
+        c(
+          paste0("OmniPath has no directed interactions for ", label),
+          note
+        ),
+        collapse = ". "
+      )
     ))
   }
 
@@ -752,21 +1038,33 @@ omnipath_interactions <- function(
 
   edges <- omnipath_parse_interactions(records, allowed)
   if (within) {
-    edges <- omnipath_within(edges, ids)
+    edges <- omnipath_within(edges, ids, members)
   }
   if (nrow(edges) == 0) {
     return(biohttp::status_no_data(
       source = "OmniPath",
       http = http,
-      detail = paste0(
-        "OmniPath has no directed interactions ",
-        if (within) "among " else "for ",
-        label,
-        " from resources that allow ",
-        license,
-        " use"
+      detail = paste(
+        c(
+          paste0(
+            "OmniPath has no directed interactions ",
+            if (within) "among " else "for ",
+            label,
+            " from resources that allow ",
+            license,
+            " use"
+          ),
+          note
+        ),
+        collapse = ". "
       )
     ))
   }
-  biohttp::status_ok(data = edges, source = "OmniPath", http = http)
+  biohttp::envelope(
+    "ok",
+    data = edges,
+    source = "OmniPath",
+    http = http,
+    detail = note
+  )
 }

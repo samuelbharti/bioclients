@@ -1,0 +1,60 @@
+{
+  "data": {
+    "g1": {
+      "nodes": [
+        {
+          "name": "C9orf72",
+          "conceptId": "hgnc:28337"
+        }
+      ]
+    },
+    "g2": {
+      "nodes": [
+        {
+          "name": "mCR",
+          "conceptId": "ncbigene:359995"
+        },
+        {
+          "name": "MCRS1",
+          "conceptId": "hgnc:6960"
+        }
+      ]
+    },
+    "g3": {
+      "nodes": [
+        {
+          "name": "TP53TG3D",
+          "conceptId": "hgnc:44657"
+        },
+        {
+          "name": "TP53BP1",
+          "conceptId": "hgnc:11999"
+        },
+        {
+          "name": "TP53I3",
+          "conceptId": "hgnc:19373"
+        },
+        {
+          "name": "TP53",
+          "conceptId": "hgnc:11998"
+        },
+        {
+          "name": "TP53RK",
+          "conceptId": "hgnc:16197"
+        },
+        {
+          "name": "TP53INP1",
+          "conceptId": "hgnc:18022"
+        },
+        {
+          "name": "TP53AIP1",
+          "conceptId": "hgnc:29984"
+        },
+        {
+          "name": "TP53INP2",
+          "conceptId": "hgnc:16104"
+        }
+      ]
+    }
+  }
+}

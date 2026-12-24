@@ -2,14 +2,17 @@
 % Please edit documentation in R/reactome.R
 \name{reactome_pathways}
 \alias{reactome_pathways}
-\title{Reactome pathways for a gene symbol}
+\title{Reactome pathways for a gene}
 \usage{
 reactome_pathways(symbol, species = 9606, ...)
 }
 \arguments{
-\item{symbol}{A gene symbol, for example \code{"NF1"}.}
+\item{symbol}{A gene symbol, for example \code{"NF1"}. A UniProt accession
+(\code{"P21359"}), an Ensembl gene id (\code{"ENSG00000196712"}) or an Entrez gene id
+(\code{"4763"}) is also accepted.}
 
-\item{species}{The NCBI taxon id. Defaults to human.}
+\item{species}{The NCBI taxon id of the pathways. Defaults to human. A gene
+symbol finds human genes only.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -18,8 +21,39 @@ A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=reactome_parse_pathways]{reactome_parse_pathways()}}.
 }
 \description{
-Reactome pathways for a gene symbol
+Reactome pathways for a gene
 }
+\section{Identifiers}{
+
+Reactome maps an identifier through the database it comes from, and each
+kind of identifier is asked from its own database:
+\itemize{
+\item a gene symbol from the GeneCards cross-reference, which holds the approved
+symbol of a human gene,
+\item a UniProt accession from UniProt, without its isoform suffix,
+\item an Ensembl gene id from Ensembl, without its version,
+\item an Entrez gene id from NCBI Gene.
+}
+
+The match is exact and case-sensitive, and HGNC writes a symbol in upper
+case, with a lower-case \code{orf} in an open reading frame symbol such as
+\code{"C2orf49"}. A symbol that finds nothing as it was written is asked once
+more in that form, so \code{"nf1"} finds NF1, and \code{"C2ORF49"} and \code{"c2orf49"}
+find C2orf49.
+
+An older name of a gene, such as \code{"MLL"} for KMT2A, finds nothing. The
+exception is an older name that has the shape of a UniProt accession, such
+as \code{"B3GNT1"}. It is asked from the UniProt mapping, which matches older
+gene names as well as accessions, and it can return the pathways of more
+than one gene. Every answer from the UniProt mapping says so in \code{detail}.
+
+The answer for a gene and for its protein can differ. An Ensembl gene id can
+return a pathway that the UniProt accession of the same gene does not.
+
+Reactome answers 404 both for a gene with no pathways and for an identifier
+it does not know. Both are \code{no_data}.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(reactome_pathways("NF1"))

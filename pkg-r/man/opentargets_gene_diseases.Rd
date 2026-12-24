@@ -8,10 +8,13 @@ opentargets_gene_diseases(ensembl_id, size = 20, ...)
 }
 \arguments{
 \item{ensembl_id}{One Ensembl gene id, for example \code{"ENSG00000141510"}. A
-versioned id such as \code{"ENSG00000141510.17"} is sent without its version.
-More than one value is an error.}
+versioned id such as \code{"ENSG00000141510.17"} is sent without its version,
+and a lower-case id is sent upper-case. More than one value is an error.}
 
-\item{size}{How many associations to ask for.}
+\item{size}{How many associations to ask for, from 1 to 3000, the most
+Open Targets sends in one answer. A number given as text, such as
+\code{"20"}, is read as that number. A value outside that range, or one that
+is not a single number, is an error.}
 
 \item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}, for example \code{throttle}.}
 }
@@ -28,6 +31,14 @@ and read its \code{ensembl_gene} column.
 The function makes no call to MyGene itself. A second call to a different
 service would make one failure look like the other's: a MyGene outage would
 read as an Open Targets outage.
+
+Open Targets sends the associations with the highest scores first, \code{size}
+of them. When it holds more, the result stays \code{ok} and \code{detail} gives the
+number read and the number Open Targets holds.
+
+An id Open Targets does not know is \code{no_data}, and \code{detail} says that the
+id is not known. A known gene with no associations is \code{no_data} too, with a
+\code{detail} that says there are none.
 }
 \examples{
 \donttest{

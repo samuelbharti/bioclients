@@ -7,7 +7,10 @@
 vep_region(chrom, pos, ref, alt)
 }
 \arguments{
-\item{chrom}{A chromosome, with or without a \code{chr} prefix.}
+\item{chrom}{A chromosome, with or without a \code{chr} prefix. The
+mitochondrion can be written \code{M}, \code{chrM} or \code{MT}. It is sent as \code{MT},
+the name Ensembl uses. That holds for GRCh38. On GRCh37, \code{\link[=vep_variants]{vep_variants()}}
+does not send a variant written \code{M} or \code{chrM}, see its GRCh37 section.}
 
 \item{pos}{A 1-based position.}
 
@@ -21,6 +24,7 @@ Needs no network. VEP's region endpoint takes a VCF-like string.
 }
 \examples{
 vep_region("7", 140753336, "A", "T")
+vep_region("chrM", 3243, "A", "G")
 
 }
 \references{

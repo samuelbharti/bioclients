@@ -7,7 +7,8 @@
 gtex_gene_reference(gene, ...)
 }
 \arguments{
-\item{gene}{A gene symbol or an Ensembl gene id.}
+\item{gene}{A gene symbol or an Ensembl gene id, with or without its
+version.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -26,6 +27,21 @@ GTEx expression queries need a versioned GENCODE id such as
 the version, so it has to be looked up here first.
 
 This is the reason a GTEx expression lookup costs two requests.
+
+An Ensembl gene id is looked up without its version, so
+\code{"ENSG00000141510.17"} finds the \code{ENSG00000141510.16} that GTEx v8 holds.
+}
+
+\section{Gene names}{
+
+GTEx v8 names genes as GENCODE v26 did in 2017. A symbol approved later is
+not known: \code{"SEPTIN9"} is \code{no_data} and its older name \code{"SEPT9"} is found.
+The Ensembl gene id of a renamed gene still works.
+
+Some symbols have two gene ids in GENCODE v26, so the table can have more
+than one row. A name shared by many genes has more ids than one page holds:
+\code{"Y_RNA"} has 756. The first page is returned, and \code{detail} gives the number
+GTEx lists.
 }
 
 \examples{

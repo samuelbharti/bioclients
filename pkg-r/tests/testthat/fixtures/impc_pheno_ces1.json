@@ -1,0 +1,145 @@
+{
+  "responseHeader":{
+    "status":0,
+    "QTime":0,
+    "params":{
+      "q":"marker_accession_id:(\"MGI:88378\" OR \"MGI:1922954\" OR \"MGI:2142687\" OR \"MGI:3648919\" OR \"MGI:95432\" OR \"MGI:95420\" OR \"MGI:3779470\" OR \"MGI:2148202\")",
+      "fl":"marker_accession_id,marker_symbol,mp_term_id,mp_term_name,allele_accession_id,allele_symbol,zygosity",
+      "rows":"4000",
+      "wt":"json"
+    }
+  },
+  "response":{
+    "numFound":14,
+    "start":0,
+    "numFoundExact":true,
+    "docs":[
+      {
+        "mp_term_id":"MP:0003394",
+        "mp_term_name":"increased cardiac output",
+        "marker_symbol":"Ces1a",
+        "marker_accession_id":"MGI:3648919",
+        "allele_symbol":"Ces1a<tm1b(KOMP)Wtsi>",
+        "allele_accession_id":"MGI:5692869",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0005343",
+        "mp_term_name":"increased circulating aspartate transaminase level",
+        "marker_symbol":"Ces1d",
+        "marker_accession_id":"MGI:2148202",
+        "allele_symbol":"Ces1d<em1(IMPC)Mbp>",
+        "allele_accession_id":"MGI:6158484",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0002941",
+        "mp_term_name":"increased circulating alanine transaminase level",
+        "marker_symbol":"Ces1d",
+        "marker_accession_id":"MGI:2148202",
+        "allele_symbol":"Ces1d<em1(IMPC)Mbp>",
+        "allele_accession_id":"MGI:6158484",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0000203",
+        "mp_term_name":"abnormal circulating aspartate transaminase level",
+        "marker_symbol":"Ces1d",
+        "marker_accession_id":"MGI:2148202",
+        "allele_symbol":"Ces1d<em1(IMPC)Mbp>",
+        "allele_accession_id":"MGI:6158484",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0000226",
+        "mp_term_name":"abnormal mean corpuscular volume",
+        "marker_symbol":"Ces1f",
+        "marker_accession_id":"MGI:2142687",
+        "allele_symbol":"Ces1f<tm1b(KOMP)Wtsi>",
+        "allele_accession_id":"MGI:5752553",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0011239",
+        "mp_term_name":"abnormal skin coloration",
+        "marker_symbol":"Ces1f",
+        "marker_accession_id":"MGI:2142687",
+        "allele_symbol":"Ces1f<tm1b(KOMP)Wtsi>",
+        "allele_accession_id":"MGI:5752553",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0001402",
+        "mp_term_name":"decreased locomotor activity",
+        "marker_symbol":"Ces1c",
+        "marker_accession_id":"MGI:95420",
+        "allele_symbol":"Ces1c<em1(IMPC)Ccpcz>",
+        "allele_accession_id":"MGI:7425578",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0020421",
+        "mp_term_name":"increased freezing behavior",
+        "marker_symbol":"Ces1c",
+        "marker_accession_id":"MGI:95420",
+        "allele_symbol":"Ces1c<em1(IMPC)Ccpcz>",
+        "allele_accession_id":"MGI:7425578",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0010935",
+        "mp_term_name":"increased airway resistance",
+        "marker_symbol":"Ces1c",
+        "marker_accession_id":"MGI:95420",
+        "allele_symbol":"Ces1c<em1(IMPC)Ccpcz>",
+        "allele_accession_id":"MGI:7425578",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0020420",
+        "mp_term_name":"abnormal freezing behavior",
+        "marker_symbol":"Ces1c",
+        "marker_accession_id":"MGI:95420",
+        "allele_symbol":"Ces1c<em1(IMPC)Ccpcz>",
+        "allele_accession_id":"MGI:7425578",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0002590",
+        "mp_term_name":"increased mean corpuscular volume",
+        "marker_symbol":"Ces1f",
+        "marker_accession_id":"MGI:2142687",
+        "allele_symbol":"Ces1f<tm1b(KOMP)Wtsi>",
+        "allele_accession_id":"MGI:5752553",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0011239",
+        "mp_term_name":"abnormal skin coloration",
+        "marker_symbol":"Ces1f",
+        "marker_accession_id":"MGI:2142687",
+        "allele_symbol":"Ces1f<tm1b(KOMP)Wtsi>",
+        "allele_accession_id":"MGI:5752553",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0003313",
+        "mp_term_name":"abnormal locomotor activation",
+        "marker_symbol":"Ces1c",
+        "marker_accession_id":"MGI:95420",
+        "allele_symbol":"Ces1c<em1(IMPC)Ccpcz>",
+        "allele_accession_id":"MGI:7425578",
+        "zygosity":"homozygote"
+      },
+      {
+        "mp_term_id":"MP:0004738",
+        "mp_term_name":"abnormal auditory brainstem response",
+        "marker_symbol":"Ces1f",
+        "marker_accession_id":"MGI:2142687",
+        "allele_symbol":"Ces1f<tm1b(KOMP)Wtsi>",
+        "allele_accession_id":"MGI:5752553",
+        "zygosity":"homozygote"
+      }
+    ]
+  }
+}

@@ -11,11 +11,35 @@ quickgo_parse_annotations(body)
 }
 \value{
 A tibble of \code{go_id}, \code{go_name}, \code{evidence}, \code{reference}, \code{aspect},
-and \code{source_url}, one row per distinct GO term. \code{NULL} when there are none.
+\code{source_url}, \code{qualifier}, and \code{negated}, one row per distinct GO term.
+\code{qualifier} is the relation between the gene product and the term, for
+example \code{involved_in}, and \code{negated} is \code{TRUE} when every line of the
+term is a NOT line. \code{NULL} when there are no terms.
 }
 \description{
 Needs no network.
 }
+\section{NOT annotations}{
+
+QuickGO marks a line with a qualifier such as \code{NOT|involved_in} when the
+evidence shows the gene product does not have the function. A term whose
+lines are all NOT lines keeps its row, with \code{negated = TRUE}. Filter on
+\code{negated} before counting or listing what a gene product does.
+
+A term with both kinds of line is a positive row: \code{negated} is \code{FALSE},
+\code{evidence} and \code{reference} come from the positive lines, and \code{qualifier}
+lists the NOT qualifier too.
+}
+
+\section{Several lines for one term}{
+
+\code{evidence} holds the distinct evidence codes of the term's lines, joined
+with \code{"; "}, with the experimental codes (\code{EXP}, \code{IDA}, \code{IPI}, \code{IMP},
+\code{IGI}, \code{IEP} and the high-throughput codes) first. \code{reference} holds the
+distinct references of the same lines, in the same order. A term with one
+line has one code and one reference.
+}
+
 \examples{
 body <- list(results = list(list(
   goId = "GO:0001937",

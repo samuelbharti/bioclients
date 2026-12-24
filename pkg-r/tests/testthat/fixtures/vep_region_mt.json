@@ -1,0 +1,48 @@
+[
+  {
+    "transcript_consequences": [
+      {
+        "variant_allele": "G",
+        "hgnc_id": "HGNC:7455",
+        "gene_symbol": "MT-ND1",
+        "gene_id": "ENSG00000198888",
+        "transcript_id": "ENST00000361390",
+        "gene_symbol_source": "HGNC",
+        "distance": 64,
+        "strand": 1,
+        "impact": "MODIFIER",
+        "consequence_terms": [
+          "upstream_gene_variant"
+        ],
+        "biotype": "protein_coding"
+      },
+      {
+        "cdna_start": 14,
+        "cdna_end": 14,
+        "transcript_id": "ENST00000386347",
+        "gene_symbol_source": "HGNC",
+        "gene_id": "ENSG00000209082",
+        "gene_symbol": "MT-TL1",
+        "variant_allele": "G",
+        "hgnc_id": "HGNC:7490",
+        "biotype": "Mt_tRNA",
+        "consequence_terms": [
+          "non_coding_transcript_exon_variant"
+        ],
+        "strand": 1,
+        "impact": "MODIFIER",
+        "exon": "1/1"
+      }
+    ],
+    "strand": 1,
+    "most_severe_consequence": "non_coding_transcript_exon_variant",
+    "assembly_name": "GRCh38",
+    "id": ".",
+    "vcf_string": "MT-3243-A-G",
+    "end": 3243,
+    "seq_region_name": "MT",
+    "input": "MT 3243 . A G . . .",
+    "allele_string": "A/G",
+    "start": 3243
+  }
+]

@@ -10,7 +10,10 @@ opentargets_disease_targets(disease_id, size = 1000, ...)
 \item{disease_id}{One EFO, MONDO, HP, or Orphanet id. More than one value
 is an error.}
 
-\item{size}{How many associations to ask for.}
+\item{size}{How many associations to ask for, from 1 to 3000, the most
+Open Targets sends in one answer. A number given as text, such as
+\code{"20"}, is read as that number. A value outside that range, or one that
+is not a single number, is an error.}
 
 \item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}, for example \code{throttle}.}
 }
@@ -23,6 +26,17 @@ The discovery direction. \code{disease_id} is an Open Targets id in either
 separator form and any case; \code{MONDO:0018975}, \code{MONDO_0018975} and
 \code{mondo:0018975} all work. The prefix is sent upper-case, except
 \code{Orphanet}, which Open Targets writes in mixed case.
+}
+\details{
+Open Targets sends the associations with the highest scores first, \code{size}
+of them. When it holds more, the result stays \code{ok} and \code{detail} gives the
+number read and the number Open Targets holds. For a disease with more
+than 3000 associated genes, the 3000 with the highest scores are the most
+this function reads.
+
+An id Open Targets does not know, or an obsolete one, is \code{no_data}, and
+\code{detail} says that the id is not known. \code{\link[=opentargets_resolve_disease]{opentargets_resolve_disease()}}
+finds the id Open Targets uses for a disease name.
 }
 \examples{
 \donttest{

@@ -1,0 +1,226 @@
+[
+  {
+    "query": "GBA",
+    "_id": "2629",
+    "_score": 101.184,
+    "symbol": "GBA1",
+    "name": "glucosylceramidase beta 1",
+    "entrezgene": "2629",
+    "HGNC": "4177",
+    "type_of_gene": "protein-coding",
+    "ensembl": [
+      {
+        "gene": "ENSG00000262446"
+      },
+      {
+        "gene": "ENSG00000177628"
+      }
+    ],
+    "genomic_pos": [
+      {
+        "chr": "1",
+        "ensemblgene": "ENSG00000177628"
+      },
+      {
+        "chr": "HSCHR1_2_CTG31",
+        "ensemblgene": "ENSG00000262446"
+      }
+    ],
+    "uniprot": {
+      "Swiss-Prot": "P04062"
+    }
+  },
+  {
+    "query": "p53",
+    "_id": "7157",
+    "_score": 19.19445,
+    "symbol": "TP53",
+    "name": "tumor protein p53",
+    "entrezgene": "7157",
+    "HGNC": "11998",
+    "type_of_gene": "protein-coding",
+    "ensembl": {
+      "gene": "ENSG00000141510"
+    },
+    "genomic_pos": {
+      "chr": "17",
+      "ensemblgene": "ENSG00000141510"
+    },
+    "uniprot": {
+      "Swiss-Prot": "P04637"
+    }
+  },
+  {
+    "query": "PD1",
+    "_id": "9825",
+    "_score": 21.539722,
+    "symbol": "SPATA2",
+    "name": "spermatogenesis associated 2",
+    "entrezgene": "9825",
+    "HGNC": "14681",
+    "type_of_gene": "protein-coding",
+    "ensembl": {
+      "gene": "ENSG00000158480"
+    },
+    "genomic_pos": {
+      "chr": "20",
+      "ensemblgene": "ENSG00000158480"
+    },
+    "uniprot": {
+      "Swiss-Prot": "Q9UM82"
+    }
+  },
+  {
+    "query": "PD1",
+    "_id": "6622",
+    "_score": 21.539722,
+    "symbol": "SNCA",
+    "name": "synuclein alpha",
+    "entrezgene": "6622",
+    "HGNC": "11138",
+    "type_of_gene": "protein-coding",
+    "ensembl": {
+      "gene": "ENSG00000145335"
+    },
+    "genomic_pos": {
+      "chr": "4",
+      "ensemblgene": "ENSG00000145335"
+    },
+    "uniprot": {
+      "Swiss-Prot": "P37840"
+    }
+  },
+  {
+    "query": "PD1",
+    "_id": "5133",
+    "_score": 21.539722,
+    "symbol": "PDCD1",
+    "name": "programmed cell death 1",
+    "entrezgene": "5133",
+    "HGNC": "8760",
+    "type_of_gene": "protein-coding",
+    "ensembl": [
+      {
+        "gene": "ENSG00000188389"
+      },
+      {
+        "gene": "ENSG00000276977"
+      }
+    ],
+    "genomic_pos": [
+      {
+        "chr": "2",
+        "ensemblgene": "ENSG00000188389"
+      },
+      {
+        "chr": "HSCHR2_3_CTG15",
+        "ensemblgene": "ENSG00000276977"
+      }
+    ],
+    "uniprot": {
+      "Swiss-Prot": "Q15116"
+    }
+  },
+  {
+    "query": "insulin",
+    "notfound": true
+  },
+  {
+    "query": "p16",
+    "_id": "1029",
+    "_score": 21.838861,
+    "symbol": "CDKN2A",
+    "name": "cyclin dependent kinase inhibitor 2A",
+    "entrezgene": "1029",
+    "HGNC": "1787",
+    "type_of_gene": "protein-coding",
+    "ensembl": {
+      "gene": "ENSG00000147889"
+    },
+    "genomic_pos": {
+      "chr": "9",
+      "ensemblgene": "ENSG00000147889"
+    },
+    "uniprot": {
+      "Swiss-Prot": [
+        "P42771",
+        "Q8N726"
+      ]
+    }
+  },
+  {
+    "query": "p16",
+    "_id": "115482713",
+    "_score": 7.044794,
+    "symbol": "H3P10",
+    "name": "H3 histone pseudogene 10",
+    "entrezgene": "115482713",
+    "HGNC": "43802",
+    "type_of_gene": "pseudo"
+  },
+  {
+    "query": "GNAS",
+    "_id": "2778",
+    "_score": 148.79999,
+    "symbol": "GNAS",
+    "name": "GNAS complex locus",
+    "entrezgene": "2778",
+    "HGNC": "4392",
+    "type_of_gene": "protein-coding",
+    "ensembl": {
+      "gene": "ENSG00000087460"
+    },
+    "genomic_pos": {
+      "chr": "20",
+      "ensemblgene": "ENSG00000087460"
+    },
+    "uniprot": {
+      "Swiss-Prot": [
+        "Q5JWF2",
+        "P84996",
+        "P63092",
+        "O95467"
+      ]
+    }
+  },
+  {
+    "query": "TTN",
+    "_id": "7273",
+    "_score": 148.79999,
+    "symbol": "TTN",
+    "name": "titin",
+    "entrezgene": "7273",
+    "HGNC": "12403",
+    "type_of_gene": "protein-coding",
+    "ensembl": {
+      "gene": "ENSG00000155657"
+    },
+    "genomic_pos": {
+      "chr": "2",
+      "ensemblgene": "ENSG00000155657"
+    },
+    "uniprot": {
+      "Swiss-Prot": "Q8WZ42"
+    }
+  },
+  {
+    "query": "TTN",
+    "_id": "7276",
+    "_score": 19.113554,
+    "symbol": "TTR",
+    "name": "transthyretin",
+    "entrezgene": "7276",
+    "HGNC": "12405",
+    "type_of_gene": "protein-coding",
+    "ensembl": {
+      "gene": "ENSG00000118271"
+    },
+    "genomic_pos": {
+      "chr": "18",
+      "ensemblgene": "ENSG00000118271"
+    },
+    "uniprot": {
+      "Swiss-Prot": "P02766"
+    }
+  }
+]

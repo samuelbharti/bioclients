@@ -1,0 +1,138 @@
+[
+  {
+    "most_severe_consequence": "missense_variant",
+    "input": "7 140453136 . A T . . .",
+    "start": 140453136,
+    "id": ".",
+    "seq_region_name": "7",
+    "assembly_name": "GRCh37",
+    "allele_string": "A/T",
+    "strand": 1,
+    "end": 140453136,
+    "transcript_consequences": [
+      {
+        "polyphen_score": 0.963,
+        "impact": "MODERATE",
+        "amino_acids": "V/E",
+        "hgnc_id": 1097,
+        "sift_score": 0,
+        "sift_prediction": "deleterious",
+        "variant_allele": "T",
+        "biotype": "protein_coding",
+        "codons": "gTg/gAg",
+        "strand": -1,
+        "canonical": 1,
+        "exon": "15/18",
+        "polyphen_prediction": "probably_damaging",
+        "cds_start": 1799,
+        "alphamissense": {
+          "am_class": "pathogenic",
+          "am_pathogenicity": 0.9927
+        },
+        "cdna_start": 1860,
+        "protein_start": 600,
+        "cdna_end": 1860,
+        "transcript_id": "ENST00000288602",
+        "gene_symbol_source": "HGNC",
+        "consequence_terms": [
+          "missense_variant"
+        ],
+        "protein_end": 600,
+        "gene_id": "ENSG00000157764",
+        "gene_symbol": "BRAF",
+        "cds_end": 1799
+      },
+      {
+        "biotype": "nonsense_mediated_decay",
+        "strand": -1,
+        "codons": "gTg/gAg",
+        "sift_prediction": "deleterious",
+        "sift_score": 0.01,
+        "variant_allele": "T",
+        "amino_acids": "V/E",
+        "hgnc_id": 1097,
+        "polyphen_score": 0.991,
+        "impact": "MODERATE",
+        "gene_symbol": "BRAF",
+        "gene_id": "ENSG00000157764",
+        "cds_end": 83,
+        "transcript_id": "ENST00000479537",
+        "flags": [
+          "cds_start_NF"
+        ],
+        "gene_symbol_source": "HGNC",
+        "consequence_terms": [
+          "missense_variant",
+          "NMD_transcript_variant"
+        ],
+        "protein_end": 28,
+        "cdna_start": 83,
+        "protein_start": 28,
+        "cdna_end": 83,
+        "exon": "2/6",
+        "polyphen_prediction": "probably_damaging",
+        "cds_start": 83,
+        "alphamissense": {
+          "am_pathogenicity": 0.9927,
+          "am_class": "pathogenic"
+        }
+      },
+      {
+        "polyphen_prediction": "possibly_damaging",
+        "exon": "6/10",
+        "alphamissense": {
+          "am_pathogenicity": 0.9927,
+          "am_class": "pathogenic"
+        },
+        "cds_start": 623,
+        "protein_start": 208,
+        "cdna_start": 622,
+        "cdna_end": 622,
+        "gene_symbol_source": "HGNC",
+        "consequence_terms": [
+          "missense_variant"
+        ],
+        "transcript_id": "ENST00000496384",
+        "flags": [
+          "cds_start_NF"
+        ],
+        "protein_end": 208,
+        "cds_end": 623,
+        "gene_symbol": "BRAF",
+        "gene_id": "ENSG00000157764",
+        "impact": "MODERATE",
+        "polyphen_score": 0.817,
+        "hgnc_id": 1097,
+        "amino_acids": "V/E",
+        "sift_prediction": "deleterious",
+        "sift_score": 0,
+        "variant_allele": "T",
+        "biotype": "protein_coding",
+        "codons": "gTg/gAg",
+        "strand": -1
+      },
+      {
+        "cdna_end": 1834,
+        "hgnc_id": 1097,
+        "cdna_start": 1834,
+        "exon": "16/19",
+        "impact": "MODIFIER",
+        "strand": -1,
+        "gene_symbol": "BRAF",
+        "gene_id": "ENSG00000157764",
+        "biotype": "nonsense_mediated_decay",
+        "variant_allele": "T",
+        "transcript_id": "ENST00000497784",
+        "flags": [
+          "cds_start_NF"
+        ],
+        "consequence_terms": [
+          "3_prime_UTR_variant",
+          "NMD_transcript_variant"
+        ],
+        "gene_symbol_source": "HGNC"
+      }
+    ],
+    "vcf_string": "7-140453136-A-T"
+  }
+]

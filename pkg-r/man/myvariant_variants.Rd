@@ -27,7 +27,9 @@ sense for GRCh37 coordinates.}
 \value{
 A biohttp envelope whose \code{data} is a tibble with one row per entry in
 \code{ids}, in the same order: the columns of \code{\link[=myvariant_parse_batch]{myvariant_parse_batch()}} plus
-\code{status}.
+\code{status}. The predictor columns are rank scores, and \code{clinvar_sig} lists
+the classifications of the ClinVar RCV records. See
+\code{\link[=myvariant_parse_record]{myvariant_parse_record()}} for both.
 }
 \description{
 MyVariant takes at most 1000 ids per POST, see \code{MYVARIANT_BATCH}. A longer
@@ -42,6 +44,19 @@ id, which is never sent. When some chunks failed, the envelope's \code{detail}
 gives the number of failed requests. The failing envelope comes back only
 when every chunk failed.
 }
+\section{Insertions and duplications}{
+
+For every insertion id, \verb{g.<pos>_<pos+1>ins<bases>}, the request also
+holds \verb{g.<pos>_<pos+1>dup}, the id MyVariant files a ClinVar duplication
+under, and the fields \code{clinvar.ref} and \code{clinvar.alt}. The ClinVar data
+of the dup record is used when its alleles spell the same insertion, so
+BRCA1 c.5266dup, built by \code{\link[=myvariant_id]{myvariant_id()}} as
+\code{chr17:g.43057062_43057063insG}, gets its \code{clinvar_sig}. The row keeps
+the id that was passed. The two ids travel in one request and count as
+two toward \code{chunk_size}. With \code{fields = "all"} nothing is added to the
+fields.
+}
+
 \section{The assembly argument}{
 
 \code{assembly} is always sent, \code{"hg38"} by default. Without it MyVariant
