@@ -1317,3 +1317,61 @@ test_that("every separator form of a mitochondrial id gets the mitochondrial not
   }
   expect_false(called)
 })
+
+test_that("every separator form of a mitochondrial id is counted in the batch note", {
+  # The batch sends the dash shape only, so the other forms were never sent.
+  # They are mitochondrial ids all the same, and the note counts them.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  seen$queries <- character()
+  httr2::local_mocked_responses(gnomad_variant_mock(seen))
+
+  ids <- c(
+    "M-3243-A-G",
+    "MT 3243 A G",
+    "chrM:3243:A:G",
+    "17-7676154-G-C",
+    "17 7676154 G C"
+  )
+  res <- gnomad_frequencies(ids)
+
+  expect_true(res$ok)
+  expect_match(res$detail, "mitochondrial variant ids not looked up: 3")
+  expect_length(seen$queries, 1)
+  expect_false(grepl("3243", seen$queries, fixed = TRUE))
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$variant_id, ids)
+  # A form other than the dash shape is still not sent by the batch.
+  expect_identical(
+    out$status,
+    c("no_data", "no_data", "no_data", "ok", "no_data")
+  )
+
+  # With nothing else to send, the envelope carries the same note.
+  reset_transport()
+  res <- gnomad_frequencies(c("M-3243-A-G", "MT 3243 A G"))
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "mitochondrial variant ids not looked up: 2")
+})
+
+test_that("when every request is rate limited the envelope says so", {
+  # The envelope of the first failed request comes back as it is, so its
+  # status is not always "error".
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    httr2::response(status_code = 429)
+  })
+
+  # One try each, so the test does not sit through the waits between tries.
+  constraints <- gnomad_constraints(c("BRAF", "TP53"), max_tries = 1)
+  reset_transport()
+  frequencies <- gnomad_frequencies(c("1-1-A-T", "2-2-C-G"), max_tries = 1)
+
+  for (res in list(constraints, frequencies)) {
+    expect_false(res$ok)
+    expect_identical(res$status, "rate_limited")
+    expect_identical(res$source, "gnomAD")
+  }
+  reset_transport()
+})

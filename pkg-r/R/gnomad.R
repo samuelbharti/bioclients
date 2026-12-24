@@ -335,8 +335,11 @@ gnomad_empty_constraint_row <- function(symbol) {
 #' how many rows that is and quotes the first such message.
 #'
 #' When every gene that was sent ends as an error row or in a failed chunk,
-#' the result is an `error` envelope with the first message in `detail`, so
-#' an outage that gnomAD answers with HTTP 200 still reads as one.
+#' no table comes back, so an outage that gnomAD answers with HTTP 200 still
+#' reads as one. The result is the failing envelope of the first chunk when
+#' its request failed, with the status that envelope has, such as `error` or
+#' `rate_limited`. When the first chunk was answered with error messages, it
+#' is an `error` envelope with the first message in `detail`.
 #'
 #' @section Repeated symbols:
 #' A symbol that appears more than once is sent once. Every row that asked for
@@ -354,8 +357,10 @@ gnomad_empty_constraint_row <- function(symbol) {
 #'   row gnomAD answered with an error message other than "Gene not found",
 #'   and `"no_data"` for an entry with no usable symbol, which is never sent.
 #'   When nothing that was sent got an answer, because every chunk failed or
-#'   every gene sent is an error row, an `error` envelope comes back instead
-#'   of a table.
+#'   every gene sent is an error row, a failing envelope comes back instead of
+#'   a table: the envelope of the first chunk's request when that request
+#'   failed, whatever its status (`error`, `rate_limited`, `timeout`), and
+#'   otherwise an `error` envelope with gnomAD's first message in `detail`.
 #'
 #' @inherit gnomad_constraint references
 #'
@@ -1207,9 +1212,11 @@ gnomad_parse_variants <- function(body, variant_ids) {
 #' `detail` says how many rows that is and quotes the first such message.
 #'
 #' When every variant that was sent ends as an error row or in a failed
-#' chunk, the result is an `error` envelope with the first message in
-#' `detail`, so an outage that gnomAD answers with HTTP 200 still reads as
-#' one.
+#' chunk, no table comes back, so an outage that gnomAD answers with HTTP 200
+#' still reads as one. The result is the failing envelope of the first chunk
+#' when its request failed, with the status that envelope has, such as
+#' `error` or `rate_limited`. When the first chunk was answered with error
+#' messages, it is an `error` envelope with the first message in `detail`.
 #'
 #' @section Ids are checked before they are sent:
 #' Each id is trimmed of surrounding spaces and then has to have the
@@ -1231,7 +1238,8 @@ gnomad_parse_variants <- function(body, variant_ids) {
 #' gnomAD keeps mitochondrial variants in a separate table, with heteroplasmy
 #' counts in place of allele counts, and this client does not read it. An id
 #' on chromosome `M` or `MT` gets a row of `NA` with status `"no_data"` and is
-#' never sent. The envelope's `detail` says how many ids that was. When every
+#' never sent. The envelope's `detail` says how many ids that was, and counts
+#' one written with another separator too, such as `MT 3243 A G`. When every
 #' usable id is mitochondrial, the envelope is `no_data` with the same reason.
 #'
 #' @param variant_ids gnomAD variant ids, see [gnomad_variant_id()].
@@ -1250,8 +1258,11 @@ gnomad_parse_variants <- function(body, variant_ids) {
 #'   Y, none of which is sent. `variant_id` is the caller's id with
 #'   surrounding spaces trimmed.
 #'   When nothing that was sent got an answer, because every chunk failed or
-#'   every variant sent is an error row, an `error` envelope comes back
-#'   instead of a table. `no_data` when no id has the right shape.
+#'   every variant sent is an error row, a failing envelope comes back instead
+#'   of a table: the envelope of the first chunk's request when that request
+#'   failed, whatever its status (`error`, `rate_limited`, `timeout`), and
+#'   otherwise an `error` envelope with gnomAD's first message in `detail`.
+#'   `no_data` when no id has the right shape.
 #'
 #' @inherit gnomad_constraint references
 #'
@@ -1277,8 +1288,11 @@ gnomad_frequencies <- function(
   ids <- trimws(as.character(variant_ids %||% character()))
   valid <- grepl(GNOMAD_VARIANT_ID_PATTERN, ids, ignore.case = TRUE)
   # A mitochondrial id is never sent. "Variant not found" from the variant
-  # query would read as a variant gnomAD has never seen.
-  mito <- valid & gnomad_id_chromosome(ids) %in% GNOMAD_MITO_CHROMOSOMES
+  # query would read as a variant gnomAD has never seen. It counts as a
+  # mitochondrial id in every separator form gnomAD takes, though the dash
+  # shape is the only one the batch sends, see gnomad_id_chromosome().
+  mito <- gnomad_id_has_parts(ids) &
+    gnomad_id_chromosome(ids) %in% GNOMAD_MITO_CHROMOSOMES
   # An id on a chromosome gnomAD does not read is not sent either. gnomAD
   # answers "Invalid variant ID" for it, and that message would turn every
   # absent variant of its request into an error row.

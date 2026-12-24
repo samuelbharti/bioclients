@@ -39,8 +39,11 @@ mitochondrial id and for an id on a chromosome other than 1 to 22, X or
 Y, none of which is sent. \code{variant_id} is the caller's id with
 surrounding spaces trimmed.
 When nothing that was sent got an answer, because every chunk failed or
-every variant sent is an error row, an \code{error} envelope comes back
-instead of a table. \code{no_data} when no id has the right shape.
+every variant sent is an error row, a failing envelope comes back instead
+of a table: the envelope of the first chunk's request when that request
+failed, whatever its status (\code{error}, \code{rate_limited}, \code{timeout}), and
+otherwise an \code{error} envelope with gnomAD's first message in \code{detail}.
+\code{no_data} when no id has the right shape.
 }
 \description{
 The variants go out in batches through GraphQL aliases, at most
@@ -78,9 +81,11 @@ row of the chunk is a row of \code{NA} with status \code{"error"}. The envelope'
 \code{detail} says how many rows that is and quotes the first such message.
 
 When every variant that was sent ends as an error row or in a failed
-chunk, the result is an \code{error} envelope with the first message in
-\code{detail}, so an outage that gnomAD answers with HTTP 200 still reads as
-one.
+chunk, no table comes back, so an outage that gnomAD answers with HTTP 200
+still reads as one. The result is the failing envelope of the first chunk
+when its request failed, with the status that envelope has, such as
+\code{error} or \code{rate_limited}. When the first chunk was answered with error
+messages, it is an \code{error} envelope with the first message in \code{detail}.
 }
 
 \section{Ids are checked before they are sent}{
@@ -106,7 +111,8 @@ sent. \code{M} and \code{MT} are covered in the section on mitochondrial variant
 gnomAD keeps mitochondrial variants in a separate table, with heteroplasmy
 counts in place of allele counts, and this client does not read it. An id
 on chromosome \code{M} or \code{MT} gets a row of \code{NA} with status \code{"no_data"} and is
-never sent. The envelope's \code{detail} says how many ids that was. When every
+never sent. The envelope's \code{detail} says how many ids that was, and counts
+one written with another separator too, such as \verb{MT 3243 A G}. When every
 usable id is mitochondrial, the envelope is \code{no_data} with the same reason.
 }
 
