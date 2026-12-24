@@ -355,14 +355,9 @@ mock_reactome_check <- function(body, seen) {
   }
 }
 
-test_that("a 200 from the check counts only when it is the accession asked for", {
-  # A page of HTML, or the identifier of another entry, does not say that
-  # Reactome holds the entry. The input is then asked as a symbol.
-  for (body in c(
-    "<!doctype html><html><body>Reactome</body></html>",
-    "Q9H244",
-    ""
-  )) {
+test_that("the identifier of another entry, or an empty body, means not held", {
+  # The input is then asked as a symbol.
+  for (body in c("Q9H244", "")) {
     reset_transport()
     seen <- new.env()
     httr2::local_mocked_responses(mock_reactome_check(body, seen))
@@ -376,16 +371,55 @@ test_that("a 200 from the check counts only when it is the accession asked for",
   }
 })
 
-test_that("the accession in the check's answer can have blanks around it", {
-  reset_transport()
-  seen <- new.env()
-  httr2::local_mocked_responses(mock_reactome_check(" P21359\n", seen))
+test_that("the accession in the check's answer is read in any case and wrapping", {
+  # Blanks, a byte-order mark, another case and one pair of double quotes
+  # around the accession all still name the entry that was asked for.
+  bodies <- c(
+    " P21359\n",
+    "p21359",
+    "\"P21359\"",
+    "\ufeffP21359",
+    "\ufeff \"p21359\"\r\n"
+  )
+  for (body in bodies) {
+    reset_transport()
+    seen <- new.env()
+    httr2::local_mocked_responses(mock_reactome_check(body, seen))
 
-  res <- reactome_pathways("P21359")
+    res <- reactome_pathways("P21359")
 
-  expect_true(res$ok)
-  expect_length(seen$urls, 2)
-  expect_match(seen$urls[2], "data/mapping/UniProt/P21359/", fixed = TRUE)
+    expect_true(res$ok)
+    expect_length(seen$urls, 2)
+    expect_match(seen$urls[2], "data/mapping/UniProt/P21359/", fixed = TRUE)
+  }
+})
+
+test_that("a check answer that is not an identifier is an error", {
+  # A page of HTML or a JSON body does not say whether Reactome holds the
+  # entry. Reading it as "not held" would turn every accession into no_data.
+  bodies <- c(
+    "<!doctype html><html><body>Reactome</body></html>",
+    "{\"identifier\":\"P21359\"}",
+    "[\"P21359\"]",
+    "P21359 TP53",
+    "\"\"P21359\"\""
+  )
+  for (body in bodies) {
+    reset_transport()
+    seen <- new.env()
+    httr2::local_mocked_responses(mock_reactome_check(body, seen))
+
+    res <- reactome_pathways("P21359")
+
+    expect_false(res$ok)
+    expect_identical(res$status, "error")
+    expect_identical(res$source, "Reactome")
+    expect_identical(res$http, 200L)
+    expect_match(res$detail, "P21359", fixed = TRUE)
+    expect_match(res$detail, "could not be read", fixed = TRUE)
+    # The answer is unknown, so no mapping route is asked.
+    expect_length(seen$urls, 1)
+  }
 })
 
 test_that("a plain symbol is not checked as an accession", {

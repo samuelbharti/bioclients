@@ -90,13 +90,17 @@ reactome_accession <- function(id) {
 # it answers 200 with the accession as plain text for an entry Reactome holds,
 # and 404 for a name, a secondary accession or an entry Reactome does not hold.
 #
-# A 200 counts only when its body is the accession that was asked for. The
-# service answers in upper case, the case the accession is sent in. A 200 with
-# any other body, such as a page of HTML or an empty body, does not show that
-# Reactome holds the entry, and it is read like a 404.
+# A 200 is read by its body, after white space, a byte-order mark and one pair
+# of double quotes around it are taken off:
+#
+# * the accession that was asked for, in any case: Reactome holds the entry,
+# * another identifier, or nothing: Reactome does not hold it, as with a 404,
+# * anything else, such as a page of HTML or a JSON body: the answer cannot be
+#   read, and it is an error. Reading it as "not held" would turn every
+#   accession into no_data.
 #
 # Returns `held`, TRUE or FALSE, or NA with the failed envelope in `res` when
-# the request got neither answer.
+# the request got no answer that can be read.
 reactome_holds_accession <- function(accession, ...) {
   res <- biohttp::get_text(
     REACTOME_URL,
@@ -104,15 +108,35 @@ reactome_holds_accession <- function(accession, ...) {
     source = "Reactome",
     ...
   )
-  if (isTRUE(res$ok)) {
-    answer <- trimws(paste(as.character(res$data), collapse = ""))
-    return(list(held = identical(answer, accession), res = res))
-  }
-  # A 200 that could not be read has an http of 200 and is not ok.
-  if (identical(res$http, 404L) || identical(res$http, 200L)) {
+  if (identical(res$http, 404L)) {
     return(list(held = FALSE, res = res))
   }
-  list(held = NA, res = res)
+  if (!isTRUE(res$ok)) {
+    # biohttp reports a 200 with an empty body as a failure with an http of 200.
+    held <- if (identical(res$http, 200L)) FALSE else NA
+    return(list(held = held, res = res))
+  }
+  answer <- paste(as.character(res$data), collapse = "")
+  answer <- trimws(sub("^\ufeff", "", answer))
+  answer <- trimws(sub("^\"(.*)\"$", "\\1", answer))
+  if (identical(toupper(answer), accession)) {
+    return(list(held = TRUE, res = res))
+  }
+  # Only letters, digits and a hyphen: the identifier of another entry.
+  if (!nzchar(answer) || grepl("^[A-Za-z0-9-]+$", answer)) {
+    return(list(held = FALSE, res = res))
+  }
+  failed <- biohttp::status_error(
+    source = "Reactome",
+    http = res$http,
+    error = "Reactome returned an answer that could not be read",
+    detail = paste0(
+      "Reactome's answer to the UniProt entry lookup for ",
+      accession,
+      " could not be read: it is not an accession"
+    )
+  )
+  list(held = NA, res = failed)
 }
 
 # The mapping routes to ask for one identifier that is not a UniProt accession,
