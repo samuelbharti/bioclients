@@ -40,17 +40,35 @@ Some genes have a MANE Plus Clinical transcript beside MANE Select, for
 clinical variants that MANE Select alone cannot report. It replaces the
 MANE Select pick only when both of these hold:
 \itemize{
-\item the MANE Select consequence lies outside a coding sequence, which means
-it ranks after \code{coding_sequence_variant} in the Ensembl table: a UTR, an
+\item the variant lies outside the coding sequence of the MANE Select
+transcript: in a UTR, an intron, a splice site or splice region in an
 intron, a non-coding exon, upstream, downstream and so on;
 \item the MANE Plus Clinical consequence is more severe.
 }
 
+Whether a variant is inside the coding sequence of a transcript is read
+from the transcript's own entry. VEP gives a position in the coding
+sequence, \code{cds_start} or \code{cds_end}, to every consequence that touches it,
+and only one of the two to a deletion that runs across an exon edge. An
+entry with either field is inside. An entry with neither is also inside
+when one of its terms is a term only a coding sequence change gets:
+\code{stop_gained}, \code{frameshift_variant}, \code{stop_lost}, \code{start_lost},
+\code{inframe_insertion}, \code{inframe_deletion}, \code{missense_variant},
+\code{protein_altering_variant}, \code{incomplete_terminal_codon_variant},
+\code{start_retained_variant}, \code{stop_retained_variant}, \code{synonymous_variant}
+or \code{coding_sequence_variant}. That second test reads an element that was
+saved without the position fields the same way. The rank of the MANE
+Select term does not decide this: \code{splice_region_variant} ranks ahead of
+\code{coding_sequence_variant} and can be an intron position.
+
 So \code{12-25215521-G-A}, in exon 4A of KRAS, is reported as \code{stop_gained} on
 the MANE Plus Clinical transcript, because it is an \code{intron_variant} on
-MANE Select. \code{9-21994300-A-T}, in exon 1 beta of CDKN2A, is reported as
-\code{missense_variant} on the MANE Plus Clinical transcript of CDKN2A, because
-the only MANE Select transcript at the site is upstream of CDKN2B-AS1.
+MANE Select. \code{3-38579495-G-A} in SCN5A is reported as \code{stop_gained} on the
+MANE Plus Clinical transcript, because on MANE Select it is a
+\code{splice_region_variant} in an intron. \code{9-21994300-A-T}, in exon 1 beta of
+CDKN2A, is reported as \code{missense_variant} on the MANE Plus Clinical
+transcript of CDKN2A, because the only MANE Select transcript at the site
+is upstream of CDKN2B-AS1.
 
 A variant that is coding on MANE Select stays there, however severe the
 MANE Plus Clinical consequence is. In exon 2 of CDKN2A the two transcripts

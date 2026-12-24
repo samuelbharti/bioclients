@@ -1,0 +1,65 @@
+[
+  {
+    "start": 38579495,
+    "end": 38579495,
+    "vcf_string": "3-38579495-G-A",
+    "seq_region_name": "3",
+    "most_severe_consequence": "stop_gained",
+    "id": ".",
+    "strand": 1,
+    "allele_string": "G/A",
+    "assembly_name": "GRCh38",
+    "input": "3 38579495 . G A . . .",
+    "transcript_consequences": [
+      {
+        "exon": "18/28",
+        "gene_symbol_source": "HGNC",
+        "protein_start": 1077,
+        "amino_acids": "Q/*",
+        "codons": "Cag/Tag",
+        "cds_end": 3229,
+        "gene_id": "ENSG00000183873",
+        "hgnc_id": "HGNC:10593",
+        "transcript_id": "ENST00000413689",
+        "strand": -1,
+        "gene_symbol": "SCN5A",
+        "consequence_terms": [
+          "stop_gained",
+          "splice_region_variant"
+        ],
+        "impact": "HIGH",
+        "cdna_end": 3438,
+        "cdna_start": 3438,
+        "cds_start": 3229,
+        "mane_plus_clinical": "NM_001099404.2",
+        "protein_end": 1077,
+        "biotype": "protein_coding",
+        "mane": [
+          "MANE_Plus_Clinical"
+        ],
+        "variant_allele": "A"
+      },
+      {
+        "gene_symbol": "SCN5A",
+        "transcript_id": "ENST00000423572",
+        "hgnc_id": "HGNC:10593",
+        "strand": -1,
+        "variant_allele": "A",
+        "gene_id": "ENSG00000183873",
+        "mane": [
+          "MANE_Select"
+        ],
+        "biotype": "protein_coding",
+        "mane_select": "NM_000335.5",
+        "intron": "17/27",
+        "gene_symbol_source": "HGNC",
+        "impact": "LOW",
+        "consequence_terms": [
+          "splice_region_variant",
+          "splice_polypyrimidine_tract_variant",
+          "intron_variant"
+        ]
+      }
+    ]
+  }
+]

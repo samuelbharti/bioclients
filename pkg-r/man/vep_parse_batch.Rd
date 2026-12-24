@@ -13,8 +13,9 @@ vep_parse_batch(body, keys)
 }
 \value{
 A tibble with one row per entry in \code{keys}: a \code{key} column, the
-columns of \code{\link[=vep_parse_element]{vep_parse_element()}}, then those of \code{\link[=vep_parse_colocated]{vep_parse_colocated()}}.
-A key VEP sent no element for gets a row of \code{NA}.
+columns of \code{\link[=vep_parse_element]{vep_parse_element()}}, then those of \code{\link[=vep_parse_colocated]{vep_parse_colocated()}},
+with \code{mane_plus_clinical} as the last column. A key VEP sent no element
+for gets a row of \code{NA}.
 }
 \description{
 Needs no network. One row per requested variant, in the order asked.

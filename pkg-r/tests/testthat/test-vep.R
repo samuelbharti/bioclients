@@ -637,6 +637,67 @@ test_that("a MANE Select intron hit gives way to a more severe MANE Plus Clinica
   expect_true(is.na(out$mane))
 })
 
+test_that("a MANE Select splice region hit in an intron gives way to MANE Plus Clinical", {
+  # 3-38579495-G-A is SCN5A p.Gln1077Ter on the MANE Plus Clinical
+  # transcript. On MANE Select it is a splice region position in an intron,
+  # and splice_region_variant ranks ahead of coding_sequence_variant, so the
+  # rank of the term cannot say that the variant is outside the coding
+  # sequence. The reply is trimmed to the two MANE transcripts.
+  body <- read_fixture("vep_scn5a_splice_region.json")
+  element <- body[[1]]
+  expect_identical(element$input, "3 38579495 . G A . . .")
+  select <- Filter(
+    function(tc) !is.null(tc$mane_select),
+    element$transcript_consequences
+  )[[1]]
+  expect_identical(
+    unlist(select$consequence_terms),
+    c(
+      "splice_region_variant",
+      "splice_polypyrimidine_tract_variant",
+      "intron_variant"
+    )
+  )
+  expect_null(select$cds_start)
+  expect_null(select$cds_end)
+
+  out <- vep_parse_batch(body, vep_key("3", 38579495, "G", "A"))
+  expect_identical(out$gene, "SCN5A")
+  expect_identical(out$transcript, "ENST00000413689")
+  expect_identical(out$consequence, "stop_gained")
+  expect_identical(out$mane_plus_clinical, "NM_001099404.2")
+  expect_true(is.na(out$mane))
+})
+
+test_that("a consequence is in the coding sequence by its cds fields or its terms", {
+  inside <- function(...) vep_in_coding_sequence(list(...))
+  # VEP sends both fields, or one of them for a deletion across an exon edge.
+  expect_true(inside(cds_start = 215, cds_end = 215))
+  expect_true(inside(
+    cds_end = 454,
+    consequence_terms = list("splice_acceptor_variant", "intron_variant")
+  ))
+  expect_true(inside(
+    cds_start = 3840,
+    consequence_terms = list("splice_donor_variant", "intron_variant")
+  ))
+  # An element saved without the fields is read by its terms.
+  expect_true(inside(consequence_terms = list("synonymous_variant")))
+  expect_true(inside(
+    consequence_terms = list("splice_region_variant", "synonymous_variant")
+  ))
+  expect_true(inside(consequence_terms = list("coding_sequence_variant")))
+  # Splice terms rank ahead of coding_sequence_variant and say nothing here.
+  expect_false(inside(
+    consequence_terms = list("splice_region_variant", "intron_variant")
+  ))
+  expect_false(inside(consequence_terms = list("splice_acceptor_variant")))
+  expect_false(inside(consequence_terms = list("splice_donor_variant")))
+  expect_false(inside(consequence_terms = list("5_prime_UTR_variant")))
+  expect_false(inside(consequence_terms = list("intron_variant")))
+  expect_false(inside(gene_symbol = "A"))
+})
+
 # One MANE Select and one MANE Plus Clinical transcript with the given terms.
 vep_mane_pair <- function(select_term, plus_term) {
   list(
@@ -675,6 +736,13 @@ test_that("MANE Plus Clinical replaces MANE Select only from outside a coding se
   # Outside a coding sequence, and MANE Plus Clinical is no more severe.
   expect_identical(pick("intron_variant", "intron_variant"), "SELECT")
   expect_identical(pick("3_prime_UTR_variant", "intron_variant"), "SELECT")
+  # A splice region position is outside the coding sequence unless VEP gives
+  # it a coding position.
+  expect_identical(pick("splice_region_variant", "stop_gained"), "PLUS")
+  expect_identical(pick("splice_region_variant", "intron_variant"), "SELECT")
+  exonic <- vep_mane_pair("splice_region_variant", "stop_gained")
+  exonic$transcript_consequences[[2]]$cds_start <- 3229L
+  expect_identical(vep_pick_transcript(exonic)$gene_symbol, "SELECT")
 })
 
 test_that("with no MANE Select transcript, MANE Plus Clinical wins over the rest", {
@@ -1566,4 +1634,22 @@ test_that("M sorts where MT does, after Y and before other sequences", {
 
   # 1, Y, then the three mitochondrial inputs by position, then the scaffold.
   expect_identical(chrom[order], c("1", "Y", "chrM", "MT", "M", "GL000220.1"))
+})
+
+test_that("mane_plus_clinical is the last column of the batch table", {
+  element <- list(
+    input = "7 140753336 . A T . . .",
+    most_severe_consequence = "missense_variant",
+    transcript_consequences = list(list(
+      gene_symbol = "BRAF",
+      consequence_terms = list("missense_variant"),
+      mane_select = "NM_004333.6"
+    ))
+  )
+  out <- vep_parse_batch(list(element), "7-140753336-A-T")
+  expect_identical(
+    utils::tail(names(out), 2L),
+    c("clin_sig", "mane_plus_clinical")
+  )
+  expect_identical(names(out)[1:4], c("key", "gene", "consequence", "mane"))
 })

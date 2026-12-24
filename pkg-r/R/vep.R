@@ -433,16 +433,34 @@ vep_element_key <- function(element) {
 #' clinical variants that MANE Select alone cannot report. It replaces the
 #' MANE Select pick only when both of these hold:
 #'
-#' * the MANE Select consequence lies outside a coding sequence, which means
-#'   it ranks after `coding_sequence_variant` in the Ensembl table: a UTR, an
+#' * the variant lies outside the coding sequence of the MANE Select
+#'   transcript: in a UTR, an intron, a splice site or splice region in an
 #'   intron, a non-coding exon, upstream, downstream and so on;
 #' * the MANE Plus Clinical consequence is more severe.
 #'
+#' Whether a variant is inside the coding sequence of a transcript is read
+#' from the transcript's own entry. VEP gives a position in the coding
+#' sequence, `cds_start` or `cds_end`, to every consequence that touches it,
+#' and only one of the two to a deletion that runs across an exon edge. An
+#' entry with either field is inside. An entry with neither is also inside
+#' when one of its terms is a term only a coding sequence change gets:
+#' `stop_gained`, `frameshift_variant`, `stop_lost`, `start_lost`,
+#' `inframe_insertion`, `inframe_deletion`, `missense_variant`,
+#' `protein_altering_variant`, `incomplete_terminal_codon_variant`,
+#' `start_retained_variant`, `stop_retained_variant`, `synonymous_variant`
+#' or `coding_sequence_variant`. That second test reads an element that was
+#' saved without the position fields the same way. The rank of the MANE
+#' Select term does not decide this: `splice_region_variant` ranks ahead of
+#' `coding_sequence_variant` and can be an intron position.
+#'
 #' So `12-25215521-G-A`, in exon 4A of KRAS, is reported as `stop_gained` on
 #' the MANE Plus Clinical transcript, because it is an `intron_variant` on
-#' MANE Select. `9-21994300-A-T`, in exon 1 beta of CDKN2A, is reported as
-#' `missense_variant` on the MANE Plus Clinical transcript of CDKN2A, because
-#' the only MANE Select transcript at the site is upstream of CDKN2B-AS1.
+#' MANE Select. `3-38579495-G-A` in SCN5A is reported as `stop_gained` on the
+#' MANE Plus Clinical transcript, because on MANE Select it is a
+#' `splice_region_variant` in an intron. `9-21994300-A-T`, in exon 1 beta of
+#' CDKN2A, is reported as `missense_variant` on the MANE Plus Clinical
+#' transcript of CDKN2A, because the only MANE Select transcript at the site
+#' is upstream of CDKN2B-AS1.
 #'
 #' A variant that is coding on MANE Select stays there, however severe the
 #' MANE Plus Clinical consequence is. In exon 2 of CDKN2A the two transcripts
@@ -493,15 +511,13 @@ vep_pick_transcript <- function(element) {
   ))
   if (!is.null(select) && !is.null(plus_clinical)) {
     # MANE Plus Clinical takes over only from a MANE Select consequence that
-    # lies outside a coding sequence. Two MANE transcripts of a gene can read
-    # the same bases in two reading frames, as in exon 2 of CDKN2A, and
+    # lies outside the coding sequence. Two MANE transcripts of a gene can
+    # read the same bases in two reading frames, as in exon 2 of CDKN2A, and
     # ranking the two by severity alone moves a variant that is coding on
     # MANE Select onto the other frame.
-    coding <- match("coding_sequence_variant", vep_consequence_order())
-    select_rank <- vep_consequence_rank(select)
-    if (
-      select_rank > coding && vep_consequence_rank(plus_clinical) < select_rank
-    ) {
+    more_severe <- vep_consequence_rank(plus_clinical) <
+      vep_consequence_rank(select)
+    if (more_severe && !vep_in_coding_sequence(select)) {
       return(plus_clinical)
     }
   }
@@ -531,6 +547,39 @@ vep_pick_transcript <- function(element) {
     return(severe[[1]])
   }
   consequences[[1]]
+}
+
+# The terms VEP gives only to a change inside a coding sequence.
+VEP_CODING_TERMS <- c(
+  "stop_gained",
+  "frameshift_variant",
+  "stop_lost",
+  "start_lost",
+  "inframe_insertion",
+  "inframe_deletion",
+  "missense_variant",
+  "protein_altering_variant",
+  "incomplete_terminal_codon_variant",
+  "start_retained_variant",
+  "stop_retained_variant",
+  "synonymous_variant",
+  "coding_sequence_variant"
+)
+
+# TRUE when a transcript consequence touches the coding sequence of its
+# transcript. VEP sends cds_start and cds_end for one that does. A deletion
+# across an exon edge has one end in the intron and carries only the other
+# field, so either field counts. The terms are a second reading of the same
+# fact, for an element saved without the position fields.
+#
+# The rank of the term is no test for this. splice_acceptor_variant,
+# splice_donor_variant and splice_region_variant rank ahead of
+# coding_sequence_variant. The first two are intron positions, and the third
+# can be one.
+vep_in_coding_sequence <- function(tc) {
+  !is.null(tc$cds_start) ||
+    !is.null(tc$cds_end) ||
+    any(unlist(tc$consequence_terms) %in% VEP_CODING_TERMS)
 }
 
 # The most severe of a set of transcripts, the first listed on a tie. NULL
@@ -989,8 +1038,9 @@ vep_empty_colocated <- function() {
 #' @param keys Variant keys from [vep_key()], in the order asked.
 #'
 #' @return A tibble with one row per entry in `keys`: a `key` column, the
-#'   columns of [vep_parse_element()], then those of [vep_parse_colocated()].
-#'   A key VEP sent no element for gets a row of `NA`.
+#'   columns of [vep_parse_element()], then those of [vep_parse_colocated()],
+#'   with `mane_plus_clinical` as the last column. A key VEP sent no element
+#'   for gets a row of `NA`.
 #'
 #' @inherit vep_variants references
 #'
@@ -1012,7 +1062,10 @@ vep_parse_batch <- function(body, keys) {
       cbind(vep_empty_row(), vep_empty_colocated())
     cbind(tibble::tibble(key = as.character(key)), row)
   })
-  tibble::as_tibble(do.call(rbind, rows))
+  out <- tibble::as_tibble(do.call(rbind, rows))
+  # mane_plus_clinical goes after the colocated columns, so every column a
+  # caller may read by position keeps its place.
+  out[c(setdiff(names(out), "mane_plus_clinical"), "mane_plus_clinical")]
 }
 
 #' Consequence predictions for many variants

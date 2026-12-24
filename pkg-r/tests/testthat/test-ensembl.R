@@ -314,11 +314,36 @@ test_that("a transcript id is no_data with the reason and is never sent", {
     mock_json('{"Transcript":[]}')
   })
 
-  for (id in c("ENST00000646891", "ENST00000646891.2", "ENSMUST00000002487")) {
+  for (id in c("ENST00000646891", "ENST00000646891.2")) {
     res <- ensembl_gene_model(id)
     expect_identical(res$status, "no_data")
     expect_match(res$detail, "has to be an Ensembl gene id", fixed = TRUE)
     expect_match(res$detail, paste(id, "is a transcript id"), fixed = TRUE)
+  }
+  expect_false(called)
+})
+
+test_that("a gene tree id is not called a transcript id", {
+  # ENSGT00390000000000 is a gene tree id. Only ENST and digits is read as a
+  # transcript id. Every id here is no_data and is never sent.
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json('{"Transcript":[]}')
+  })
+
+  for (id in c(
+    "ENSGT00390000000000",
+    "ENSMUST00000002487",
+    "ENSP00000419060"
+  )) {
+    res <- ensembl_gene_model(id)
+    expect_identical(res$status, "no_data")
+    expect_identical(
+      res$detail,
+      "an Ensembl gene id is required for the gene model"
+    )
   }
   expect_false(called)
 })

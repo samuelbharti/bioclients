@@ -321,7 +321,10 @@ ensembl_gene_model <- function(gene_id, ...) {
   # Transcript array, so the model comes out empty and reads as a gene with no
   # exons. It is the wrong kind of id, so it is not sent, and the detail says
   # which kind is wanted.
-  if (length(id) == 1 && grepl("^ENS[A-Z]*T[0-9][0-9.]*$", id)) {
+  # Only ENST and digits, with or without a version, is read as a transcript
+  # id. A looser test takes a gene tree id such as ENSGT00390000000000 for
+  # one.
+  if (length(id) == 1 && grepl("^ENST[0-9]+(\\.[0-9]+)?$", id)) {
     return(biohttp::status_no_data(
       source = "Ensembl",
       detail = paste0(
