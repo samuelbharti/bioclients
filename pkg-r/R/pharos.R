@@ -45,11 +45,19 @@ pharos_post <- function(symbols, top, ...) {
 #' A TDL outside the four known levels is reported as `NA`, so a caller never
 #' has to guess whether an unexpected string is a new level or a typo.
 #'
+#' @section A symbol with several targets:
+#' A Pharos target is a protein, and one symbol can name several. HLA-A names
+#' 21, one per allele protein, at three different levels. `tdl` is the
+#' highest level over the symbol's targets, in the order Tclin, Tchem, Tbio,
+#' Tdark, and `n_targets` is how many targets there are.
+#'
 #' @param body A parsed Pharos GraphQL response body.
 #' @param symbols The gene symbols that were queried, in the order asked.
 #'
-#' @return A tibble of `symbol`, `tdl`, and `source_url`, one row per entry in
-#'   `symbols`. `tdl` is one of `Tclin`, `Tchem`, `Tbio`, `Tdark`, or `NA`.
+#' @return A tibble of `symbol`, `tdl`, `source_url`, and `n_targets`, one row
+#'   per entry in `symbols`. `tdl` is one of `Tclin`, `Tchem`, `Tbio`, `Tdark`,
+#'   or `NA`. `n_targets` is the number of Pharos targets the symbol names,
+#'   `0` for a symbol Pharos does not return.
 #'
 #' @inherit pharos_targets references
 #'
@@ -63,28 +71,35 @@ pharos_post <- function(symbols, top, ...) {
 pharos_parse_targets <- function(body, symbols) {
   targets <- biohttp::pluck_at(body, "data", "targets", "targets")
   wanted <- toupper(trimws(as.character(symbols)))
-  found <- if (is.null(targets)) {
-    character()
+  if (is.null(targets)) {
+    found <- character()
+    levels <- character()
   } else {
-    toupper(col_chr(targets, "sym"))
+    found <- toupper(col_chr(targets, "sym"))
+    levels <- col_chr(targets, "tdl")
   }
 
   rows <- lapply(seq_along(wanted), function(i) {
-    at <- match(wanted[i], found)
-    tdl <- if (is.na(at)) NA_character_ else chr_at(targets[[at]], "tdl")
-    # An unrecognized level is NA. Passing an unknown string through would let a
+    at <- which(found == wanted[i])
+    # The highest level over the symbol's targets. An unrecognized level
+    # matches nothing in the list, so it is skipped, and a symbol with no
+    # recognized level is NA. Passing an unknown string through would let a
     # caller branch on something this package has never seen.
-    if (!is.na(tdl) && !(tdl %in% PHAROS_TDL_LEVELS)) {
-      tdl <- NA_character_
+    rank <- match(levels[at], PHAROS_TDL_LEVELS)
+    tdl <- if (all(is.na(rank))) {
+      NA_character_
+    } else {
+      PHAROS_TDL_LEVELS[min(rank, na.rm = TRUE)]
     }
     tibble::tibble(
       symbol = wanted[i],
       tdl = tdl,
-      source_url = if (is.na(at)) {
+      source_url = if (length(at) == 0) {
         NA_character_
       } else {
         paste0(PHAROS_WEB, "/", wanted[i])
-      }
+      },
+      n_targets = length(at)
     )
   })
   do.call(rbind, rows)
@@ -100,6 +115,9 @@ pharos_parse_targets <- function(body, symbols) {
 #' targets as symbols. When Pharos reports more targets than that, a second
 #' request asks for all of them, so no symbol is left `NA` because the list was
 #' cut short.
+#'
+#' A symbol that names several targets gets the highest level among them, and
+#' `n_targets` gives the count.
 #'
 #' @param symbols Gene symbols.
 #' @param ... Passed to [biohttp::post_json()], for example `throttle`.

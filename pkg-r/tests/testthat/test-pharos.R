@@ -18,11 +18,63 @@ test_that("no numeric score column is returned", {
   out <- pharos_parse_targets(body, "NF1")
 
   expect_false("score" %in% names(out))
-  expect_identical(names(out), c("symbol", "tdl", "source_url"))
+  expect_identical(names(out), c("symbol", "tdl", "source_url", "n_targets"))
+})
+
+test_that("the first three columns keep their place", {
+  # Code that reads the table by position relies on symbol, tdl and
+  # source_url being first. n_targets comes after them.
+  body <- read_fixture("pharos_hla_a.json")
+  out <- pharos_parse_targets(body, c("HLA-A", "NOSUCHGENE"))
+
+  expect_identical(names(out)[1:3], c("symbol", "tdl", "source_url"))
+  expect_identical(names(out)[ncol(out)], "n_targets")
 })
 
 test_that("the recognized levels are the four IDG ones", {
   expect_identical(PHAROS_TDL_LEVELS, c("Tclin", "Tchem", "Tbio", "Tdark"))
+})
+
+# --- A symbol that names several targets -------------------------------------
+
+test_that("a symbol with several targets reports its highest level", {
+  # HLA-A names 21 targets in Pharos, one per allele protein. The first one
+  # listed is Tdark and one of the others is Tclin.
+  body <- read_fixture("pharos_hla_a.json")
+  out <- pharos_parse_targets(body, "HLA-A")
+
+  expect_identical(nrow(out), 1L)
+  expect_identical(out$tdl, "Tclin")
+  expect_identical(out$n_targets, 21L)
+})
+
+test_that("the highest level follows the IDG order, not the response order", {
+  target <- function(sym, tdl) list(sym = sym, tdl = tdl)
+  body <- list(
+    data = list(
+      targets = list(
+        targets = list(
+          target("A", "Tdark"),
+          target("A", "Tbio"),
+          target("B", "Tbio"),
+          target("A", "Tchem"),
+          target("B", "Tsomethingnew")
+        )
+      )
+    )
+  )
+  out <- pharos_parse_targets(body, c("A", "B"))
+
+  expect_identical(out$tdl, c("Tchem", "Tbio"))
+  expect_identical(out$n_targets, c(3L, 2L))
+})
+
+test_that("n_targets is 1 for one target and 0 for a symbol Pharos lacks", {
+  body <- read_fixture("pharos_nf1.json")
+  out <- pharos_parse_targets(body, c("NF1", "NOSUCHGENE"))
+
+  expect_identical(out$tdl, c("Tbio", NA))
+  expect_identical(out$n_targets, c(1L, 0L))
 })
 
 # --- Unknown values ----------------------------------------------------------
