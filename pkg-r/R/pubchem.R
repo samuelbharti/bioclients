@@ -221,6 +221,26 @@ pubchem_empty_row <- function() {
   )
 }
 
+# The property columns for a set of inputs, as a list of vectors. `at` gives,
+# for each input, the row of `parsed` that holds its compound, or NA for an
+# input with none, which gets NA in every column. `parsed` is NULL when the
+# request returned no compound, and `empty` is pubchem_empty_row(), which
+# gives the NA of each column its type.
+pubchem_pick <- function(parsed, at, empty) {
+  lapply(as.list(parsed %||% empty), function(column) column[at])
+}
+
+# Joins the lists pubchem_pick() made, one per request, into one list with a
+# vector per column.
+pubchem_bind_columns <- function(parts) {
+  fields <- names(parts[[1]])
+  columns <- lapply(fields, function(field) {
+    unlist(lapply(parts, `[[`, field), use.names = FALSE)
+  })
+  names(columns) <- fields
+  columns
+}
+
 # chunk_size has to keep a CID list under the URL limit. It is checked before
 # any request.
 pubchem_check_chunk_size <- function(chunk_size) {
@@ -382,25 +402,30 @@ pubchem_compounds <- function(
     return(found$failed)
   }
 
-  rows <- lapply(seq_along(keys), function(i) {
-    hit <- if (is.na(keys[[i]])) NULL else found$by_key[[keys[[i]]]]
-    row <- hit$row %||% pubchem_empty_row()
-    row <- tibble::add_column(
-      row,
-      query = pubchem_query_label(ids[[i]]),
-      .before = 1
-    )
-    row$n_matches <- if (is.null(hit)) NA_integer_ else hit$n_matches
-    row$status <- if (is.null(hit)) "no_data" else hit$status
-    row
-  })
-  out <- do.call(rbind, rows)
+  # The table is made once, from whole columns. `at` is the place of each
+  # input among the names or CIDs sent, and NA for an input never sent, which
+  # gets NA in every column and the status no_data.
+  at <- match(keys, found$key)
+  status <- found$status[at]
+  status[is.na(at)] <- "no_data"
+  columns <- c(
+    list(
+      query = vapply(
+        seq_along(keys),
+        function(i) pubchem_query_label(ids[[i]]),
+        character(1)
+      )
+    ),
+    lapply(found$columns, function(column) column[at]),
+    list(n_matches = found$n_matches[at], status = status)
+  )
+  out <- tibble::as_tibble(columns)
   biohttp::status_ok(data = out, source = "PubChem")
 }
 
-# One request per name. Returns `by_key`, a list keyed by name of the row,
-# the match count and the status, or `failed`, the first failing envelope
-# when every request failed.
+# One request per name. Returns `key`, the names sent, with `columns`, the
+# property columns, `n_matches` and `status`, each with one element per name.
+# Returns `failed`, the first failing envelope, when every request failed.
 pubchem_fetch_names <- function(wanted, throttle, ...) {
   results <- biohttp::get_json_many(
     PUBCHEM_URL,
@@ -414,25 +439,30 @@ pubchem_fetch_names <- function(wanted, throttle, ...) {
   if (all(statuses != "ok")) {
     return(list(failed = results[[1]]))
   }
-  by_key <- lapply(seq_along(wanted), function(i) {
-    if (statuses[[i]] != "ok") {
-      return(list(row = NULL, n_matches = NA_integer_, status = statuses[[i]]))
-    }
+  empty <- pubchem_empty_row()
+  n_matches <- rep(NA_integer_, length(wanted))
+  parts <- lapply(seq_along(wanted), function(i) {
     parsed <- if (isTRUE(results[[i]]$ok)) {
       pubchem_parse_properties(results[[i]]$data)
     }
-    if (is.null(parsed)) {
-      return(list(row = NULL, n_matches = 0L, status = "ok"))
+    # A failed request leaves the count NA. A name PubChem does not know has
+    # a count of 0.
+    if (statuses[[i]] == "ok") {
+      n_matches[[i]] <<- if (is.null(parsed)) 0L else nrow(parsed)
     }
     # PubChem lists its best match for the name first.
-    list(row = parsed[1, ], n_matches = nrow(parsed), status = "ok")
+    pubchem_pick(parsed, if (is.null(parsed)) NA_integer_ else 1L, empty)
   })
-  names(by_key) <- wanted
-  list(by_key = by_key)
+  list(
+    key = wanted,
+    columns = pubchem_bind_columns(parts),
+    n_matches = n_matches,
+    status = unname(statuses)
+  )
 }
 
 # Sends the CIDs in chunks, and returns the same shape as
-# pubchem_fetch_names().
+# pubchem_fetch_names(), with one element per CID.
 pubchem_fetch_cids <- function(cids, chunk_size, throttle, ...) {
   chunks <- split(cids, ceiling(seq_along(cids) / chunk_size))
   results <- biohttp::get_json_many(
@@ -449,23 +479,32 @@ pubchem_fetch_cids <- function(cids, chunk_size, throttle, ...) {
   if (all(statuses != "ok")) {
     return(list(failed = results[[1]]))
   }
-  by_key <- list()
-  for (i in seq_along(chunks)) {
+  empty <- pubchem_empty_row()
+  n_matches <- vector("list", length(chunks))
+  parts <- lapply(seq_along(chunks), function(i) {
     parsed <- if (isTRUE(results[[i]]$ok)) {
       pubchem_parse_properties(results[[i]]$data)
     }
-    for (cid in chunks[[i]]) {
-      # Records are matched by CID, not by position. See the header on
-      # unknown CIDs.
-      at <- if (is.null(parsed)) NA else match(as.integer(cid), parsed$cid)
-      by_key[[cid]] <- if (statuses[[i]] != "ok") {
-        list(row = NULL, n_matches = NA_integer_, status = statuses[[i]])
-      } else if (is.na(at)) {
-        list(row = NULL, n_matches = 0L, status = "ok")
-      } else {
-        list(row = parsed[at, ], n_matches = 1L, status = "ok")
-      }
+    # Records are matched by CID, not by position. See the header on
+    # unknown CIDs.
+    at <- if (is.null(parsed)) {
+      rep(NA_integer_, length(chunks[[i]]))
+    } else {
+      match(as.integer(chunks[[i]]), parsed$cid)
     }
-  }
-  list(by_key = by_key)
+    # A failed chunk leaves the count NA. A CID PubChem does not know has a
+    # count of 0.
+    n_matches[[i]] <<- if (statuses[[i]] != "ok") {
+      rep(NA_integer_, length(at))
+    } else {
+      as.integer(!is.na(at))
+    }
+    pubchem_pick(parsed, at, empty)
+  })
+  list(
+    key = unlist(chunks, use.names = FALSE),
+    columns = pubchem_bind_columns(parts),
+    n_matches = unlist(n_matches, use.names = FALSE),
+    status = rep(unname(statuses), lengths(chunks))
+  )
 }

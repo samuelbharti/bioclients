@@ -457,6 +457,133 @@ test_that("a chunk size past the URL limit is refused before any request", {
   )
 })
 
+# --- The whole table ---------------------------------------------------------
+
+# The table pubchem_compounds() returns, put together one input at a time:
+# for each input its parsed record or a row of NA, with `query` in front and
+# `n_matches` and `status` behind, and the rows bound at the end.
+# `hits` maps a sent name or CID to list(row =, n_matches =, status =), and
+# `keys` is the name or CID each input was sent as, NA for one never sent.
+pubchem_rowwise_table <- function(ids, keys, hits) {
+  rows <- lapply(seq_along(keys), function(i) {
+    hit <- if (is.na(keys[[i]])) NULL else hits[[keys[[i]]]]
+    row <- hit$row %||% pubchem_empty_row()
+    row <- tibble::add_column(
+      row,
+      query = pubchem_query_label(ids[[i]]),
+      .before = 1
+    )
+    row$n_matches <- if (is.null(hit)) NA_integer_ else hit$n_matches
+    row$status <- if (is.null(hit)) "no_data" else hit$status
+    row
+  })
+  do.call(rbind, rows)
+}
+
+test_that("the name table equals the rows put together one input at a time", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(pubchem_name_mock(seen))
+  ids <- c("heme", "imatinib", "  ", "notacompoundxyzq", "imatinib", NA)
+
+  out <- biohttp::body_or_null(pubchem_compounds(ids))
+
+  heme <- pubchem_parse_properties(read_fixture("pubchem_name_heme.json"))
+  imatinib <- pubchem_parse_properties(read_fixture(
+    "pubchem_name_imatinib.json"
+  ))
+  expected <- pubchem_rowwise_table(
+    ids,
+    keys = c("heme", "imatinib", NA, "notacompoundxyzq", "imatinib", NA),
+    hits = list(
+      heme = list(row = heme[1, ], n_matches = 6L, status = "ok"),
+      imatinib = list(row = imatinib[1, ], n_matches = 1L, status = "ok"),
+      notacompoundxyzq = list(row = NULL, n_matches = 0L, status = "ok")
+    )
+  )
+  expect_identical(out, expected)
+  expect_identical(
+    vapply(out, typeof, character(1), USE.NAMES = FALSE),
+    c(
+      "character",
+      "integer",
+      "character",
+      "character",
+      "double",
+      "character",
+      "character",
+      "character",
+      "character",
+      "character",
+      "integer",
+      "character"
+    )
+  )
+})
+
+test_that("the CID table equals the rows put together one input at a time", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json(read_fixture_text("pubchem_cids.json"))
+  })
+  ids <- list("999999999", 5793, "CID:5291", "5793", NA, "abc", 0)
+
+  out <- biohttp::body_or_null(pubchem_compounds(ids, type = "cid"))
+
+  parsed <- pubchem_parse_properties(read_fixture("pubchem_cids.json"))
+  hit <- function(cid) {
+    list(row = parsed[parsed$cid == cid, ], n_matches = 1L, status = "ok")
+  }
+  expected <- pubchem_rowwise_table(
+    ids,
+    keys = c("999999999", "5793", "5291", "5793", NA, NA, NA),
+    hits = list(
+      "999999999" = list(row = NULL, n_matches = 0L, status = "ok"),
+      "5793" = hit(5793L),
+      "5291" = hit(5291L)
+    )
+  )
+  expect_identical(out, expected)
+  expect_identical(out$query[c(2, 7)], c("5793", "0"))
+})
+
+test_that("a failed chunk in the CID table equals the rows put together", {
+  reset_transport()
+  withr::local_envvar(BIOHTTP_RATELIMIT_DEFAULT_PAUSE = "0")
+  withr::defer(reset_transport())
+  httr2::local_mocked_responses(function(req) {
+    sent <- httr2::url_parse(req$url)$query$cid
+    if (grepl("5793", sent, fixed = TRUE)) {
+      return(httr2::response(status_code = 503L))
+    }
+    mock_json(read_fixture_text("pubchem_cids.json"))
+  })
+  ids <- c("5291", "999999999", "5793")
+
+  out <- biohttp::body_or_null(pubchem_compounds(
+    ids,
+    type = "cid",
+    chunk_size = 2,
+    max_tries = 1
+  ))
+
+  parsed <- pubchem_parse_properties(read_fixture("pubchem_cids.json"))
+  expected <- pubchem_rowwise_table(
+    ids,
+    keys = ids,
+    hits = list(
+      "5291" = list(
+        row = parsed[parsed$cid == 5291L, ],
+        n_matches = 1L,
+        status = "ok"
+      ),
+      "999999999" = list(row = NULL, n_matches = 0L, status = "ok"),
+      "5793" = list(row = NULL, n_matches = NA_integer_, status = "error")
+    )
+  )
+  expect_identical(out, expected)
+})
+
 # --- Failed requests --------------------------------------------------------
 
 test_that("a failed chunk is rows of NA with the failing status", {

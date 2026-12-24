@@ -19,6 +19,21 @@
 # entities and answers a larger `limit` with an array holding one message.
 # For a text it knows no gene for, it sends an empty array.
 #
+# The lookup can list two genes that could stand for one symbol: a gene with
+# that name, and another gene that has the symbol as a synonym. For GBA1 it
+# lists @GENE_GBA first, matched on the synonym GBA1, then @GENE_GBA1,
+# matched on the name. The articles of human GBA1 are under @GENE_GBA, 7927
+# against 13 on 2026-12-23, because PubTator files the gene under its older
+# name. For C7 it lists @GENE_CXCL10 first, matched on the synonym C7, and
+# @GENE_C7 thirteenth, and there the gene with the name is the right one:
+# 336 articles, with 284 under the Entrez id of human C7. Every entry has
+# the same fields, `_id`, `name`, `db_id`, `db`, `biotype`, `description`
+# and `match`. `description` is "All Species" on all of them, and `db_id`
+# is the NCBI Gene id of one species, which is not always the human one. So
+# nothing in the answer shows which of the two cases it is, and the client
+# takes the gene with the name in both and names the other gene in `detail`.
+# The Entrez id does not have this problem.
+#
 # An id built from a symbol, such as @GENE_TP53, counts the articles for the
 # gene of that name in every species. An id built from an Entrez id, such as
 # @GENE_7157, counts those for that one gene, so the count is smaller:
@@ -46,10 +61,46 @@ pubtator_entrez <- function(entrez) {
   trimws(as.character(entrez %||% ""))
 }
 
+# The sentence for `detail` when the lookup lists another gene first, matched
+# on the symbol as a synonym, and the gene named for the symbol further
+# down. `hits` are the entities of the lookup, and `picked` is the place of
+# the gene with the name. NULL in any other case: the gene with the name is
+# first, or the first gene only starts with the symbol.
+#
+# `match` reads "Matched on synonyms <m>GBA1</m>" when a synonym matched,
+# with the matched text between the tags. Only a synonym that is the whole
+# symbol counts, so "<m>C78523</m>" on a lookup for C7 does not.
+pubtator_synonym_note <- function(hits, picked, symbol) {
+  if (picked == 1L) {
+    return(NULL)
+  }
+  first <- hits[[1]]
+  matched <- chr_at(first, "match")[1]
+  synonym <- sub("^Matched on synonyms <m>(.*)</m>$", "\\1", matched)
+  if (
+    is.na(matched) ||
+      identical(synonym, matched) ||
+      tolower(synonym) != tolower(symbol)
+  ) {
+    return(NULL)
+  }
+  paste0(
+    "PubTator3 also lists ",
+    symbol,
+    " as a synonym of ",
+    chr_at(first, "name")[1],
+    " (",
+    chr_at(first, "_id")[1],
+    "), and lists that gene first. A count by symbol can miss articles ",
+    "filed under that name. The Entrez id is the sure route."
+  )
+}
+
 # Look a gene symbol up in PubTator's entity list. Returns a list with one of:
 # `entity`, the id to search, with `listed` saying whether the lookup named
-# the gene, or `envelope`, the result to return when the lookup failed or
-# PubTator has no gene of that name.
+# the gene and `note`, a sentence for `detail` or NULL, or `envelope`, the
+# result to return when the lookup failed or PubTator has no gene of that
+# name.
 pubtator_lookup <- function(symbol, ...) {
   res <- biohttp::get_json(
     PUBTATOR_URL,
@@ -101,7 +152,12 @@ pubtator_lookup <- function(symbol, ...) {
   }
   named <- tolower(col_chr(hits, "name")) %in% tolower(symbol)
   if (any(named)) {
-    return(list(entity = chr_at(hits[[which(named)[1]]], "_id"), listed = TRUE))
+    picked <- which(named)[1]
+    return(list(
+      entity = chr_at(hits[[picked]], "_id"),
+      listed = TRUE,
+      note = pubtator_synonym_note(hits, picked, symbol)
+    ))
   }
   if (length(hits) < PUBTATOR_LOOKUP_MAX) {
     return(list(envelope = pubtator_no_gene(symbol, res$http)))
@@ -262,6 +318,20 @@ pubtator_parse_results <- function(body) {
 #' symbol of one or two letters, the symbol is searched under the id its name
 #' would have, and a count of 0 there is `no_data` too.
 #'
+#' A count by symbol can be too low when PubTator files the gene under an
+#' older name and also holds another gene with the new name. `"GBA1"` is such
+#' a symbol: the gene named GBA1 in PubTator's list has about 13 articles,
+#' and the articles of human GBA1 are under `@GENE_GBA`, about 7,900. The
+#' lookup marks every gene "All Species" and gives no field that says which
+#' one is the human gene, so the client takes the gene with the name. The
+#' Entrez id is the sure route: `entrez = 2629` counts the human gene.
+#'
+#' The result says when this can be the case. When the lookup lists another
+#' gene first, matched on the symbol as a synonym, the count is still that of
+#' the gene with the name, and `detail` names the other gene and its id. The
+#' note does not mean the count is wrong: C7 gets one, because CXCL10 has C7
+#' as a synonym, and the gene named C7 is the human one.
+#'
 #' @section Rate limit:
 #' No `throttle` is set by default. A call with a symbol alone sends two
 #' requests, so a loop over symbols sends two per gene. In a long run, pass
@@ -279,8 +349,10 @@ pubtator_parse_results <- function(body) {
 #'   (the id that was searched), `results` (the tibble from
 #'   [pubtator_parse_results()], which may be `NULL`), and `source_url`. A
 #'   count of 0 is `ok`, not `no_data`, for an Entrez id and for a symbol
-#'   PubTator lists a gene for. `no_data` when no usable symbol or id was
-#'   given, or when PubTator has no gene named for the symbol.
+#'   PubTator lists a gene for. `detail` is set on an `ok` result when
+#'   PubTator lists the symbol first as a synonym of another gene. `no_data`
+#'   when no usable symbol or id was given, or when PubTator has no gene
+#'   named for the symbol.
 #'
 #' @references
 #' Wei et al. (2024). PubTator 3.0: an AI-powered literature resource for
@@ -299,6 +371,7 @@ pubtator_gene_literature <- function(symbol = NULL, entrez = NULL, ...) {
   entity <- pubtator_entity(NULL, entrez)
   listed <- TRUE
   cleaned <- NULL
+  note <- NULL
   if (is.null(entity)) {
     cleaned <- clean_symbol(symbol)
     if (is.null(cleaned)) {
@@ -313,6 +386,7 @@ pubtator_gene_literature <- function(symbol = NULL, entrez = NULL, ...) {
     }
     entity <- found$entity
     listed <- found$listed
+    note <- found$note
   }
   res <- biohttp::get_json(
     PUBTATOR_URL,
@@ -339,7 +413,8 @@ pubtator_gene_literature <- function(symbol = NULL, entrez = NULL, ...) {
   if (!listed && count == 0L) {
     return(pubtator_no_gene(cleaned, res$http))
   }
-  biohttp::status_ok(
+  biohttp::envelope(
+    "ok",
     data = list(
       count = count,
       entity = entity,
@@ -351,6 +426,7 @@ pubtator_gene_literature <- function(symbol = NULL, entrez = NULL, ...) {
       )
     ),
     source = "PubTator3",
-    http = res$http
+    http = res$http,
+    detail = note
   )
 }

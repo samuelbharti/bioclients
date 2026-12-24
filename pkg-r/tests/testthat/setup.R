@@ -47,9 +47,7 @@ mock_json <- function(body, status = 200L) {
 reset_transport <- function() {
   biohttp::breaker_reset()
   biohttp::cache_reset()
-  # The rate-limit pause after a 429 exists from biohttp 0.1.3. CRAN's 0.1.2
-  # has no such state and no reset for it.
-  if ("ratelimit_reset" %in% getNamespaceExports("biohttp")) {
-    getExportedValue("biohttp", "ratelimit_reset")()
-  }
+  # A 429 or a 503 leaves a pause on the host, which would hold up the next
+  # test that calls it.
+  biohttp::ratelimit_reset()
 }

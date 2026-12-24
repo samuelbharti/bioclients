@@ -394,24 +394,11 @@ interpro_entries <- function(accession, max_pages = 10, ...) {
     if (page > 1L && !isTRUE(res$ok)) {
       # A 404 or a 204 here is not "no entries": the first page had some. Any
       # other failure keeps its own status, so a timeout still reads as one.
-      failed <- biohttp::envelope(
-        if (identical(res$status, "no_data")) "error" else res$status,
-        source = "InterPro",
-        http = res$http,
-        error = res$error,
-        detail = paste0(
-          "page ",
-          page,
-          " of InterPro's entries for ",
-          cleaned,
-          " failed: ",
-          res$detail %||% res$status
-        )
-      )
-      # biohttp 0.1.3 adds retry_after to the envelope, and 0.1.2's envelope()
-      # does not take it, so it is copied over when the response has one.
-      failed$retry_after <- res$retry_after
-      return(failed)
+      return(later_page_failure(
+        res,
+        "InterPro",
+        paste0("page ", page, " of InterPro's entries for ", cleaned)
+      ))
     }
     if (!isTRUE(res$ok)) {
       return(res)

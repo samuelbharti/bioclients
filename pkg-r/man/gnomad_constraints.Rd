@@ -25,9 +25,14 @@ refused with an error, because gnomAD refuses a query over its cost cap.}
 A biohttp envelope whose \code{data} is a tibble with one row per entry in
 \code{symbols}, in the same order: the columns of \code{\link[=gnomad_parse_constraint]{gnomad_parse_constraint()}}
 plus \code{status}. \code{status} is \code{"ok"} for a row whose chunk was answered, the
-failing envelope's status for a row whose chunk failed, and \code{"no_data"}
-for an entry with no usable symbol, which is never sent. When every chunk
-failed, the first failing envelope comes back instead of a table.
+failing envelope's status for a row whose chunk failed, \code{"error"} for a
+row gnomAD answered with an error message other than "Gene not found",
+and \code{"no_data"} for an entry with no usable symbol, which is never sent.
+When nothing that was sent got an answer, because every chunk failed or
+every gene sent is an error row, a failing envelope comes back instead of
+a table: the envelope of the first chunk's request when that request
+failed, whatever its status (\code{error}, \code{rate_limited}, \code{timeout}), and
+otherwise an \code{error} envelope with gnomAD's first message in \code{detail}.
 }
 \description{
 The genes go out in batches through GraphQL aliases, so a gene list costs a
@@ -47,6 +52,27 @@ answers an unknown symbol in a batch with a 200, that alias \code{null} in
 \code{data} and "Gene not found" in \code{errors}, while the other genes in the chunk
 still get their answer. That gene is a row of \code{NA} with status \code{"ok"},
 because the chunk was answered.
+}
+
+\section{Errors inside an answered chunk}{
+
+Any message other than "Gene not found" means gnomAD failed on a gene, so
+its row cannot read as a gene gnomAD does not know. gnomAD sends only the
+text of a message, with nothing that names the gene it belongs to, and not
+in the order the genes were asked. So when a chunk carries such a message,
+every gene of the chunk that came back without data is a row of \code{NA} with
+status \code{"error"}, and the genes that came back with data keep status
+\code{"ok"}. When the chunk carries more messages than it has genes without
+data, one of them belongs to a gene that has data, and every row of the
+chunk is a row of \code{NA} with status \code{"error"}. The envelope's \code{detail} says
+how many rows that is and quotes the first such message.
+
+When every gene that was sent ends as an error row or in a failed chunk,
+no table comes back, so an outage that gnomAD answers with HTTP 200 still
+reads as one. The result is the failing envelope of the first chunk when
+its request failed, with the status that envelope has, such as \code{error} or
+\code{rate_limited}. When the first chunk was answered with error messages, it
+is an \code{error} envelope with the first message in \code{detail}.
 }
 
 \section{Repeated symbols}{

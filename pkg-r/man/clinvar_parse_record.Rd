@@ -13,8 +13,9 @@ clinvar_parse_record(record, uid = NA_character_)
 }
 \value{
 A one-row tibble with \code{uid}, \code{accession}, \code{title}, \code{significance},
-\code{review_status}, \code{last_evaluated}, \code{conditions}, \code{clinical_impact}, and
-\code{oncogenicity}. \code{last_evaluated} is the date of the germline
+\code{review_status}, \code{last_evaluated}, \code{conditions}, \code{clinical_impact},
+\code{oncogenicity}, \code{clinical_impact_review_status}, and
+\code{oncogenicity_review_status}. \code{last_evaluated} is the date of the germline
 classification, and \code{NA} when the record has none or ClinVar holds no
 date for it. \code{NULL} when \code{record} is absent.
 }
@@ -30,8 +31,13 @@ germline one. \code{clinical_impact} is the somatic clinical impact, such as
 \code{"Tier I - Strong"}, and \code{oncogenicity} is the somatic oncogenicity, such
 as \code{"Oncogenic"}. ClinVar sends an empty description for a classification a
 record does not have, and each column is \code{NA} then, not \code{""}. So a
-somatic-only record has \code{significance} \code{NA}, and its \code{last_evaluated} is
-\code{NA} too.
+somatic-only record has \code{significance} \code{NA}, and its \code{review_status} and
+\code{last_evaluated} are \code{NA} too.
+
+Each classification has its own review status. \code{review_status} is the one
+of the germline classification, \code{clinical_impact_review_status} the one of
+the clinical impact, and \code{oncogenicity_review_status} the one of the
+oncogenicity. Each is \code{NA} when the record has no such classification.
 }
 
 \examples{

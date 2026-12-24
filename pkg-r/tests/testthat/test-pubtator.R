@@ -144,8 +144,8 @@ pubtator_mock <- function(
 }
 
 # The stored lookup answers are the live ones of 2026-12-23, for query=HLA-B,
-# SET and MLL with concept=gene and limit=100. The SET answer is cut to its
-# first 10 genes and the MLL answer to its first 3.
+# SET, MLL, GBA1, C7 and TP53 with concept=gene and limit=100. The SET answer
+# is cut to its first 10 genes, MLL to 3, C7 to 13 and TP53 to 5.
 pubtator_lookup_fixture <- function(name) {
   read_fixture_text(paste0("pubtator_autocomplete_", name, ".json"))
 }
@@ -181,6 +181,122 @@ test_that("the gene whose name equals the symbol is used, not the first one list
 
   expect_identical(pubtator_gene_literature("set")$data$entity, "@GENE_SET")
   expect_match(seen$urls[2], "text=%40GENE_SET&|text=%40GENE_SET$")
+})
+
+test_that("the gene named for the symbol is used when another gene with that synonym is listed first", {
+  # pubtator_autocomplete_gba1.json is the live lookup of 2026-12-23 for
+  # GBA1. It lists @GENE_GBA first, matched on the synonym GBA1, and
+  # @GENE_GBA1 second, matched on the name. No field tells which of the two
+  # is the human gene, so the name decides. The lookup for C7 has the same
+  # shape, with @GENE_CXCL10 first, and there the gene with the name is the
+  # human C7.
+  lookup <- read_fixture("pubtator_autocomplete_gba1.json")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    pubtator_mock(seen, lookup = pubtator_lookup_fixture("gba1"))
+  )
+
+  res <- pubtator_gene_literature("GBA1")
+
+  expect_identical(lookup[[1]]$`_id`, "@GENE_GBA")
+  expect_match(lookup[[1]]$match, "synonyms <m>GBA1</m>", fixed = TRUE)
+  expect_identical(
+    unique(vapply(lookup, function(hit) hit$description, character(1))),
+    "All Species"
+  )
+  expect_true(res$ok)
+  expect_identical(res$data$entity, "@GENE_GBA1")
+  expect_match(seen$urls[2], "text=%40GENE_GBA1$|text=%40GENE_GBA1&")
+})
+
+test_that("detail names the gene listed first that has the symbol as a synonym", {
+  # The articles of human GBA1 are under @GENE_GBA, so the count for the
+  # gene named GBA1 misses them. The symbol is matched without case, and the
+  # note writes it as given.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    pubtator_mock(seen, lookup = pubtator_lookup_fixture("gba1"))
+  )
+
+  res <- pubtator_gene_literature("gba1")
+
+  expect_true(res$ok)
+  expect_identical(res$status, "ok")
+  expect_identical(res$data$entity, "@GENE_GBA1")
+  expect_identical(res$data$count, 12L)
+  expect_match(
+    res$detail,
+    "also lists gba1 as a synonym of Gba (@GENE_GBA)",
+    fixed = TRUE
+  )
+  expect_match(res$detail, "can miss articles filed under", fixed = TRUE)
+  expect_match(res$detail, "Entrez id", fixed = TRUE)
+})
+
+test_that("the note is there for a symbol whose own gene is the right one too", {
+  # pubtator_autocomplete_c7.json is the live lookup of 2026-12-23 for C7,
+  # cut to its first 13 genes. @GENE_CXCL10 is first, matched on the synonym
+  # C7, and @GENE_C7, the human complement gene, is thirteenth. The entity
+  # stays @GENE_C7, and the note is true here as well.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    pubtator_mock(seen, lookup = pubtator_lookup_fixture("c7"))
+  )
+
+  res <- pubtator_gene_literature("C7")
+
+  expect_true(res$ok)
+  expect_identical(res$data$entity, "@GENE_C7")
+  expect_match(
+    res$detail,
+    "also lists C7 as a synonym of CXCL10 (@GENE_CXCL10)",
+    fixed = TRUE
+  )
+})
+
+test_that("there is no note when the gene named for the symbol is listed first", {
+  # pubtator_autocomplete_tp53.json is the live lookup of 2026-12-23 for
+  # TP53, cut to its first 5 genes. @GENE_TP53 is first. Trp53, fifth, has
+  # Tp53 as a synonym, which is no reason for a note.
+  lookup <- read_fixture("pubtator_autocomplete_tp53.json")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    pubtator_mock(seen, lookup = pubtator_lookup_fixture("tp53"))
+  )
+
+  res <- pubtator_gene_literature("TP53")
+
+  expect_match(lookup[[5]]$match, "synonyms <m>Tp53</m>", fixed = TRUE)
+  expect_true(res$ok)
+  expect_identical(res$data$entity, "@GENE_TP53")
+  expect_null(res$detail)
+})
+
+test_that("there is no note when the gene listed first only starts with the symbol", {
+  # The lookup for SET lists SETD2 first, matched on its own name, and the
+  # one for HLA-B lists HLA-B alone.
+  for (name in c("set", "hla_b")) {
+    reset_transport()
+    seen <- new.env()
+    httr2::local_mocked_responses(
+      pubtator_mock(seen, lookup = pubtator_lookup_fixture(name))
+    )
+    res <- pubtator_gene_literature(toupper(sub("_", "-", name)))
+    expect_true(res$ok)
+    expect_null(res$detail)
+  }
+})
+
+test_that("a call by Entrez id has no note", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(pubtator_mock(seen))
+
+  expect_null(pubtator_gene_literature("GBA1", 2629)$detail)
 })
 
 test_that("a symbol PubTator lists no gene for is no_data, not a count of 0", {
