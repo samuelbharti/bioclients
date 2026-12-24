@@ -9,22 +9,31 @@ impc_parse_phenotypes(body, mgi = NA_character_)
 \arguments{
 \item{body}{A parsed IMPC \code{genotype-phenotype/select} response.}
 
-\item{mgi}{The MGI marker accession that was queried.}
+\item{mgi}{The MGI marker accessions that were queried. Rows are grouped by
+mouse gene in this order. One accession is also the gene of a document
+that does not name its own.}
 }
 \value{
 A tibble of \code{mp_id}, \code{mp_name}, \code{allele}, \code{allele_symbol},
-\code{zygosity}, and \code{source_url}, one row per distinct phenotype term. \code{NULL}
-when there are none.
+\code{zygosity}, \code{source_url}, \code{mgi}, and \code{marker_symbol}, one row per mouse
+gene and phenotype term. \code{mgi} and \code{marker_symbol} name the mouse gene the
+row is for. \code{NULL} when there are none.
 }
 \description{
 Needs no network.
 }
-\section{One row per term}{
+\section{One row per mouse gene and term}{
 
 IMPC reports a document per phenotype, sex, zygosity, and parameter
 combination, so the same term recurs many times over. Rows are collapsed to
-distinct \code{mp_id}, keeping the first occurrence. Counting the raw documents
-would report a gene's phenotype breadth several times over.
+one per mouse gene and \code{mp_id}. Counting the raw documents would report a
+gene's phenotype breadth several times over.
+
+A term can be seen in several zygosities and with several alleles. \code{allele},
+\code{allele_symbol} and \code{zygosity} each hold every distinct value seen for the
+term, joined with \code{"; "} in the order IMPC sent them. \code{allele} and
+\code{allele_symbol} are in the same order. The columns do not say which
+zygosity was seen with which allele.
 
 \code{mp_id} is an MP term for most phenotypes and an MPATH term for pathology
 findings. Both appear in the same field.
