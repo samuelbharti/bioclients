@@ -26,7 +26,8 @@ request, because the Catalog answers a bare number with an empty page.}
 A large page is slow: 100 records can take about 90 seconds.}
 
 \item{max_pages}{The most pages to read, a whole number of 1 or more, which
-caps the number of requests.}
+caps the number of requests. A read of every association that takes
+more than one page makes one request more than it has pages.}
 
 \item{throttle}{A throttle spec, see \code{\link[biohttp:req_defaults]{biohttp::req_defaults()}}. Defaults to
 a bucket that keeps to the documented limits. \code{NULL} turns it off.}
@@ -60,12 +61,24 @@ A gene is matched on the genes a variant maps
 to, or its nearest upstream and downstream genes, as on the Catalog's
 website. The symbol has to match whole: \code{"NF"} does not find NF1.
 
-The Catalog sends its associations in pages. They are asked for in order
-of p-value, strongest first, and every page is read up to \code{max_pages}.
-When \code{max_pages} stops the paging early, the result stays \code{ok} and holds
-the strongest associations, and \code{detail} gives the number read and the
-total. When the first page gives no page count, the pages are read one at
-a time for as long as each one links to the next.
+The Catalog sends its associations in pages, and the rows come back in
+order of p-value, strongest first. The first page is asked for in that
+order and says how many pages there are. When they all fit in \code{max_pages},
+every page is read in the Catalog's own order, which costs one more
+request, and the rows are put in order of \code{neg_log10_p} here. When
+\code{max_pages} stops the paging early, the pages are read in order of
+p-value, the result stays \code{ok} and holds the strongest associations, and
+\code{detail} gives the number read and the total. When the first page gives no
+page count, the pages are read one at a time in order of p-value for as
+long as each one links to the next.
+
+The Catalog sorts on the p-value alone, and it can put an association on
+two pages when others have the same p-value, with one of the others on no
+page. Asking again returns the same pages. A read of every association
+does not use the Catalog's sort for this reason, and it holds all of them.
+In a read that \code{max_pages} stopped, a repeated association is kept once,
+and \code{detail} says how many associations with a tied p-value may be missing
+from the table.
 
 If a later page fails, the call returns an envelope with that page's
 status and no table. A later page that answers HTTP 404 gives an \code{error},
@@ -73,10 +86,9 @@ because the first page had associations. A page with fewer associations
 than the page count promises is an \code{error} too, and so is a page whose
 total differs from the first page's, which means a new Catalog release
 came out during the read. Every page after the first has to hold at least
-one association. An association that comes back on two pages is an \code{error}
-when it took the place of one that was never read. When a full read holds
-every association the Catalog counts, a repeat is kept once and \code{detail}
-says so.
+one association. In a read of every association, a repeat is kept once
+and \code{detail} says so when the table still holds as many associations as
+the Catalog counts, and the call returns an \code{error} when it holds fewer.
 
 The Catalog takes a top association when its p-value is below 1e-5, so not
 every row reaches the usual genome-wide line of 5e-8. Nothing is filtered:
