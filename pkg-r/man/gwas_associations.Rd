@@ -70,14 +70,16 @@ request, and the rows are put in order of \code{neg_log10_p} here. When
 p-value, the result stays \code{ok} and holds the strongest associations, and
 \code{detail} gives the number read and the total. When the first page gives no
 page count, the pages are read one at a time in order of p-value for as
-long as each one links to the next.
+long as each one links to the next. The Catalog sends the count today, so
+this is a fallback.
 
 The Catalog sorts on the p-value alone, and it can put an association on
 two pages when others have the same p-value, with one of the others on no
 page. Asking again returns the same pages. A read of every association
 does not use the Catalog's sort for this reason, and it holds all of them.
-In a read that \code{max_pages} stopped, a repeated association is kept once,
-and \code{detail} says how many associations with a tied p-value may be missing
+In a read that \code{max_pages} stopped, and in a read with no page count, the
+pages are in order of p-value, so a repeated association is kept once and
+\code{detail} says how many associations with a tied p-value may be missing
 from the table.
 
 If a later page fails, the call returns an envelope with that page's
@@ -86,9 +88,10 @@ because the first page had associations. A page with fewer associations
 than the page count promises is an \code{error} too, and so is a page whose
 total differs from the first page's, which means a new Catalog release
 came out during the read. Every page after the first has to hold at least
-one association. In a read of every association, a repeat is kept once
-and \code{detail} says so when the table still holds as many associations as
-the Catalog counts, and the call returns an \code{error} when it holds fewer.
+one association. In a read of every association in the Catalog's own
+order, a repeat is kept once and \code{detail} says so when the table still
+holds as many associations as the Catalog counts, and the call returns an
+\code{error} when it holds fewer.
 
 The Catalog takes a top association when its p-value is below 1e-5, so not
 every row reaches the usual genome-wide line of 5e-8. Nothing is filtered:

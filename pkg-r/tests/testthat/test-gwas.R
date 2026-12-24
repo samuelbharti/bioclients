@@ -1088,6 +1088,56 @@ test_that("without a page count, max_pages still stops the paging", {
   expect_match(res$detail, "max_pages = 2", fixed = TRUE)
 })
 
+test_that("without a page count, a repeat is dropped and the result stays ok", {
+  # Such a read is sorted by p-value, page after page, so a repeat is a tie
+  # at a page edge, and there is no count to check the table against.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    gwas_page_mock(3L, seen, links_only = TRUE, repeat_page = 1L)
+  )
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
+  expect_true(res$ok)
+  expect_identical(seen$pages, 0:2)
+  expect_true(all(seen$sorted))
+  expect_identical(
+    biohttp::body_or_null(res)$association_id,
+    c("1", "2", "12", "21", "22")
+  )
+  expect_match(res$detail, "1 association(s) came back twice", fixed = TRUE)
+  expect_match(res$detail, "sent no count", fixed = TRUE)
+  expect_match(res$detail, "tied at a page edge may be missing", fixed = TRUE)
+  expect_false(grepl("max_pages", res$detail, fixed = TRUE))
+})
+
+test_that("without a page count, a repeat in a read that max_pages stopped is dropped too", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    gwas_page_mock(3L, seen, links_only = TRUE, repeat_page = 1L)
+  )
+
+  res <- gwas_associations(
+    rsid = "rs7412",
+    page_size = 2,
+    max_pages = 2,
+    throttle = NULL
+  )
+
+  expect_true(res$ok)
+  expect_identical(
+    biohttp::body_or_null(res)$association_id,
+    c("1", "2", "12")
+  )
+  expect_match(res$detail, "read 3 associations", fixed = TRUE)
+  expect_match(res$detail, "1 association(s) came back twice", fixed = TRUE)
+  expect_match(res$detail, "may be missing", fixed = TRUE)
+})
+
 test_that("without a page count, an empty page that links on is an error", {
   skip_if_not_installed("jsonlite")
   reset_transport()
