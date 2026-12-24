@@ -1056,6 +1056,163 @@ test_that("a g. name of a mitochondrial variant matches its m. title", {
   expect_identical(out$title, "NC_012920.1(MT-TL1):m.3243A>G")
 })
 
+test_that("allele is checked on the record titled with an older-version name", {
+  # The phrase NM_004333.4:c.1799T>A lists BRAF V600E, titled with the name
+  # on NM_004333.6. It is the record of the name, so an allele it does not
+  # have is reported as that, and the record is not called a mention.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(clinvar_stored_mock(
+    seen,
+    searches = c(
+      "\"NM_004333.4:c.1799T>A\"" = "clinvar_esearch_hgvs_braf_old_quoted.json"
+    ),
+    summaries = c("13961" = "clinvar_esummary_13961.json")
+  ))
+
+  other <- clinvar_classification("NM_004333.4:c.1799T>A", allele = "V600K")
+  same <- clinvar_classification("NM_004333.4:c.1799T>A", allele = "V600E")
+
+  expect_identical(other$status, "no_data")
+  expect_identical(
+    other$detail,
+    "no ClinVar record for NM_004333.4:c.1799T>A has the protein change V600K"
+  )
+  expect_identical(biohttp::body_or_null(same)$accession, "VCV000013961")
+})
+
+test_that("a phrase esearch breaks up is not used as a list", {
+  # esearch cuts the quoted name of this haplotype at its inner brackets and
+  # searches the word "12" in all fields, which 1,686,425 records hold. The
+  # 20 it lists are the newest records of ClinVar. They are not summarised,
+  # and the answer is the one of the plain search, which lists nothing.
+  reset_transport()
+  seen <- new.env()
+  term <- "NM_000492.4:c.[350G>A;1210-12[5]]"
+  httr2::local_mocked_responses(clinvar_stored_mock(
+    seen,
+    searches = stats::setNames(
+      c(
+        "clinvar_esearch_hgvs_nested_quoted.json",
+        "clinvar_esearch_hgvs_nested_plain.json"
+      ),
+      c(paste0("\"", term, "\""), term)
+    ),
+    summaries = character()
+  ))
+
+  res <- clinvar_classification(term)
+
+  expect_identical(res$status, "no_data")
+  expect_identical(res$detail, paste0("no ClinVar record for ", term))
+  expect_length(seen$terms, 3)
+  expect_null(seen$ids)
+})
+
+test_that("mentions are named only from a phrase list read in full", {
+  # 30 records hold the phrase and 2 are read. The record of the name can be
+  # among the other 28, so the two read are not called the mentions.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    query <- httr2::url_parse(req$url)$query
+    if (grepl("esearch", req$url, fixed = TRUE)) {
+      listed <- if (grepl("^\"[^\"]*\"$", query$term)) {
+        paste0(
+          '{"esearchresult":{"count":"30","idlist":["1","2"],',
+          '"querytranslation":"\\"x\\"[All Fields]"}}'
+        )
+      } else {
+        '{"esearchresult":{"count":"0","idlist":[]}}'
+      }
+      return(mock_json(listed))
+    }
+    mock_json(paste0(
+      '{"result":{',
+      '"1":{"accession":"VCV000000001","title":"NM_1.1(G):c.5A>C (p.Lys2Thr)"},',
+      '"2":{"accession":"VCV000000002","title":"NM_1.1(G):c.6A>C (p.Lys2Asn)"}',
+      "}}"
+    ))
+  })
+
+  res <- clinvar_classification("NM_1.1:c.7A>C")
+
+  expect_identical(res$status, "no_data")
+  expect_identical(res$detail, "no ClinVar record for NM_1.1:c.7A>C")
+})
+
+test_that("a Variant name list is read in full", {
+  # ClinVar keeps NM_000769.4:c.681G>A as a name of 36 records: 35 CYP2C19
+  # star-allele haplotypes and diplotypes, and the variant's own record,
+  # VCV000016897, which is listed last.
+  reset_transport()
+  listed <- read_fixture("clinvar_esearch_hgvs_cyp2c19_vrnm.json")
+  ids <- paste(unlist(listed$esearchresult$idlist), collapse = ",")
+  seen <- new.env()
+  httr2::local_mocked_responses(clinvar_stored_mock(
+    seen,
+    searches = c(
+      "\"NM_000769.4:c.681G>A\"[VRNM]" = "clinvar_esearch_hgvs_cyp2c19_vrnm.json"
+    ),
+    summaries = stats::setNames("clinvar_esummary_spdi_cyp2c19.json", ids)
+  ))
+
+  out <- biohttp::body_or_null(clinvar_classification("NM_000769.4:c.681G>A"))
+
+  expect_identical(out$accession, "VCV000016897")
+  expect_identical(out$n_matches, 1L)
+  expect_identical(seen$retmax, "500")
+  expect_length(seen$terms, 1)
+})
+
+test_that("a name with its bases spelled out is searched without them too", {
+  # ClinVar keeps NC_000013.11:g.32340301del as a name of BRCA2 c.5946del,
+  # and no name with the deleted base written after del.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(clinvar_stored_mock(
+    seen,
+    searches = c(
+      "\"NC_000013.11:g.32340301delT\"[VRNM]" = "clinvar_esearch_hgvs_brca2_bases_vrnm_miss.json",
+      "\"NC_000013.11:g.32340301del\"[VRNM]" = "clinvar_esearch_hgvs_brca2_short_vrnm.json"
+    ),
+    summaries = c("9325" = "clinvar_esummary_9325.json")
+  ))
+
+  out <- biohttp::body_or_null(
+    clinvar_classification("NC_000013.11:g.32340301delT")
+  )
+
+  expect_identical(out$accession, "VCV000009325")
+  expect_identical(
+    seen$terms,
+    c(
+      "\"NC_000013.11:g.32340301delT\"[VRNM]",
+      "\"NC_000013.11:g.32340301del\"[VRNM]"
+    )
+  )
+})
+
+test_that("the short form of a phrase drops the bases after del and dup", {
+  short <- function(x) clinvar_hgvs_phrase(x, short = TRUE)
+  expect_identical(
+    short("NC_000007.14:g.117559592_117559594delCTT"),
+    "\"NC_000007.14:g.117559592_117559594del\""
+  )
+  expect_identical(
+    short("NM_007294.4:c.5266dupC"),
+    "\"NM_007294.4:c.5266dup\""
+  )
+  expect_identical(
+    short("NM_004333.6:c.1798_1799delGTinsAA"),
+    "\"NM_004333.6:c.1798_1799delinsAA\""
+  )
+  # A name with no such bases has one form.
+  expect_identical(
+    short("NM_004333.6:c.1799T>A"),
+    clinvar_hgvs_phrase("NM_004333.6:c.1799T>A")
+  )
+})
+
 test_that("a phrase hit titled on another transcript is not returned", {
   # NM_033360.2:c.35G>A is KRAS G12D on an older version of the other KRAS
   # transcript. The phrase lists VCV000012582, titled on NM_004985.5, and a
@@ -1223,8 +1380,8 @@ test_that("the phrase searched is the name alone", {
 })
 
 # Fails the esearch request number `fail` with HTTP 500 and answers every
-# other request: a search with one UID, a summary with one record titled with
-# the name. Keeps the search terms and the URL of the request that failed.
+# other search with an empty list. Keeps the search terms and the URL of the
+# request that failed.
 clinvar_failing_search_mock <- function(seen, fail) {
   function(req) {
     query <- httr2::url_parse(req$url)$query
@@ -1272,6 +1429,51 @@ test_that("a failed phrase search passes its envelope through", {
   )
   expect_false(grepl("VRNM", utils::URLdecode(seen$failed), fixed = TRUE))
   reset_transport()
+})
+
+test_that("a failed plain search passes its envelope through", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(clinvar_failing_search_mock(seen, fail = 3))
+
+  res <- clinvar_classification("NM_004333.6:c.1799T>A", max_tries = 1)
+
+  expect_false(res$ok)
+  expect_identical(res$status, "error")
+  expect_identical(
+    seen$terms,
+    c(
+      "\"NM_004333.6:c.1799T>A\"[VRNM]",
+      "\"NM_004333.6:c.1799T>A\"",
+      "NM_004333.6:c.1799T>A"
+    )
+  )
+  expect_false(grepl("%22", seen$failed, fixed = TRUE))
+  reset_transport()
+})
+
+test_that("a summary that answers 200 with an error is a failed lookup", {
+  # esummary reports a bad UID list in the body with HTTP 200: an `error`
+  # beside an empty `result`, or an `esummaryresult` with no `result` at all.
+  for (name in c(
+    "clinvar_esummary_error_invalid_uid.json",
+    "clinvar_esummary_error_empty.json"
+  )) {
+    reset_transport()
+    body <- read_fixture_text(name)
+    httr2::local_mocked_responses(function(req) {
+      if (grepl("esearch", req$url, fixed = TRUE)) {
+        return(mock_json('{"esearchresult":{"count":"1","idlist":["13961"]}}'))
+      }
+      mock_json(body)
+    })
+
+    res <- clinvar_classification("rs113488022")
+
+    expect_identical(res$status, "error")
+    expect_match(res$detail, "ClinVar summary failed", fixed = TRUE)
+  }
+  expect_match(res$detail, "Empty id list", fixed = TRUE)
 })
 
 test_that("a search that answers 200 with an error is a failed search", {

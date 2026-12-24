@@ -87,9 +87,10 @@ clinvar_identity_query <- function() {
 # so the limit is visible here. An rsID or an HGVS name matches a handful.
 CLINVAR_MAX_RECORDS <- 20L
 
-# How many UIDs the two searches of an SPDI term are asked for. The Canonical
-# SPDI search lists one record per haplotype or diplotype that holds the
-# variant, 36 for CYP2C19*2, and the variant's own record can be the last.
+# How many UIDs a search is asked for when its whole list has to be read:
+# the two searches of an SPDI term, and the Variant name search of an HGVS
+# name. Such a search lists one record per haplotype or diplotype that holds
+# the variant, 36 for CYP2C19*2, and the variant's own record can be the last.
 CLINVAR_SPDI_MAX_RECORDS <- 500L
 
 # How many UIDs go in one esummary request. The UIDs travel in the URL, and
@@ -355,7 +356,11 @@ clinvar_hgvs_accession <- function(x) {
 # out, because a phrase with them in it matches only where they are written
 # the same way: "NM_000546.6:c.524G>A (p.Arg175His)" as a phrase lists
 # nothing.
-clinvar_hgvs_phrase <- function(x) {
+#
+# With `short`, bases or a length written after del or dup are dropped, as
+# clinvar_hgvs_name() does. ClinVar keeps NC_000013.11:g.32340301del as a
+# name and no NC_000013.11:g.32340301delT.
+clinvar_hgvs_phrase <- function(x, short = FALSE) {
   x <- gsub("\"", "", as.character(x), fixed = TRUE)
   parts <- regmatches(
     x,
@@ -368,7 +373,35 @@ clinvar_hgvs_phrase <- function(x) {
   if (length(parts) != 3) {
     return(NULL)
   }
-  paste0("\"", parts[[2]], ":", parts[[3]], "\"")
+  change <- parts[[3]]
+  if (short) {
+    change <- sub("del[ACGTN]+ins", "delins", change, ignore.case = TRUE)
+    change <- sub(
+      "(del|dup)([ACGTN]+|[0-9]+)$",
+      "\\1",
+      change,
+      ignore.case = TRUE
+    )
+  }
+  paste0("\"", parts[[2]], ":", change, "\"")
+}
+
+# TRUE when esearch read a quoted term as one phrase in `field`, going by the
+# translation of the query in its reply.
+#
+# esearch breaks some quoted terms up. A name with nested square brackets,
+# "NM_000492.4:c.[350G>A;1210-12[5]]", is cut at the inner bracket, and what
+# is searched is the word "12" in all fields. It also reads a field tag it
+# does not know as all fields, with no error. In both cases the list is not
+# the list of the phrase, and the translation shows it.
+clinvar_read_as_phrase <- function(translation, field) {
+  if (length(translation) != 1L || is.na(translation)) {
+    return(FALSE)
+  }
+  grepl(
+    paste0("^\\(?\"[^\"]*\"\\[", field, "\\]\\)?$"),
+    translation
+  )
 }
 
 # TRUE when the title of a record is the HGVS name `name`, as read by
@@ -593,8 +626,8 @@ clinvar_category <- function(significance) {
 #' for a different variant from the one you meant.
 #'
 #' Only the first 20 records ClinVar lists are fetched, so `allele` is checked
-#' against those. An rsID or an HGVS name matches far fewer. An SPDI term
-#' reads up to 500.
+#' against those. An rsID or an HGVS name matches far fewer. An SPDI term,
+#' and the Variant name search of an HGVS name, read up to 500.
 #'
 #' @section SPDI terms:
 #' An SPDI such as `NC_000007.14:140753335:A:T` is searched in ClinVar's
@@ -629,19 +662,23 @@ clinvar_category <- function(significance) {
 #' @section HGVS terms:
 #' An HGVS name is a term that holds `:c.`, `:g.`, `:n.` or `:m.`. The name
 #' searched is the accession and the change. A gene in brackets or a protein
-#' change in the term is left out. Up to three searches are made, and the
-#' first that settles the answer ends the lookup. With `allele`, each list is
-#' first cut down to the records with the protein change.
+#' change in the term is left out. Up to three kinds of search are made, and
+#' the first that settles the answer ends the lookup.
 #'
 #' 1. The name in ClinVar's Variant name field. It holds the names ClinVar
 #'    keeps for a record: the current HGVS names on every transcript and
-#'    sequence, and synonyms. When it lists one record of a variant alone,
-#'    that record is returned, whatever its title, and `n_matches` is 1.
-#'    ClinVar keeps `NM_000492.4:c.1520_1522delTCT` as a name of CFTR
-#'    F508del, and the record is titled `c.1521_1523del`. The haplotypes and
-#'    diplotypes that hold the variant are listed with it and are not
-#'    counted. A list with several such records or none is read by its
-#'    titles, as described below.
+#'    sequence, and synonyms. The whole list is read, up to 500 records.
+#'    When it holds one record of a variant alone, that record is returned,
+#'    whatever its title, and `n_matches` is 1. ClinVar keeps
+#'    `NM_000492.4:c.1520_1522delTCT` as a name of CFTR F508del, and the
+#'    record is titled `c.1521_1523del`. The haplotypes and diplotypes that
+#'    hold the variant are listed with it and are not counted:
+#'    `NM_000769.4:c.681G>A`, CYP2C19*2, lists 35 of them before the
+#'    variant's own record. A list with several such records or none is read
+#'    by its titles, as described below. A name with bases written after
+#'    `del` or `dup`, such as `NC_000013.11:g.32340301delT`, is searched in
+#'    this field a second time with the bases dropped, the form ClinVar
+#'    keeps.
 #' 2. The name as a quoted phrase in all fields. The Variant name field has
 #'    no name on an older transcript version, and the phrase finds those:
 #'    `NM_000546.5:c.215C>G` lists the record ClinVar titles
@@ -650,16 +687,24 @@ clinvar_category <- function(significance) {
 #'    name of another variant. `NM_000053.4:c.51+1G>T` lists a record of
 #'    `c.2953del` that way, and ClinVar has no record of `c.51+1G>T`. So a
 #'    record is taken from this list only when its title has the same change
-#'    on the same accession, with the version ignored.
+#'    on the same accession, with the version ignored. esearch breaks up some
+#'    quoted names, such as a haplotype name with nested square brackets, and
+#'    searches a part of them. Its reply shows that, and such a list is not
+#'    used.
 #' 3. The term as plain words, read by its titles. This search lists any
 #'    record that holds the two halves of the name somewhere, 138 records for
 #'    `NM_000152.5:c.-32-13T>G`.
 #'
+#' With `allele`, a list from the Variant name field or from the plain
+#' search is first cut down to the records with the protein change. In the
+#' phrase list the titles are read first, and `allele` is then checked on
+#' the records titled with the name.
+#'
 #' When the phrase lists records, none of them is titled with the name, and
 #' the plain search lists nothing, the result is `no_data`. `detail` names
-#' the records the name was found in. That is the result for a name on an
-#' older version of a transcript ClinVar does not title the record with,
-#' such as `NM_033360.2:c.35G>A`.
+#' the records the name was found in, when the whole phrase list was read.
+#' That is the result for a name on an older version of a transcript ClinVar
+#' does not title the record with, such as `NM_033360.2:c.35G>A`.
 #'
 #' The titles of a list from the Variant name field or from the plain search
 #' are read this way:
@@ -805,13 +850,26 @@ clinvar_classification <- function(
 #   free text of submissions, and a comment on one record can name another
 #   variant. So a record is returned only when its title has the name. With
 #   no such record the result holds `unresolved`, TRUE, and nothing to
-#   return.
+#   return. The titles are read first here, and `wanted` cuts down the
+#   records that are titled with the name.
 clinvar_pick <- function(found, term, wanted, rule = "first") {
   if (!is.null(found$stop)) {
     return(found)
   }
   records <- found$records
   matched <- found$matched
+  if (rule == "phrase") {
+    # The titles are read before the protein change. A record titled with
+    # the name is the record of the name, and one that lacks the protein
+    # change asked for is reported as that below, not as a mention.
+    name <- clinvar_hgvs_name(as.character(term))
+    titled <- vapply(records, clinvar_has_hgvs, logical(1), name = name)
+    if (!any(titled)) {
+      return(list(unresolved = TRUE))
+    }
+    records <- records[titled]
+    matched <- length(records)
+  }
   if (!is.null(wanted)) {
     has_it <- vapply(
       records,
@@ -819,9 +877,6 @@ clinvar_pick <- function(found, term, wanted, rule = "first") {
       logical(1),
       change = wanted
     )
-    if (!any(has_it) && rule == "phrase") {
-      return(list(unresolved = TRUE))
-    }
     if (!any(has_it)) {
       return(list(
         stop = biohttp::status_no_data(
@@ -842,7 +897,7 @@ clinvar_pick <- function(found, term, wanted, rule = "first") {
   picked <- function(records, matched) {
     list(records = records, matched = matched, http = found$http)
   }
-  if (rule == "first") {
+  if (rule %in% c("first", "phrase")) {
     return(picked(records, matched))
   }
   if (rule == "name" && isTRUE(found$complete)) {
@@ -855,12 +910,6 @@ clinvar_pick <- function(found, term, wanted, rule = "first") {
   same <- vapply(records, clinvar_has_hgvs, logical(1), name = name)
   if (sum(same) == 1L) {
     return(picked(records[same], 1L))
-  }
-  if (rule == "phrase") {
-    if (any(same)) {
-      return(picked(records[same], sum(same)))
-    }
-    return(list(unresolved = TRUE))
   }
   comparable <- vapply(
     records,
@@ -886,7 +935,9 @@ clinvar_pick <- function(found, term, wanted, rule = "first") {
 # 1. The name in the Variant name field, "<name>"[VRNM], which holds the
 #    names ClinVar keeps for a record: the current HGVS names on every
 #    transcript, and synonyms such as NM_000492.4:c.1520_1522delTCT for CFTR
-#    F508del. It holds no name on an older transcript version.
+#    F508del. It holds no name on an older transcript version. A name with
+#    bases written after del or dup is looked for in both forms, with them
+#    and without.
 # 2. The name as a phrase in all fields. That finds a name on an older
 #    version, such as NM_000546.5:c.215C>G. It also finds a record whose
 #    free text mentions the name: the phrase NM_000053.4:c.51+1G>T lists
@@ -899,18 +950,33 @@ clinvar_pick <- function(found, term, wanted, rule = "first") {
 # A failed search is returned as it is, and no later search is made.
 clinvar_hgvs_records <- function(term, wanted, throttle, ...) {
   phrase <- clinvar_hgvs_phrase(term)
-  by_name <- clinvar_fetch(paste0(phrase, "[VRNM]"), term, throttle, ...)
-  if (!is.null(by_name$stop) && !isTRUE(by_name$empty)) {
-    return(by_name)
-  }
-  # esearch reads a field tag it does not know as all fields, with no error.
-  # The translation of the query shows the field that was searched, and the
-  # list counts as a list of names only when it is the Variant name field.
-  if (is.null(by_name$stop) && isTRUE(by_name$in_name_field)) {
-    return(clinvar_pick(by_name, term, wanted, rule = "name"))
+  # The name with the bases after del or dup dropped is a second form to look
+  # for in the Variant name field, when the name is written with them.
+  names <- unique(c(phrase, clinvar_hgvs_phrase(term, short = TRUE)))
+  for (name in names) {
+    # The whole list is read, because the haplotypes and diplotypes that hold
+    # a variant are listed before its own record: 35 of them for
+    # NM_000769.4:c.681G>A, CYP2C19*2.
+    by_name <- clinvar_fetch(
+      paste0(name, "[VRNM]"),
+      term,
+      throttle,
+      retmax = CLINVAR_SPDI_MAX_RECORDS,
+      phrase_in = "VRNM",
+      ...
+    )
+    if (!isTRUE(by_name$empty)) {
+      return(clinvar_pick(by_name, term, wanted, rule = "name"))
+    }
   }
 
-  by_phrase <- clinvar_fetch(phrase, term, throttle, ...)
+  by_phrase <- clinvar_fetch(
+    phrase,
+    term,
+    throttle,
+    phrase_in = "All Fields",
+    ...
+  )
   if (!is.null(by_phrase$stop) && !isTRUE(by_phrase$empty)) {
     return(by_phrase)
   }
@@ -924,7 +990,13 @@ clinvar_hgvs_records <- function(term, wanted, throttle, ...) {
   plain <- clinvar_fetch(as.character(term), term, throttle, ...)
   # Nothing has the name, and the phrase is in the text of some records. The
   # detail names them, so the caller can see what the name was found beside.
-  if (isTRUE(plain$empty) && is.null(by_phrase$stop)) {
+  # That holds only for a phrase list read in full. In a list that was cut,
+  # the record of the name can be in the part not read.
+  if (
+    isTRUE(plain$empty) &&
+      is.null(by_phrase$stop) &&
+      isTRUE(by_phrase$complete)
+  ) {
     return(list(
       stop = biohttp::status_no_data(
         source = "ClinVar",
@@ -982,18 +1054,23 @@ clinvar_other_change_detail <- function(term, records) {
 # One esearch for `query` and one esummary for each 200 of the UIDs it lists.
 #
 # The result is a list. On success it holds `records`, named by UID,
-# `matched`, the number of records the search matched, `in_name_field`, TRUE
-# when the search ran in the Variant name field, `complete`, TRUE when
+# `matched`, the number of records the search matched, `complete`, TRUE when
 # the search listed all of them, and `http`. Otherwise it holds `stop`, an
 # envelope for the caller to return: the failing envelope of a request, or
 # no_data when the search or the summary is empty. `empty` is TRUE in the
 # no_data case. `term` is the caller's own term, for the detail, and `retmax`
 # is the number of UIDs the search is asked for.
+#
+# `phrase_in` is for a query that is one quoted phrase: the field it is meant
+# to be searched in, "VRNM" or "All Fields". When esearch did not read it as
+# one phrase in that field, its list is some other search's list. It is then
+# treated as empty, and no summary is asked for.
 clinvar_fetch <- function(
   query,
   term,
   throttle,
   retmax = CLINVAR_MAX_RECORDS,
+  phrase_in = NULL,
   ...
 ) {
   identity <- clinvar_identity_query()
@@ -1033,6 +1110,13 @@ clinvar_fetch <- function(
     ))
   }
   ids <- biohttp::pluck_at(search$data, "esearchresult", "idlist")
+  translation <- chr_at(
+    biohttp::pluck_at(search$data, "esearchresult"),
+    "querytranslation"
+  )
+  if (!is.null(phrase_in) && !clinvar_read_as_phrase(translation, phrase_in)) {
+    ids <- NULL
+  }
   if (is.null(ids) || length(ids) == 0) {
     return(list(
       stop = biohttp::status_no_data(
@@ -1074,6 +1158,26 @@ clinvar_fetch <- function(
     if (!isTRUE(summary$ok)) {
       return(list(stop = summary))
     }
+    # esummary reports a UID list it cannot read with HTTP 200: an `error`
+    # beside the records it did read, or an `esummaryresult` message with no
+    # `result` at all. Both are a failed request, not an empty summary.
+    failure <- biohttp::pluck_at(summary$data, "error") %||%
+      if (is.null(biohttp::pluck_at(summary$data, "result"))) {
+        biohttp::pluck_at(summary$data, "esummaryresult") %||%
+          "the reply holds no result"
+      }
+    if (!is.null(failure)) {
+      return(list(
+        stop = biohttp::status_error(
+          source = "ClinVar",
+          http = summary$http,
+          detail = paste0(
+            "ClinVar summary failed: ",
+            paste(as.character(unlist(failure)), collapse = "; ")
+          )
+        )
+      ))
+    }
     result <- c(result, biohttp::pluck_at(summary$data, "result"))
   }
   records <- lapply(ids, function(uid) result[[uid]])
@@ -1098,17 +1202,10 @@ clinvar_fetch <- function(
       empty = TRUE
     ))
   }
-  translation <- biohttp::pluck_at(
-    search$data,
-    "esearchresult",
-    "querytranslation",
-    default = ""
-  )
   list(
     records = records,
     matched = matched,
     complete = matched <= length(ids),
-    in_name_field = grepl("[VRNM]", translation, fixed = TRUE),
     http = summary$http
   )
 }
