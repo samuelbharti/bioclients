@@ -304,12 +304,14 @@ clinvar_at_position <- function(record, spdi) {
 # with: CFTR F508del is NM_000492.3 in its title, and the current transcript
 # is NM_000492.4. Bases or a length written after del or dup are dropped too,
 # so c.1521_1523delCTT reads as c.1521_1523del and c.1798_1799delGTinsAA as
-# c.1798_1799delinsAA, the forms ClinVar titles use.
+# c.1798_1799delinsAA, the forms ClinVar titles use. The change ends at a
+# space or at an opening round bracket, so a protein change written after it
+# is left out with or without a space, as in c.524G>A(p.Arg175His).
 clinvar_hgvs_name <- function(x) {
   parts <- regmatches(
     x,
     regexec(
-      "^\\s*([^:().[:space:]]+)(?:\\.[0-9]+)?(?:\\([^)]*\\))?:([cgmn]\\.[^[:space:]]+)",
+      "^\\s*([^:().[:space:]]+)(?:\\.[0-9]+)?(?:\\([^)]*\\))?:([cgmn]\\.[^[:space:](]+)",
       x,
       perl = TRUE
     )
@@ -335,6 +337,21 @@ clinvar_hgvs_accession <- function(x) {
 # each of its variants, and its title names them all, so it does not match.
 clinvar_has_hgvs <- function(record, name) {
   identical(clinvar_hgvs_name(chr_at(record, "title")), name)
+}
+
+# TRUE when the title of a record can show that the record is another change
+# than the HGVS name `name`: the title is on the accession of the name, and
+# its change is not in repeat notation.
+#
+# ClinVar titles many changes in a short repeat by the repeat and its new
+# count. MLH1 p.Lys618del is NM_000249.4(MLH1):c.1846AAG[2], and the same
+# deletion is also written c.1852_1854del. The two strings name one change,
+# so a title with a count in square brackets says nothing about a term in
+# the other form.
+clinvar_title_comparable <- function(record, name) {
+  title <- clinvar_hgvs_name(chr_at(record, "title"))
+  identical(unname(title["accession"]), unname(name["accession"])) &&
+    !grepl("\\[[0-9]+\\]", title[["change"]])
 }
 
 #' Collapse a ClinVar trait set into one condition string
@@ -563,12 +580,15 @@ clinvar_category <- function(significance) {
 #'   is `NM_000546.6(TP53):c.215_216delinsGT`. `detail` names the records
 #'   listed and the version ClinVar titles them with, which is the version
 #'   to try.
-#' * When the titles are on another accession, the change cannot be
-#'   compared, so the first record listed is returned as for any other term,
-#'   and `n_matches` is the number the search matched. That is the case for a
+#' * When a title is on another accession, the change cannot be compared,
+#'   so the first record listed is returned as for any other term, and
+#'   `n_matches` is the number the search matched. That is the case for a
 #'   name on a transcript other than the one ClinVar titles the record with.
-#'   The same holds when more than one record is titled with the change, and
-#'   when the search matched more records than were read.
+#'   It is also the case for a title in repeat notation: ClinVar titles MLH1
+#'   p.Lys618del `NM_000249.4(MLH1):c.1846AAG[2]`, and
+#'   `NM_000249.4:c.1852_1854del` names the same deletion. The same holds
+#'   when more than one record is titled with the change, and when the search
+#'   matched more records than were read.
 #'
 #' @section The NCBI API key:
 #' Set `NCBI_API_KEY` and every request carries it, which raises the rate limit
@@ -673,19 +693,18 @@ clinvar_classification <- function(
   # An HGVS name picks its record from the list when one record alone is
   # titled with it. When no record is, and every title is on the accession
   # of the term, the titles show that the records are other changes, and
-  # none of them is returned. Titles on another accession cannot be compared,
-  # and neither can a list that was cut, so the first record listed is
-  # returned then, and n_matches shows how many there were.
+  # none of them is returned. A title on another accession or in repeat
+  # notation cannot be compared, and neither can a list that was cut, so the
+  # first record listed is returned then, and n_matches shows how many there
+  # were.
   name <- clinvar_hgvs_name(as.character(term))
   if (!is.null(name)) {
     same <- vapply(records, clinvar_has_hgvs, logical(1), name = name)
     comparable <- vapply(
       records,
-      function(record) {
-        title <- clinvar_hgvs_name(chr_at(record, "title"))
-        identical(unname(title["accession"]), unname(name["accession"]))
-      },
-      logical(1)
+      clinvar_title_comparable,
+      logical(1),
+      name = name
     )
     if (sum(same) == 1L) {
       records <- records[same]

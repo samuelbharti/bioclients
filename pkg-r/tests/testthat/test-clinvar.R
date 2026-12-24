@@ -909,6 +909,46 @@ test_that("an HGVS term whose one listed record has another change is no_data", 
   expect_match(res$detail, "NM_000546.6", fixed = TRUE)
 })
 
+test_that("an HGVS term is not refused over a title in repeat notation", {
+  # ClinVar titles MLH1 p.Lys618del as a repeat, c.1846AAG[2], and the same
+  # deletion is also written c.1852_1854del. The two cannot be compared as
+  # text, so the record listed is returned.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(clinvar_stored_mock(
+    seen,
+    searches = c(
+      "NM_000249.4:c.1852_1854del" = "clinvar_esearch_hgvs_mlh1_repeat.json"
+    ),
+    summaries = c("17080" = "clinvar_esummary_17080.json")
+  ))
+
+  res <- clinvar_classification("NM_000249.4:c.1852_1854del")
+  out <- biohttp::body_or_null(res)
+
+  expect_identical(res$status, "ok")
+  expect_identical(out$accession, "VCV000017080")
+  expect_identical(out$title, "NM_000249.4(MLH1):c.1846AAG[2] (p.Lys618del)")
+  expect_identical(out$n_matches, 1L)
+})
+
+test_that("a title is comparable on the term's accession, repeats left out", {
+  name <- clinvar_hgvs_name("NM_000249.4:c.1852_1854del")
+  repeat_titled <- read_fixture("clinvar_esummary_17080.json")$result[["17080"]]
+
+  expect_false(clinvar_title_comparable(repeat_titled, name))
+  expect_true(clinvar_title_comparable(
+    list(title = "NM_000249.3(MLH1):c.350C>T (p.Thr117Met)"),
+    name
+  ))
+  # Another accession, and no title at all.
+  expect_false(clinvar_title_comparable(
+    list(title = "NM_000179.3(MSH6):c.3261dup (p.Phe1088fs)"),
+    name
+  ))
+  expect_false(clinvar_title_comparable(list(), name))
+})
+
 test_that("an HGVS term with one record on another accession returns it", {
   # NM_001374258.1:c.1919T>A is BRAF V600E on another transcript. The title
   # is on NM_004333.6, so the change in it cannot be compared.
@@ -1009,6 +1049,18 @@ test_that("an HGVS name is read into an accession and a change", {
   expect_identical(
     clinvar_hgvs_name("NC_012920.1:m.3243A>G"),
     c(accession = "nc_012920", change = "m.3243a>g")
+  )
+  # The protein change can follow with no space.
+  expect_identical(
+    clinvar_hgvs_name("NM_000546.6:c.524G>A(p.Arg175His)"),
+    c(accession = "nm_000546", change = "c.524g>a")
+  )
+  # A repeat count stays in the change.
+  expect_identical(
+    clinvar_hgvs_name("NM_000249.4(MLH1):c.1846AAG[2] (p.Lys618del)")[[
+      "change"
+    ]],
+    "c.1846aag[2]"
   )
   expect_null(clinvar_hgvs_name("rs113488022"))
   expect_null(clinvar_hgvs_name("VCV000013961"))

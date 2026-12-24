@@ -107,12 +107,15 @@ the result is \code{no_data}. \code{NM_000546.5:c.215C>G} lists one record, and 
 is \code{NM_000546.6(TP53):c.215_216delinsGT}. \code{detail} names the records
 listed and the version ClinVar titles them with, which is the version
 to try.
-\item When the titles are on another accession, the change cannot be
-compared, so the first record listed is returned as for any other term,
-and \code{n_matches} is the number the search matched. That is the case for a
+\item When a title is on another accession, the change cannot be compared,
+so the first record listed is returned as for any other term, and
+\code{n_matches} is the number the search matched. That is the case for a
 name on a transcript other than the one ClinVar titles the record with.
-The same holds when more than one record is titled with the change, and
-when the search matched more records than were read.
+It is also the case for a title in repeat notation: ClinVar titles MLH1
+p.Lys618del \code{NM_000249.4(MLH1):c.1846AAG[2]}, and
+\code{NM_000249.4:c.1852_1854del} names the same deletion. The same holds
+when more than one record is titled with the change, and when the search
+matched more records than were read.
 }
 }
 
