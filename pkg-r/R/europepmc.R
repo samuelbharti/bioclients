@@ -4,10 +4,138 @@
 # nothing; its help page gives the reason. impc.R does the opposite, because an
 # IMPC zero cannot be told from "never tested".
 #
+# Without `sort` the results come in order of relevance. `sort=P_PDATE_D desc`
+# orders them by print publication date, newest first, and `pubYear` then
+# never rises from one row to the next. A print date can be ahead of today,
+# since an article is online before its issue is printed, so the first rows
+# of that order are articles dated in the future. The two orders give
+# different pages: on 2026-12-23, 2 of the first 25 rows for "BRAF" AND
+# "V600E" were in both.
+#
+# Europe PMC sends some errors with HTTP 200 and a body of `errCode` and
+# `errMsg` alone. A `pageSize` of 0 or above 1000 gets
+# {"errCode":404,"errMsg":"Invalid page size provided. Valid size is between
+# 1 and 1000"}, and a `sort` it cannot read gets errCode 503.
+#
+# A title can hold markup. Most come with the tags escaped, as
+# "&lt;i&gt;BRAF&lt;/i&gt;" and "H&amp;E", and some preprints with the tags
+# as they are, "<sup>V600E</sup>". A superscript can carry meaning that the
+# text loses with the tag: "10<sup>7</sup> cells" and "10<sup>-6</sup> M".
+#
 # Endpoint: https://www.ebi.ac.uk/europepmc/webservices/rest
 
 EUROPEPMC_URL <- "https://www.ebi.ac.uk/europepmc/webservices/rest"
 EUROPEPMC_WEB <- "https://europepmc.org"
+
+# The largest page Europe PMC sends.
+EUROPEPMC_PAGE_MAX <- 1000L
+
+# The `sort` value that orders by print publication date, newest first.
+EUROPEPMC_BY_DATE <- "P_PDATE_D desc"
+
+# An inline tag in a title, with or without attributes. Only these tag names
+# count, and an attribute has to be written name="value", so the "<" and ">"
+# of "a<b and b>c" stay as text.
+EUROPEPMC_TAG <- paste0(
+  "</?(i|b|u|em|strong|sup|sub|sc|small|span|tt|br|italic|bold)",
+  "(\\s+[a-z:-]+\\s*=\\s*(\"[^\"]*\"|'[^']*'))*\\s*/?>"
+)
+
+# A superscript that holds a whole number, with or without a sign, right
+# after a digit: the exponent of "10<sup>7</sup>" or "10<sup>-6</sup>". The
+# sign can be "-", "+" or the minus sign U+2212.
+EUROPEPMC_EXPONENT <- "([0-9])<sup>\\s*([-+\u2212]?[0-9]+)\\s*</sup>"
+
+# The code points of the Greek letters, under their HTML entity names:
+# capitals from U+0391, with no letter at U+03A2, then small letters from
+# U+03B1, where "sigmaf" is the final sigma.
+EUROPEPMC_GREEK <- c(0x391:0x3A1, 0x3A3:0x3A9, 0x3B1:0x3C9)
+names(EUROPEPMC_GREEK) <- c(
+  c("Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta"),
+  c("Iota", "Kappa", "Lambda", "Mu", "Nu", "Xi", "Omicron", "Pi", "Rho"),
+  c("Sigma", "Tau", "Upsilon", "Phi", "Chi", "Psi", "Omega"),
+  c("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta"),
+  c("iota", "kappa", "lambda", "mu", "nu", "xi", "omicron", "pi", "rho"),
+  c("sigmaf", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega")
+)
+
+# The code points of the named HTML entities a title is likely to hold. The
+# names are matched with case, as HTML does: "&Alpha;" and "&alpha;" are two
+# letters.
+EUROPEPMC_ENTITIES <- c(
+  c(amp = 0x26, lt = 0x3C, gt = 0x3E, quot = 0x22, apos = 0x27),
+  c(nbsp = 0xA0, deg = 0xB0, plusmn = 0xB1, micro = 0xB5, times = 0xD7),
+  c(lsquo = 0x2018, rsquo = 0x2019, ldquo = 0x201C, rdquo = 0x201D),
+  c(ndash = 0x2013, mdash = 0x2014, hellip = 0x2026),
+  EUROPEPMC_GREEK
+)
+
+# The character each HTML entity in `codes` stands for. A numeric entity is
+# decimal, such as "&#39;", or hexadecimal, such as "&#x3b1;". A named one is
+# looked up in EUROPEPMC_ENTITIES. An entity with an unknown name, or with a
+# number that is no character, comes back as it is.
+europepmc_entity_chars <- function(codes) {
+  inner <- substr(codes, 2L, nchar(codes) - 1L)
+  by_number <- startsWith(inner, "#")
+  hex <- grepl("^#[xX]", inner)
+  decimal <- by_number & !hex
+  point <- rep(NA_integer_, length(codes))
+  point[hex] <- strtoi(substring(inner[hex], 3L), 16L)
+  point[decimal] <- strtoi(substring(inner[decimal], 2L), 10L)
+  point[!by_number] <- as.integer(EUROPEPMC_ENTITIES[inner[!by_number]])
+  valid <- !is.na(point) &
+    point > 0L &
+    point <= 0x10FFFFL &
+    !(point >= 0xD800L & point <= 0xDFFFL)
+  codes[valid] <- vapply(point[valid], intToUtf8, character(1))
+  codes
+}
+
+# Turn a title into plain text. HTML entities become their characters, in
+# one pass, so "&amp;lt;" ends as the text "&lt;". A superscript exponent
+# after a digit is written with a caret, so "10<sup>7</sup>" is "10^7" and
+# not "107". Then inline tags such as <i> and <sup> are removed. Vectorised,
+# NA stays NA.
+europepmc_plain_title <- function(title) {
+  known <- !is.na(title)
+  text <- title[known]
+  found <- gregexpr(
+    "&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,9});",
+    text
+  )
+  regmatches(text, found) <- lapply(
+    regmatches(text, found),
+    europepmc_entity_chars
+  )
+  text <- gsub(EUROPEPMC_EXPONENT, "\\1^\\2", text, ignore.case = TRUE)
+  text <- gsub(EUROPEPMC_TAG, "", text, perl = TRUE, ignore.case = TRUE)
+  title[known] <- text
+  title
+}
+
+# The error envelope for a body that carries `errCode` or `errMsg`, or NULL
+# for any other body. Europe PMC sends such a body with HTTP 200.
+europepmc_body_error <- function(res) {
+  if (!is.list(res$data)) {
+    return(NULL)
+  }
+  code <- biohttp::pluck_at(res$data, "errCode")
+  message <- biohttp::pluck_at(res$data, "errMsg")
+  if (is.null(code) && is.null(message)) {
+    return(NULL)
+  }
+  biohttp::status_error(
+    source = "Europe PMC",
+    http = res$http,
+    error = "Europe PMC answered with an error message.",
+    detail = paste0(
+      "Europe PMC answered with error ",
+      as.character(code %||% "of no code")[[1]],
+      ": ",
+      as.character(message %||% "no message")[[1]]
+    )
+  )
+}
 
 #' Build a Europe PMC query from terms
 #'
@@ -46,11 +174,25 @@ europepmc_query <- function(...) {
 #' `<source>:<id>` otherwise, because a preprint or a patent record has no PMID
 #' but is still groundable.
 #'
-#' @param body A parsed Europe PMC `search` response.
+#' `title` is plain text. Europe PMC sends the markup of a title escaped, as
+#' `&lt;i&gt;BRAF&lt;/i&gt;` and `H&amp;E`, so HTML entities are turned into
+#' their characters and inline tags such as `<i>`, `<sup>` and `<sub>` are
+#' removed. Numeric entities are decoded, and so are the common named ones:
+#' the quotes and dashes, `&nbsp;`, `&hellip;`, `&deg;`, `&plusmn;`,
+#' `&times;`, `&micro;` and the Greek letters. An entity with any other name
+#' stays as text. A superscript that holds a whole number right after a digit
+#' is written with a caret, so `10<sup>7</sup>` reads `10^7` and
+#' `10<sup>-6</sup>` reads `10^-6`. Any other superscript or subscript loses
+#' its tag only: `Ca2+`, `CD4+`, `H2O`, `IC50`.
+#'
+#' @param body A parsed Europe PMC `search` response, with the records in
+#'   `resultList$result`. A bare list of records, with no names, is read as
+#'   the records.
 #'
 #' @return A tibble of `title`, `authors`, `year`, `journal`, `pmid`, `doi`,
-#'   `cited_by`, `source`, `source_id`, and `source_url`, newest first, which is
-#'   the order Europe PMC returns. `NULL` when nothing matched.
+#'   `cited_by`, `source`, `source_id`, and `source_url`, in the order Europe
+#'   PMC sent the records. `NULL` when nothing matched, or when a named body
+#'   has no result list.
 #'
 #' @inherit europepmc_search references
 #'
@@ -68,7 +210,12 @@ europepmc_query <- function(...) {
 #'
 #' @export
 europepmc_parse_results <- function(body) {
-  records <- biohttp::pluck_at(body, "resultList", "result") %||% body
+  records <- biohttp::pluck_at(body, "resultList", "result")
+  # A list with no names is the records themselves. A named body without a
+  # result list, such as the error body, holds no records.
+  if (is.null(records) && is.list(body) && is.null(names(body))) {
+    records <- body
+  }
   if (is.null(records) || length(records) == 0) {
     return(NULL)
   }
@@ -76,7 +223,7 @@ europepmc_parse_results <- function(body) {
   source <- col_chr(records, "source")
   id <- col_chr(records, "id")
   tibble::tibble(
-    title = col_chr(records, "title"),
+    title = europepmc_plain_title(col_chr(records, "title")),
     authors = col_chr(records, "authorString"),
     year = col_chr(records, "pubYear"),
     journal = col_chr(records, "journalTitle"),
@@ -119,14 +266,28 @@ europepmc_parse_count <- function(body) {
 
 #' Search Europe PMC
 #'
+#' The results come in Europe PMC's relevance order, its default, unless
+#' `sort = "date"`. The two orders return different rows for a query with
+#' more matches than `limit`.
+#'
 #' @param query A query string. Build one with [europepmc_query()] to get the
 #'   quoting right. One value: more than one is an error.
-#' @param limit Maximum results to return.
+#' @param limit Maximum results to return, a whole number from 1 to 1000, the
+#'   largest page Europe PMC sends. Any other value is an error.
+#' @param sort `"relevance"`, the default, sends no sort, and Europe PMC
+#'   lists the best matches first. `"date"` sends `P_PDATE_D desc`: the
+#'   newest print publication date first, so `year` never rises from one row
+#'   to the next. A print date can be ahead of today, because an article is
+#'   online before its issue is printed, so the first rows of `"date"` can be
+#'   articles dated in the future.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is a list of `results` (the tibble
-#'   from [europepmc_parse_results()]), `count` (Europe PMC's total, not the
-#'   page size), and `query`.
+#'   from [europepmc_parse_results()], in the order `sort` names), `count`
+#'   (Europe PMC's total, not the page size), and `query`. `no_data` when
+#'   nothing matched.
+#'   An `error` when Europe PMC answers with an error message in the body,
+#'   which it can send with HTTP 200.
 #'
 #' @references
 #' Ferguson et al. (2021). Europe PMC in 2020. Nucleic Acids Research
@@ -140,8 +301,31 @@ europepmc_parse_count <- function(body) {
 #' }
 #'
 #' @export
-europepmc_search <- function(query, limit = 15, ...) {
+europepmc_search <- function(
+  query,
+  limit = 15,
+  sort = c("relevance", "date"),
+  ...
+) {
   check_one_value(query, quote(query), "query", "Call this once per query.")
+  sort <- match.arg(sort)
+  # Europe PMC answers a page size outside this range with HTTP 200 and an
+  # error body.
+  if (
+    !is.numeric(limit) ||
+      length(limit) != 1 ||
+      is.na(limit) ||
+      limit < 1 ||
+      limit > EUROPEPMC_PAGE_MAX ||
+      limit != round(limit)
+  ) {
+    stop(
+      "`limit` has to be a whole number from 1 to ",
+      EUROPEPMC_PAGE_MAX,
+      ", the largest page Europe PMC sends",
+      call. = FALSE
+    )
+  }
   if (biohttp::is_blank(query)) {
     return(biohttp::status_no_data(
       source = "Europe PMC",
@@ -151,17 +335,25 @@ europepmc_search <- function(query, limit = 15, ...) {
   res <- biohttp::get_json(
     EUROPEPMC_URL,
     path = "search",
-    query = list(
-      query = as.character(query),
-      format = "json",
-      resultType = "lite",
-      pageSize = as.integer(limit)
+    query = c(
+      list(
+        query = as.character(query),
+        format = "json",
+        resultType = "lite",
+        pageSize = as.integer(limit)
+      ),
+      # Relevance is Europe PMC's own order, so that request has no `sort`.
+      if (sort == "date") list(sort = EUROPEPMC_BY_DATE)
     ),
     source = "Europe PMC",
     ...
   )
   if (!isTRUE(res$ok)) {
     return(res)
+  }
+  failed <- europepmc_body_error(res)
+  if (!is.null(failed)) {
+    return(failed)
   }
   parsed <- europepmc_parse_results(res$data)
   if (is.null(parsed)) {
@@ -196,7 +388,8 @@ europepmc_search <- function(query, limit = 15, ...) {
 #' @inheritParams europepmc_search
 #'
 #' @return A biohttp envelope whose `data` is a list of `count`, `query`, and
-#'   `source_url`.
+#'   `source_url`. An `error` when Europe PMC answers with an error message in
+#'   the body, which it can send with HTTP 200.
 #'
 #' @inherit europepmc_search references
 #'
@@ -228,6 +421,10 @@ europepmc_count <- function(query, ...) {
   )
   if (!isTRUE(res$ok)) {
     return(res)
+  }
+  failed <- europepmc_body_error(res)
+  if (!is.null(failed)) {
+    return(failed)
   }
   count <- europepmc_parse_count(res$data)
   # An absent hitCount is a malformed answer, unlike a hitCount of 0.
