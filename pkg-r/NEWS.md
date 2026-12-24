@@ -8,6 +8,9 @@
   in `detail`, and no column was renamed, removed or moved. In a batch table
   `status` stays the last column, after any new one. Some calls that returned
   a wrong answer now return `no_data` with the reason in `detail`.
+* bioclients now needs biohttp 0.2.0 or later, the version on CRAN. It asked
+  for 0.1.2. Installing or updating bioclients from CRAN brings the newer
+  biohttp with it.
 
 ## ClinVar
 
