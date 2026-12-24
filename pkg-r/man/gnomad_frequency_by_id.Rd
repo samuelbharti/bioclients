@@ -28,7 +28,8 @@ whatever sits at those coordinates on the other assembly.}
 \value{
 A biohttp envelope whose \code{data} is the one-row tibble described in
 \code{\link[=gnomad_parse_variant]{gnomad_parse_variant()}}. \code{no_data} when gnomAD has no record of the
-variant, and for a mitochondrial id.
+variant, for a mitochondrial id, and for an id on a chromosome other
+than 1 to 22, X or Y.
 }
 \description{
 Looked up by \code{chrom-pos-ref-alt}, which names one allele. This is
@@ -41,6 +42,14 @@ gnomAD keeps mitochondrial variants in a separate table, with heteroplasmy
 counts in place of allele counts, and this client does not read it. An id
 on chromosome \code{M} or \code{MT} is \code{no_data} with a \code{detail} that says so, and no
 request is made.
+}
+
+\section{Chromosomes}{
+
+gnomAD reads a variant id on chromosomes 1 to 22, X and Y, and answers
+"Invalid variant ID" for any other name. An id that names another
+chromosome, such as \code{99-100-A-T}, is \code{no_data} with a \code{detail} that says
+so, and no request is made.
 }
 
 \examples{

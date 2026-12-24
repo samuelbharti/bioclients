@@ -33,9 +33,11 @@ A biohttp envelope whose \code{data} is a tibble with one row per entry
 in \code{variant_ids}, in the same order: the columns of
 \code{\link[=gnomad_parse_variant]{gnomad_parse_variant()}} plus \code{status}. \code{status} is \code{"ok"} for a row
 whose chunk was answered, the failing envelope's status for a row whose
-chunk failed, and \code{"no_data"} for a blank, malformed or mitochondrial id,
-which is never sent. \code{variant_id} is the caller's id with surrounding
-spaces trimmed.
+chunk failed, \code{"error"} for a row gnomAD answered with an error message
+other than "Variant not found", and \code{"no_data"} for a blank, malformed or
+mitochondrial id and for an id on a chromosome other than 1 to 22, X or
+Y, none of which is sent. \code{variant_id} is the caller's id with
+surrounding spaces trimmed.
 When every chunk failed, the first failing envelope comes back instead
 of a table. \code{no_data} when no id has the right shape.
 }
@@ -59,6 +61,22 @@ That variant is a row of \code{NA} with status \code{"ok"}, because that is an
 answer.
 }
 
+\section{Errors inside an answered chunk}{
+
+Any message other than "Variant not found" means gnomAD failed on a
+variant, so its row cannot read as a variant gnomAD has no record of.
+gnomAD sends only the text of a message, with nothing that names the
+variant it belongs to, and not in the order the variants were asked. So
+when a chunk carries such a message, every variant of the chunk that came
+back without data is a row of \code{NA} with status \code{"error"}, and the variants
+that came back with data keep status \code{"ok"}. A variant gnomAD has no
+record of is among the error rows then, because nothing tells it from the
+one that failed. When the chunk carries more messages than it has variants
+without data, one of them belongs to a variant that has data, and every
+row of the chunk is a row of \code{NA} with status \code{"error"}. The envelope's
+\code{detail} says how many rows that is and quotes the first such message.
+}
+
 \section{Ids are checked before they are sent}{
 
 Each id is trimmed of surrounding spaces and then has to have the
@@ -67,6 +85,14 @@ for the chromosome, digits for the position, and only A, C, G or T in each
 allele, in either case. An id of any other shape gets a row of \code{NA} with
 status \code{"no_data"} and is never sent, because the batched query carries
 each id in its text.
+
+The chromosome has to be 1 to 22, X or Y, with or without a \code{chr} prefix,
+in either case. gnomAD answers "Invalid variant ID" for any other name,
+and one such message in a request would turn every variant of that request
+that gnomAD has no record of into an error row, see the section on errors
+inside an answered chunk. An id on another chromosome, such as
+\code{99-100-A-T}, gets a row of \code{NA} with status \code{"no_data"} and is never
+sent. \code{M} and \code{MT} are covered in the section on mitochondrial variants.
 }
 
 \section{Mitochondrial variants}{

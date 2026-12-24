@@ -25,7 +25,8 @@ GNOMAD_COST_CAP <- 25L
 
 # The messages gnomAD sends for a lookup that found nothing. Each is an
 # answer, not a failed query: gnomAD replies 200, with the field null in
-# `data` and the message in `errors`.
+# `data` and the message in `errors`. The text is all there is to go by:
+# gnomAD sends no `extensions.code` with an error.
 GNOMAD_NOT_FOUND <- c("Variant not found", "Gene not found")
 
 # The shape of a variant id the batched query will send: chromosome, position,
@@ -33,6 +34,20 @@ GNOMAD_NOT_FOUND <- c("Variant not found", "Gene not found")
 # without regard to case. The id is pasted into the query text, so anything
 # else is never sent.
 GNOMAD_VARIANT_ID_PATTERN <- "^[0-9A-Z]+-[0-9]+-[ACGT]+-[ACGT]+$"
+
+# The chromosomes gnomAD's variant query reads an id on, with or without a
+# `chr` prefix and in either case. For any other name it answers "Invalid
+# variant ID" (seen for 99, 23, 0, XY, W and GL000220.1). A leading zero is
+# not dropped: 017-7676154-G-C is "Variant not found", though 17-7676154-G-C
+# is there. So an id on any other chromosome is never sent. M and MT have a
+# path of their own, see GNOMAD_MITO_PATTERN.
+GNOMAD_CHROMOSOMES <- c(as.character(1:22), "X", "Y")
+
+# The chromosome an id names: the text before its first dash or colon,
+# without a `chr` prefix, in upper case. gnomAD takes either separator.
+gnomad_id_chromosome <- function(ids) {
+  toupper(sub("^chr", "", sub("[-:].*$", "", ids), ignore.case = TRUE))
+}
 
 # A variant id on the mitochondrial genome, written M, MT or chrM, matched
 # without regard to case. The `variant` query answers "Variant not found" for
@@ -294,6 +309,18 @@ gnomad_empty_constraint_row <- function(symbol) {
 #' still get their answer. That gene is a row of `NA` with status `"ok"`,
 #' because the chunk was answered.
 #'
+#' @section Errors inside an answered chunk:
+#' Any message other than "Gene not found" means gnomAD failed on a gene, so
+#' its row cannot read as a gene gnomAD does not know. gnomAD sends only the
+#' text of a message, with nothing that names the gene it belongs to, and not
+#' in the order the genes were asked. So when a chunk carries such a message,
+#' every gene of the chunk that came back without data is a row of `NA` with
+#' status `"error"`, and the genes that came back with data keep status
+#' `"ok"`. When the chunk carries more messages than it has genes without
+#' data, one of them belongs to a gene that has data, and every row of the
+#' chunk is a row of `NA` with status `"error"`. The envelope's `detail` says
+#' how many rows that is and quotes the first such message.
+#'
 #' @section Repeated symbols:
 #' A symbol that appears more than once is sent once. Every row that asked for
 #' it carries the same answer, so the result still has one row per entry.
@@ -306,9 +333,11 @@ gnomad_empty_constraint_row <- function(symbol) {
 #' @return A biohttp envelope whose `data` is a tibble with one row per entry in
 #'   `symbols`, in the same order: the columns of [gnomad_parse_constraint()]
 #'   plus `status`. `status` is `"ok"` for a row whose chunk was answered, the
-#'   failing envelope's status for a row whose chunk failed, and `"no_data"`
-#'   for an entry with no usable symbol, which is never sent. When every chunk
-#'   failed, the first failing envelope comes back instead of a table.
+#'   failing envelope's status for a row whose chunk failed, `"error"` for a
+#'   row gnomAD answered with an error message other than "Gene not found",
+#'   and `"no_data"` for an entry with no usable symbol, which is never sent.
+#'   When every chunk failed, the first failing envelope comes back instead of
+#'   a table.
 #'
 #' @inherit gnomad_constraint references
 #'
@@ -360,6 +389,12 @@ gnomad_constraints <- function(
   if (length(failed) == length(results)) {
     return(failed[[1]])
   }
+  alias_errors <- lapply(seq_along(chunks), function(i) {
+    if (!is.null(failures[[i]])) {
+      return(list(failed = integer(), message = NULL))
+    }
+    gnomad_alias_errors(results[[i]], "g", length(chunks[[i]]))
+  })
   parsed <- lapply(seq_along(chunks), function(i) {
     bad <- failures[[i]]
     if (!is.null(bad)) {
@@ -370,7 +405,13 @@ gnomad_constraints <- function(
       return(rows)
     }
     rows <- gnomad_parse_constraints(results[[i]]$data, chunks[[i]])
+    # A gene gnomAD failed on keeps no data, whatever came back for it.
+    failed_rows <- alias_errors[[i]]$failed
+    for (j in failed_rows) {
+      rows[j, ] <- gnomad_empty_constraint_row(chunks[[i]][[j]])
+    }
     rows$status <- "ok"
+    rows$status[failed_rows] <- "error"
     rows
   })
   table <- do.call(rbind, parsed)
@@ -387,7 +428,13 @@ gnomad_constraints <- function(
       table[match(symbol, table$symbol), , drop = FALSE]
     })
   )
-  biohttp::status_ok(data = out, source = "gnomAD")
+  biohttp::envelope(
+    "ok",
+    data = out,
+    source = "gnomAD",
+    http = 200L,
+    detail = gnomad_alias_detail(alias_errors, chunks, cleaned)
+  )
 }
 
 # chunk_size has to stay inside gnomAD's cost cap. It is checked before any
@@ -416,7 +463,8 @@ gnomad_check_chunk_size <- function(chunk_size) {
 # null in `data` and "Gene not found" or "Variant not found" in `errors`.
 # Reading any errors array as a failed chunk blanks every other entry in the
 # chunk over one typo, so a null alias is left for the parser to turn into a
-# row of NA.
+# row of NA. gnomad_alias_errors() then reads the messages of an answered
+# chunk and fails the rows a message other than not-found can belong to.
 gnomad_chunk_error <- function(res) {
   if (!isTRUE(res$ok)) {
     return(res)
@@ -431,6 +479,77 @@ gnomad_chunk_error <- function(res) {
       error = "gnomAD returned no data.",
       detail = "the response carries no data field"
     )
+}
+
+# The aliases of an answered chunk that gnomAD failed on, as positions in the
+# chunk, and the first message that says so. `prefix` is the alias letter, g
+# or v, and `n` the number of aliases sent.
+#
+# A message in GNOMAD_NOT_FOUND is an answer. Any other message means gnomAD
+# failed on some alias, and its row cannot read as "gnomAD has no record".
+#
+# gnomAD sends each error as a message and nothing else: no `path` that names
+# the alias, no `locations` and no `extensions`. The order of the messages is
+# not the order of the aliases either: for a present variant, an absent one
+# and 99-100-A-T it lists "Invalid variant ID" before "Variant not found". So
+# a message cannot be tied to an alias, and the reading is the safe one:
+#
+# * No other message: nothing failed.
+# * Another message, and no more messages than aliases without data: every
+#   message belongs to an alias without data. Those aliases all fail, the
+#   not-found ones with them, since nothing tells them from each other. The
+#   aliases with data were answered and stay.
+# * More messages than aliases without data: one of them came from inside an
+#   alias that has data, so every alias of the chunk fails.
+gnomad_alias_errors <- function(res, prefix, n) {
+  errors <- biohttp::pluck_at(res$data, "errors")
+  if (is.null(errors) || length(errors) == 0) {
+    return(list(failed = integer(), message = NULL))
+  }
+  messages <- vapply(errors, function(e) chr_at(e, "message"), character(1))
+  other <- messages[!(messages %in% GNOMAD_NOT_FOUND)]
+  if (length(other) == 0) {
+    return(list(failed = integer(), message = NULL))
+  }
+  data <- biohttp::pluck_at(res$data, "data")
+  empty <- which(vapply(
+    seq_len(n),
+    function(i) is.null(data[[paste0(prefix, i)]]),
+    logical(1)
+  ))
+  list(
+    failed = if (length(messages) > length(empty)) seq_len(n) else empty,
+    message = if (is.na(other[[1]])) "an error with no message" else other[[1]]
+  )
+}
+
+# The `detail` for the rows gnomad_alias_errors() failed, NULL when there are
+# none. `alias_errors` has one entry per chunk, `chunks` holds what each
+# chunk sent, and `asked` is the caller's input after cleaning, so a repeated
+# entry counts once per row. `total` is the number of rows in the result.
+gnomad_alias_detail <- function(
+  alias_errors,
+  chunks,
+  asked,
+  total = length(asked)
+) {
+  failed <- unlist(lapply(seq_along(chunks), function(i) {
+    chunks[[i]][alias_errors[[i]]$failed]
+  }))
+  if (length(failed) == 0) {
+    return(NULL)
+  }
+  messages <- unlist(lapply(alias_errors, function(entry) entry$message))
+  paste0(
+    sum(asked %in% failed),
+    " of ",
+    total,
+    " rows have status error inside a request gnomAD answered: the answer ",
+    "carried an error message other than not-found. The first one: \"",
+    messages[[1]],
+    "\". gnomAD does not say which entry a message belongs to, so every ",
+    "entry it can belong to is marked."
+  )
 }
 
 # --- Variant frequency -------------------------------------------------------
@@ -832,6 +951,12 @@ gnomad_variant_error <- function(res) {
 #' on chromosome `M` or `MT` is `no_data` with a `detail` that says so, and no
 #' request is made.
 #'
+#' @section Chromosomes:
+#' gnomAD reads a variant id on chromosomes 1 to 22, X and Y, and answers
+#' "Invalid variant ID" for any other name. An id that names another
+#' chromosome, such as `99-100-A-T`, is `no_data` with a `detail` that says
+#' so, and no request is made.
+#'
 #' @param variant_id A gnomAD variant id, see [gnomad_variant_id()].
 #'   Surrounding spaces are trimmed.
 #' @param dataset The gnomAD dataset. `gnomad_r4` is GRCh38; the `gnomad_r2`
@@ -844,7 +969,8 @@ gnomad_variant_error <- function(res) {
 #'
 #' @return A biohttp envelope whose `data` is the one-row tibble described in
 #'   [gnomad_parse_variant()]. `no_data` when gnomAD has no record of the
-#'   variant, and for a mitochondrial id.
+#'   variant, for a mitochondrial id, and for an id on a chromosome other
+#'   than 1 to 22, X or Y.
 #'
 #' @inherit gnomad_constraint references
 #'
@@ -875,6 +1001,18 @@ gnomad_frequency_by_id <- function(
         variant_id,
         " is a mitochondrial variant, and ",
         GNOMAD_MITO_NOTE
+      )
+    ))
+  }
+  other_chromosome <- grepl("[-:]", variant_id) &
+    !(gnomad_id_chromosome(variant_id) %in% GNOMAD_CHROMOSOMES)
+  if (isTRUE(other_chromosome)) {
+    return(biohttp::status_no_data(
+      source = "gnomAD",
+      detail = paste0(
+        variant_id,
+        " is not sent: gnomAD reads a variant id on chromosomes 1 to 22, X ",
+        "and Y only"
       )
     ))
   }
@@ -989,6 +1127,20 @@ gnomad_parse_variants <- function(body, variant_ids) {
 #' That variant is a row of `NA` with status `"ok"`, because that is an
 #' answer.
 #'
+#' @section Errors inside an answered chunk:
+#' Any message other than "Variant not found" means gnomAD failed on a
+#' variant, so its row cannot read as a variant gnomAD has no record of.
+#' gnomAD sends only the text of a message, with nothing that names the
+#' variant it belongs to, and not in the order the variants were asked. So
+#' when a chunk carries such a message, every variant of the chunk that came
+#' back without data is a row of `NA` with status `"error"`, and the variants
+#' that came back with data keep status `"ok"`. A variant gnomAD has no
+#' record of is among the error rows then, because nothing tells it from the
+#' one that failed. When the chunk carries more messages than it has variants
+#' without data, one of them belongs to a variant that has data, and every
+#' row of the chunk is a row of `NA` with status `"error"`. The envelope's
+#' `detail` says how many rows that is and quotes the first such message.
+#'
 #' @section Ids are checked before they are sent:
 #' Each id is trimmed of surrounding spaces and then has to have the
 #' `chrom-pos-ref-alt` shape [gnomad_variant_id()] builds: letters or digits
@@ -996,6 +1148,14 @@ gnomad_parse_variants <- function(body, variant_ids) {
 #' allele, in either case. An id of any other shape gets a row of `NA` with
 #' status `"no_data"` and is never sent, because the batched query carries
 #' each id in its text.
+#'
+#' The chromosome has to be 1 to 22, X or Y, with or without a `chr` prefix,
+#' in either case. gnomAD answers "Invalid variant ID" for any other name,
+#' and one such message in a request would turn every variant of that request
+#' that gnomAD has no record of into an error row, see the section on errors
+#' inside an answered chunk. An id on another chromosome, such as
+#' `99-100-A-T`, gets a row of `NA` with status `"no_data"` and is never
+#' sent. `M` and `MT` are covered in the section on mitochondrial variants.
 #'
 #' @section Mitochondrial variants:
 #' gnomAD keeps mitochondrial variants in a separate table, with heteroplasmy
@@ -1014,9 +1174,11 @@ gnomad_parse_variants <- function(body, variant_ids) {
 #'   in `variant_ids`, in the same order: the columns of
 #'   [gnomad_parse_variant()] plus `status`. `status` is `"ok"` for a row
 #'   whose chunk was answered, the failing envelope's status for a row whose
-#'   chunk failed, and `"no_data"` for a blank, malformed or mitochondrial id,
-#'   which is never sent. `variant_id` is the caller's id with surrounding
-#'   spaces trimmed.
+#'   chunk failed, `"error"` for a row gnomAD answered with an error message
+#'   other than "Variant not found", and `"no_data"` for a blank, malformed or
+#'   mitochondrial id and for an id on a chromosome other than 1 to 22, X or
+#'   Y, none of which is sent. `variant_id` is the caller's id with
+#'   surrounding spaces trimmed.
 #'   When every chunk failed, the first failing envelope comes back instead
 #'   of a table. `no_data` when no id has the right shape.
 #'
@@ -1046,7 +1208,12 @@ gnomad_frequencies <- function(
   # A mitochondrial id is never sent. "Variant not found" from the variant
   # query would read as a variant gnomAD has never seen.
   mito <- valid & grepl(GNOMAD_MITO_PATTERN, ids, ignore.case = TRUE)
-  valid <- valid & !mito
+  # An id on a chromosome gnomAD does not read is not sent either. gnomAD
+  # answers "Invalid variant ID" for it, and that message would turn every
+  # absent variant of its request into an error row.
+  valid <- valid &
+    !mito &
+    gnomad_id_chromosome(ids) %in% GNOMAD_CHROMOSOMES
   mito_detail <- if (any(mito)) {
     paste0(
       "mitochondrial variant ids not looked up: ",
@@ -1083,6 +1250,12 @@ gnomad_frequencies <- function(
   if (length(failed) == length(results)) {
     return(failed[[1]])
   }
+  alias_errors <- lapply(seq_along(chunks), function(i) {
+    if (!is.null(failures[[i]])) {
+      return(list(failed = integer(), message = NULL))
+    }
+    gnomad_alias_errors(results[[i]], "v", length(chunks[[i]]))
+  })
   parsed <- lapply(seq_along(chunks), function(i) {
     bad <- failures[[i]]
     if (!is.null(bad)) {
@@ -1091,13 +1264,19 @@ gnomad_frequencies <- function(
       return(rows)
     }
     rows <- gnomad_parse_variants(results[[i]]$data, chunks[[i]])
+    # A variant gnomAD failed on keeps no data, whatever came back for it.
+    failed_rows <- alias_errors[[i]]$failed
+    for (j in failed_rows) {
+      rows[j, ] <- gnomad_empty_variant_row(chunks[[i]][[j]])
+    }
     rows$status <- "ok"
+    rows$status[failed_rows] <- "error"
     rows
   })
   table <- do.call(rbind, parsed)
   # Map back onto the caller's input, including repeats and the ids that
-  # were never sent, which are no_data: the blank, the malformed and the
-  # mitochondrial.
+  # were never sent, which are no_data: the blank, the malformed, the
+  # mitochondrial and those on a chromosome gnomAD does not read.
   out <- do.call(
     rbind,
     lapply(seq_along(ids), function(i) {
@@ -1110,11 +1289,15 @@ gnomad_frequencies <- function(
       table[hit, , drop = FALSE]
     })
   )
+  details <- c(
+    mito_detail,
+    gnomad_alias_detail(alias_errors, chunks, ids[valid], total = length(ids))
+  )
   biohttp::envelope(
     "ok",
     data = out,
     source = "gnomAD",
     http = 200L,
-    detail = mito_detail
+    detail = if (length(details) > 0) paste(details, collapse = " ")
   )
 }
