@@ -299,6 +299,37 @@ test_that("a STRING id and an Ensembl id are identifiers too", {
   }
 })
 
+test_that("a name of the form C6orf8 is a name, not a UniProt accession", {
+  # C6orf8 has the form of an accession. It is a previous symbol of EGFL8,
+  # and STRING matches it to PPT2.
+  reset_transport()
+  httr2::local_mocked_responses(string_reply("string_c6orf8.json"))
+
+  res <- string_partners("C6orf8")
+
+  expect_true(res$ok)
+  expect_true(all(biohttp::body_or_null(res)$matched == "PPT2"))
+  expect_match(res$detail, "matched the input to PPT2", fixed = TRUE)
+
+  reset_transport()
+  strict <- string_partners("C6orf8", strict = TRUE)
+  expect_identical(strict$status, "no_data")
+  expect_match(strict$detail, 'string_partners("PPT2")', fixed = TRUE)
+})
+
+test_that("only the open reading frame names leave the accession form", {
+  expect_identical(
+    string_is_identifier(c("C6orf8", "c6ORF8", "C1orf21B", "CXorf21")),
+    c(FALSE, FALSE, FALSE, FALSE)
+  )
+  # B3GAT1 and P2RY12 are gene symbols with the form of an accession.
+  expect_identical(
+    string_is_identifier(c("P04637", "B3GAT1", "P2RY12", "A0A024R161")),
+    c(TRUE, TRUE, TRUE, TRUE)
+  )
+  expect_false(string_is_identifier("TP53"))
+})
+
 test_that("a human symbol asked of mouse returns the mouse protein", {
   # STRING names the mouse protein Trp53.
   reset_transport()
@@ -549,6 +580,129 @@ test_that("a name left out of the map for sharing a protein is asked again", {
   expect_identical(edges$gene_a, "BHLHE40")
   expect_match(res$detail, "DEC1 (BHLHE40)", fixed = TRUE)
   expect_false(grepl("No match", res$detail, fixed = TRUE))
+})
+
+test_that("a network names a C6orf8 input as matched to another protein", {
+  reset_transport()
+  httr2::local_mocked_responses(string_set_mock(
+    '[{"preferredName_A":"PPT2","preferredName_B":"AGER","score":0.9}]',
+    function(asked) string_id_rows(c("C6ORF8", "AGER"), c("PPT2", "AGER"))
+  ))
+
+  res <- string_network(c("C6orf8", "AGER"))
+  expect_match(res$detail, "C6ORF8 (PPT2)", fixed = TRUE)
+
+  reset_transport()
+  strict <- string_network(c("C6orf8", "AGER"), strict = TRUE)
+  expect_identical(nrow(biohttp::body_or_null(strict)$edges), 0L)
+  expect_identical(biohttp::body_or_null(strict)$queried, "AGER")
+})
+
+test_that("rows read before a failed map request are used", {
+  # The first reply maps SEPTIN9 to SEPT9 and has no row for NOTAGENE1. The
+  # request that asks for NOTAGENE1 again fails.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(string_set_mock(
+    '[{"preferredName_A":"SEPT9","preferredName_B":"TP53","score":0.9}]',
+    function(asked) {
+      if (identical(asked, "NOTAGENE1")) {
+        return(mock_json("{}", status = 500L))
+      }
+      mock_json(fixture_text("string_ids.json"))
+    },
+    seen
+  ))
+
+  res <- string_network(c("SEPTIN9", "TP53", "NOTAGENE1"), max_tries = 1)
+  edges <- biohttp::body_or_null(res)$edges
+
+  expect_true(res$ok)
+  expect_length(seen$asked, 2L)
+  expect_identical(edges$gene_a, "SEPTIN9")
+  expect_identical(edges$gene_b, "TP53")
+  expect_match(res$detail, "SEPTIN9 (SEPT9)", fixed = TRUE)
+  expect_match(res$detail, "identifier map failed", fixed = TRUE)
+  expect_match(res$detail, "could not be checked", fixed = TRUE)
+  expect_match(res$detail, "NOTAGENE1", fixed = TRUE)
+  expect_false(grepl("No match", res$detail, fixed = TRUE))
+})
+
+test_that("strict fails when a later map request fails", {
+  reset_transport()
+  httr2::local_mocked_responses(string_set_mock(
+    '[{"preferredName_A":"SEPT9","preferredName_B":"TP53","score":0.9}]',
+    function(asked) {
+      if (identical(asked, "NOTAGENE1")) {
+        return(mock_json("{}", status = 500L))
+      }
+      mock_json(fixture_text("string_ids.json"))
+    }
+  ))
+
+  res <- string_network(
+    c("SEPTIN9", "TP53", "NOTAGENE1"),
+    strict = TRUE,
+    max_tries = 1
+  )
+
+  expect_false(res$ok)
+  expect_identical(res$http, 500L)
+})
+
+test_that("the identifier map is asked three times at most", {
+  # Five names of one protein. Each reply has a row for the last of them
+  # only, so the map would take five requests to name them all.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(string_set_mock(
+    "[]",
+    function(asked) {
+      names <- setdiff(asked, "TP53")
+      query <- c(intersect(asked, "TP53"), names[length(names)])
+      string_id_rows(query, ifelse(query == "TP53", "TP53", "KMT2A"))
+    },
+    seen
+  ))
+  inputs <- c("TP53", paste0("NAME", 1:5))
+
+  res <- string_network(inputs)
+
+  expect_true(res$ok)
+  expect_identical(seen$paths, c("network", rep("get_string_ids", 3)))
+  expect_match(
+    res$detail,
+    "NAME5 (KMT2A), NAME4 (KMT2A), NAME3 (KMT2A)",
+    fixed = TRUE
+  )
+  expect_match(res$detail, "out of 3 replies", fixed = TRUE)
+  expect_match(res$detail, "names: NAME1, NAME2.", fixed = TRUE)
+  expect_false(grepl("No match", res$detail, fixed = TRUE))
+})
+
+test_that("detail lists ten names and counts the others", {
+  reset_transport()
+  httr2::local_mocked_responses(string_set_mock(
+    "[]",
+    function(asked) {
+      if (!("TP53" %in% asked)) {
+        return(mock_json('{"Error":"not found"}', status = 404L))
+      }
+      string_id_rows("TP53", "TP53")
+    }
+  ))
+
+  res <- string_network(c("TP53", paste0("NOTAGENE", 1:12)))
+
+  expect_identical(
+    res$detail,
+    paste0(
+      "No match in STRING: ",
+      paste0("NOTAGENE", 1:10, collapse = ", "),
+      " and 2 more."
+    )
+  )
+  expect_identical(string_name_list(c("A", "B")), "A, B")
 })
 
 test_that("a failed identifier map keeps the edges and says so", {

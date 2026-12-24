@@ -24,7 +24,8 @@ a part of what STRING holds.}
 
 \item{strict}{Whether to refuse a name STRING matched to a protein with
 another name. \code{FALSE} returns that protein's partners and says so in
-\code{detail}.}
+\code{detail}. \code{strict} is for gene symbols: a RefSeq id, an Entrez id or a
+locus name of another species is treated as a name STRING does not hold.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -47,7 +48,10 @@ says so when that name differs from \code{symbol} without case. With
 STRING offered.
 
 An identifier is resolved to its protein and is never noted or refused: a
-STRING id, an Ensembl id, or a UniProt accession such as \code{"P04637"}.
+STRING id, an Ensembl id, or a UniProt accession such as \code{"P04637"}. A
+gene name shaped like a UniProt accession, such as \code{B3GNT1}, is read as
+one, and \code{matched} shows the protein STRING used. A name of the form
+\code{C6orf8} is always read as a name.
 }
 
 \section{On STRING's content type}{

@@ -22,12 +22,13 @@ string_network(
 
 \item{reconcile}{Whether to fetch the identifier map, translate edge
 endpoints back into your symbols, and name in \code{detail} the inputs STRING
-matched to another name or not at all. Costs one extra request, and one
-more for each round of inputs the map left out.}
+matched to another name or not at all. Costs one extra request, and up
+to two more when the map leaves inputs out.}
 
 \item{strict}{Whether to leave out an input STRING matched to a protein
 with another name. Reads the identifier map also when \code{reconcile} is
-\code{FALSE}.}
+\code{FALSE}. \code{strict} is for gene symbols: a RefSeq id, an Entrez id or a
+locus name of another species is treated as a name STRING does not hold.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -62,13 +63,27 @@ as in \code{TERC (GAR1)}. A STRING name that is itself one of the inputs is
 never renamed: for \code{GAR1}, \code{TERC} and \code{DKC1} the edges of GAR1 stay GAR1.
 \code{detail} also names every input STRING has no match for. An identifier,
 such as a UniProt accession or an Ensembl id, is renamed to the input and
-is not noted.
+is not noted. A gene name shaped like a UniProt accession, such as
+\code{B3GNT1}, is read as one; the \code{matched} column of \code{\link[=string_partners]{string_partners()}}
+shows the protein STRING used for it. A name of the form \code{C6orf8} is
+always read as a name.
 
 With \code{strict = TRUE} an input STRING matched to a protein with another
 name is left out. It is not in \code{queried}, the edges of its protein are
 dropped unless that protein was itself queried, and \code{detail} names it.
-Identifiers are kept. If the identifier map cannot be read, the call fails
-with that request's envelope.
+Identifiers are kept. If a request for the identifier map fails, the call
+fails with that request's envelope.
+}
+
+\section{Inputs that could not be checked}{
+
+STRING's identifier map holds one row per protein, so an input that shares
+its protein with another input is asked for again, up to three requests
+in all. An input still left out then, or left out because a later request
+failed, is named in \code{detail} as not checked. The rows already read are
+used, and the edges of an input that was not checked carry STRING's
+names. Each list in \code{detail} names ten inputs and then says how many more
+there are.
 }
 
 \examples{
