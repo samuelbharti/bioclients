@@ -11,7 +11,7 @@
 <!-- badges: end -->
 
 bioclients looks up genes, variants and proteins from R. It calls gnomAD,
-ClinVar, UniProt, Ensembl and 25 other databases in the same way, so you do not
+ClinVar, UniProt, Ensembl and 32 other databases in the same way, so you do not
 have to write a client for each one.
 
 Each database gets one client, split in two. One half makes the request. The

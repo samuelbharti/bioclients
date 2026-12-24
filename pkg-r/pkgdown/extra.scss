@@ -1,0 +1,7 @@
+// pkgdown caps every dropdown menu at 280px and scrolls the rest. The
+// Articles menu is taller than that, so its last group was out of sight until
+// the menu was scrolled. The cap now follows the height of the window, so a
+// menu is cut only when the screen is too short to show it.
+.navbar .dropdown-menu {
+  max-height: calc(100vh - 5rem);
+}
