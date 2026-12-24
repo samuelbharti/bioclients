@@ -415,7 +415,8 @@ reference:
 
   - subtitle: Reactome
     desc: >
-      Pathway membership, keyed by gene symbol.
+      Pathway membership for a gene symbol, a UniProt accession, an Ensembl gene
+      id or an Entrez id.
     contents:
       - reactome_pathways
       - reactome_parse_pathways

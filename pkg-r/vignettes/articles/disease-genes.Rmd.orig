@@ -117,12 +117,15 @@ gms_id <- panels$id[grepl("aort", panels$name, ignore.case = TRUE) &
 panel <- biohttp::body_or_null(panelapp_panel(gms_id))
 count(panel, level)
 
-green <- panel$symbol[panel$level == "green"]
+green <- panel$symbol[panel$level == "green" & panel$entity_type == "gene"]
 green
 ```
 
 The client returns red and amber genes too. Dropping them is a choice the
-caller makes, as it is here.
+caller makes, as it is here. A panel can also rate a repeat expansion or a
+copy-number region. Those rows have `entity_type` `"str"` or `"region"`, and a
+gene can be red as a gene and green as a repeat expansion, as C9orf72 is on the
+amyotrophic lateral sclerosis panel.
 
 ## Side by side
 

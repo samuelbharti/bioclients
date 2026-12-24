@@ -81,7 +81,7 @@ vep_tbl |>
 #> # A tibble: 5 × 5
 #>   gene  alphamissense alphamissense_class cadd_phred  revel
 #>   <chr>         <dbl> <chr>                    <dbl>  <dbl>
-#> 1 BRAF         0.993  likely_pathogenic         29.8 NA
+#> 1 BRAF         0.993  likely_pathogenic         29.8  0.931
 #> 2 TP53         0.986  likely_pathogenic         25.9  0.922
 #> 3 BRCA2       NA      <NA>                      29   NA
 #> 4 CFTR        NA      <NA>                      17.6 NA

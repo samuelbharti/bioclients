@@ -100,7 +100,7 @@ table once, and `clingen_validity_for()` filters it in memory:
 ``` r
 validity_table <- biohttp::body_or_null(clingen_gene_validity())
 nrow(validity_table)
-#> [1] 3749
+#> [1] 3770
 
 validity <- clingen_validity_for(validity_table, found$symbol)
 validity |>
