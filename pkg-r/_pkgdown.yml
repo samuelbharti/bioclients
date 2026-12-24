@@ -41,9 +41,12 @@ navbar:
 
 # The articles call live services, so each one is knitted ahead of time by
 # vignettes/articles/precompute.R and the site build only renders the result.
+# The first group has no heading in the navbar menu (`navbar: ~`). pkgdown
+# puts a divider line before every heading, so a heading on the first group
+# would open the menu with an empty line.
 articles:
   - title: Services
-    navbar: Services
+    navbar: ~
     contents:
       - articles/services
   - title: Workflows
