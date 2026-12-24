@@ -415,12 +415,16 @@ test_that("a UniProt accession is looked up on the uniprot field", {
 })
 
 test_that("RefSeq and Ensembl transcript and protein ids have their fields", {
-  # MyGene finds a RefSeq id with or without its version. It indexes an
+  # MyGene's `refseq` field finds a RefSeq id without its version, and with
+  # the current version only: NM_000546 and NM_000546.6 find TP53, and
+  # NM_000546.5 finds nothing. So the version is dropped. MyGene indexes an
   # Ensembl transcript or protein id without one, so that version is dropped.
   terms <- c(
     "NM_000546" = "refseq:NM_000546",
-    "NM_000546.6" = "refseq:NM_000546.6",
-    "NP_000537.3" = "refseq:NP_000537.3",
+    "NM_000546.6" = "refseq:NM_000546",
+    "NM_000546.5" = "refseq:NM_000546",
+    "NP_000537.2" = "refseq:NP_000537",
+    "XP_047285112.1" = "refseq:XP_047285112",
     "XM_047429156" = "refseq:XM_047429156",
     "NR_176326" = "refseq:NR_176326",
     "ENST00000269305" = "ensembl.transcript:ENST00000269305",
@@ -434,6 +438,24 @@ test_that("RefSeq and Ensembl transcript and protein ids have their fields", {
   expect_null(mygene_accession_term("insulin"))
   expect_null(mygene_accession_term("TP53"))
   expect_null(mygene_accession_term("HLA-A"))
+})
+
+test_that("a RefSeq id with an older version resolves", {
+  # NM_000546.5 is a version of the TP53 transcript that RefSeq has replaced.
+  # Variant files and HGVS names keep such versions for years.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(mygene_accession_mock(
+    seen,
+    read_fixture_text("mygene_tp53.json")
+  ))
+
+  res <- mygene_gene("NM_000546.5")
+
+  expect_identical(res$status, "ok")
+  expect_identical(biohttp::body_or_null(res)$symbol, "TP53")
+  expect_length(seen$requests, 2)
+  expect_match(seen$requests[[2]]$url, "q=refseq%3ANM_000546&", fixed = TRUE)
 })
 
 test_that("a versioned transcript id resolves without its version", {

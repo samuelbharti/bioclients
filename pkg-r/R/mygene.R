@@ -75,25 +75,29 @@ MYGENE_UNIPROT_SHAPE <- paste0(
 #
 # - `uniprot` for a UniProt accession, Swiss-Prot or TrEMBL.
 # - `refseq` for a RefSeq transcript or protein id (NM_, NR_, NP_, XM_, XR_,
-#   XP_). MyGene finds it with its version and without.
+#   XP_). MyGene finds it with no version, and with the current version only:
+#   NM_000546 and NM_000546.6 find TP53, and NM_000546.5 finds nothing. Older
+#   versions are common in variant files and HGVS names, so the version is
+#   dropped.
 # - `ensembl.transcript` and `ensembl.protein` for an ENST or ENSP id. MyGene
 #   indexes these with no version and finds nothing for ENST00000269305.9, so
-#   the version is dropped.
+#   the version is dropped here too.
 #
 # A gene symbol can fit the UniProt shape, as P2RY12 does. mygene_gene() asks
 # for the identifier as a symbol first for that reason, and uses this term
 # only when no gene has it as a symbol or an alias.
 mygene_accession_term <- function(id) {
+  bare <- sub("\\.[0-9]+$", "", id)
   if (grepl("^ENS[TP][0-9]+(\\.[0-9]+)?$", id, ignore.case = TRUE)) {
     field <- if (grepl("^ENST", id, ignore.case = TRUE)) {
       "ensembl.transcript"
     } else {
       "ensembl.protein"
     }
-    return(paste0(field, ":", sub("\\.[0-9]+$", "", id)))
+    return(paste0(field, ":", bare))
   }
   if (grepl("^[NX][MRP]_[0-9]+(\\.[0-9]+)?$", id, ignore.case = TRUE)) {
-    return(paste0("refseq:", id))
+    return(paste0("refseq:", bare))
   }
   if (grepl(MYGENE_UNIPROT_SHAPE, id, ignore.case = TRUE)) {
     return(paste0("uniprot:", id))
@@ -513,9 +517,11 @@ mygene_empty_row <- function(symbol) {
 #' * An Ensembl transcript or protein id, such as `"ENST00000269305"` or
 #'   `"ENSP00000269305"`.
 #'
-#' An Ensembl id can have a version, as in `"ENSG00000141510.17"`, and it is
-#' looked up without it. A RefSeq id is sent as written, since MyGene knows it
-#' with and without a version.
+#' An Ensembl or RefSeq id can have a version, as in `"ENSG00000141510.17"`
+#' or `"NM_000546.5"`, and it is looked up without it. MyGene knows a RefSeq id
+#' with its current version only, so `"NM_000546.5"`, a version RefSeq has
+#' replaced, would find nothing as written. The gene is the same for every
+#' version of an id.
 #'
 #' An accession or a transcript id is tried as a symbol first, because a symbol
 #' can look like one: P2RY12 has the shape of a UniProt accession. The lookup

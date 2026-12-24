@@ -43,9 +43,11 @@ The function takes these, and each is looked up on its own field:
 \code{"ENSP00000269305"}.
 }
 
-An Ensembl id can have a version, as in \code{"ENSG00000141510.17"}, and it is
-looked up without it. A RefSeq id is sent as written, since MyGene knows it
-with and without a version.
+An Ensembl or RefSeq id can have a version, as in \code{"ENSG00000141510.17"}
+or \code{"NM_000546.5"}, and it is looked up without it. MyGene knows a RefSeq id
+with its current version only, so \code{"NM_000546.5"}, a version RefSeq has
+replaced, would find nothing as written. The gene is the same for every
+version of an id.
 
 An accession or a transcript id is tried as a symbol first, because a symbol
 can look like one: P2RY12 has the shape of a UniProt accession. The lookup
