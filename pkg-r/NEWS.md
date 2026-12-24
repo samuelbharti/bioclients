@@ -34,15 +34,22 @@
 * `clinvar_parse_record()` and `clinvar_classification()` give `NA` for
   `last_evaluated` when ClinVar has no date. It was "1/01/01 00:00", ClinVar's
   placeholder.
-* `clinvar_classification()` searches an HGVS name in double quotes first, as
-  one phrase, and as plain words only when the phrase lists nothing. As plain
-  words `NM_000152.5:c.-32-13T>G` lists 138 records, and the one returned was
-  `c.2432T>C`. As a phrase it lists the records ClinVar keeps the name for. A
-  name with an older transcript version, such as `NM_004333.4:c.1799T>A`, now
-  finds its record where it was `no_data`. When the phrase lists one record of
-  a variant alone, that record is returned whatever its title:
-  `NM_000492.4:c.1520_1522delTCT` now returns CFTR F508del, which ClinVar
-  titles `c.1521_1523del`.
+* `clinvar_classification()` looks an HGVS name up in ClinVar's Variant name
+  field first, the names ClinVar keeps for a record. It searched the name as
+  plain words, which lists any record that holds the two halves of the name:
+  `NM_000152.5:c.-32-13T>G` listed 138 records, and the one returned was
+  `c.2432T>C`. When the field lists one record of a variant alone, that record
+  is returned whatever its title, so `NM_000492.4:c.1520_1522delTCT` returns
+  CFTR F508del, titled `c.1521_1523del`. A name the field does not hold, such
+  as one on an older transcript version, is then searched as a quoted phrase
+  in all fields, and a record is taken from that list only when its title has
+  the same change: `NM_004333.4:c.1799T>A` now finds BRAF V600E where it was
+  `no_data`. The plain words are searched last. When a name is found only in
+  the text of other records, the result is `no_data` and `detail` names those
+  records.
+* `clinvar_classification()` returns an error when the ClinVar search answers
+  HTTP 200 with an error message in place of a list. It read that as an empty
+  list.
 * `clinvar_parse_record()` and `clinvar_classification()` give `NA` for
   `review_status` when the record has no germline classification. It was `""`.
 * `clinvar_parse_record()` and `clinvar_classification()` gain
@@ -211,7 +218,8 @@
   that is and quotes the first message. Such a row had status `"ok"` before,
   so it read as a gene or variant gnomAD has no record of. gnomAD does not say
   which entry a message belongs to, so every entry without data in that
-  request is marked.
+  request is marked. When everything that was sent ends that way, the result
+  is an error envelope.
 * `gnomad_frequencies()` and `gnomad_frequency_by_id()` do not send an id on a
   chromosome other than 1 to 22, X or Y, such as `99-100-A-T`. It is
   `no_data`. gnomAD answers "Invalid variant ID" for it, which
@@ -431,10 +439,10 @@
 * The help of `gwas_parse_associations()` says that `location` and
   `mapped_genes` are not in the order of `rsid` on a row with several SNPs.
 * `gwas_associations()` no longer returns an error for a repeated association
-  when the Catalog sends no page count. The repeat is kept once, and `detail`
-  says how many came back twice and that associations with a tied p-value at a
-  page edge may be missing. The Catalog sends the count today, so this only
-  affects the fallback read.
+  when the Catalog sends no page count and no total. The repeat is kept once,
+  and `detail` says how many came back twice and that associations with a tied
+  p-value at a page edge may be missing. The Catalog sends both today, so this
+  only affects the fallback read.
 
 ## PubTator3
 
