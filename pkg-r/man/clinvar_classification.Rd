@@ -96,30 +96,43 @@ With \code{allele}, the records that have the SPDI are found first, and
 
 \section{HGVS terms}{
 
-An HGVS name, a term that holds \verb{:c.}, \verb{:g.}, \verb{:n.} or \verb{:m.}, uses the
-text search, in two steps. The name is first searched in double quotes, as
-one phrase, which lists the records ClinVar keeps that name for. The
-phrase is the accession and the change. A gene in brackets or a protein
-change in the term is left out of it. As plain words the search lists any
-record that holds the two halves of the name somewhere:
-\verb{NM_000152.5:c.-32-13T>G} lists 138 records that way and 2 as a phrase.
-The phrase also finds a record by a name with an older transcript version,
-such as \code{NM_000546.5:c.215C>G} for the record ClinVar titles
-\code{NM_000546.6(TP53):c.215C>G}. When the phrase lists nothing, the term is
-searched as plain words.
+An HGVS name is a term that holds \verb{:c.}, \verb{:g.}, \verb{:n.} or \verb{:m.}. The name
+searched is the accession and the change. A gene in brackets or a protein
+change in the term is left out. Up to three searches are made, and the
+first that settles the answer ends the lookup. With \code{allele}, each list is
+first cut down to the records with the protein change.
+\enumerate{
+\item The name in ClinVar's Variant name field. It holds the names ClinVar
+keeps for a record: the current HGVS names on every transcript and
+sequence, and synonyms. When it lists one record of a variant alone,
+that record is returned, whatever its title, and \code{n_matches} is 1.
+ClinVar keeps \code{NM_000492.4:c.1520_1522delTCT} as a name of CFTR
+F508del, and the record is titled \code{c.1521_1523del}. The haplotypes and
+diplotypes that hold the variant are listed with it and are not
+counted. A list with several such records or none is read by its
+titles, as described below.
+\item The name as a quoted phrase in all fields. The Variant name field has
+no name on an older transcript version, and the phrase finds those:
+\code{NM_000546.5:c.215C>G} lists the record ClinVar titles
+\code{NM_000546.6(TP53):c.215C>G}. All fields include the free text of
+submissions, so the phrase also lists a record whose text mentions the
+name of another variant. \verb{NM_000053.4:c.51+1G>T} lists a record of
+\code{c.2953del} that way, and ClinVar has no record of \verb{c.51+1G>T}. So a
+record is taken from this list only when its title has the same change
+on the same accession, with the version ignored.
+\item The term as plain words, read by its titles. This search lists any
+record that holds the two halves of the name somewhere, 138 records for
+\verb{NM_000152.5:c.-32-13T>G}.
+}
 
-With \code{allele}, the records listed are first cut down to those with the
-protein change.
+When the phrase lists records, none of them is titled with the name, and
+the plain search lists nothing, the result is \code{no_data}. \code{detail} names
+the records the name was found in. That is the result for a name on an
+older version of a transcript ClinVar does not title the record with,
+such as \code{NM_033360.2:c.35G>A}.
 
-A record the phrase lists is one ClinVar keeps that exact name for. When
-the phrase lists one record of a variant alone, that record is returned,
-whatever its title, and \code{n_matches} is 1. ClinVar keeps
-\code{NM_000492.4:c.1520_1522delTCT} as a name of CFTR F508del, and the record
-is titled \code{c.1521_1523del}. The haplotypes and diplotypes that hold the
-variant are listed with it and are not counted.
-
-In every other case the titles of the records are read. That covers a
-phrase that lists several such records or none, and the plain search:
+The titles of a list from the Variant name field or from the plain search
+are read this way:
 \itemize{
 \item When one record is titled with the same change on the same transcript
 or sequence, that record is returned and \code{n_matches} is 1. The version

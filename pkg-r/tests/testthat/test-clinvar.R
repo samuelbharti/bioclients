@@ -525,16 +525,16 @@ test_that("a protein change is matched as a list, not as text", {
 # Answers esearch and esummary from stored bodies and keeps what was asked.
 # `searches` maps an esearch term to a fixture, and `summaries` maps the id
 # list of an esummary request to one. A request that is not in the maps stops
-# the mock, so the call fails. The one exception is the quoted search of an
-# HGVS name: when it is not in `searches` it lists nothing, so the plain
-# search follows and the stored plain list is what the title rule reads.
+# the mock, so the call fails. The one exception is a quoted search of an
+# HGVS name, in the Variant name field or in all fields: when it is not in
+# `searches` it lists nothing, so the next search follows.
 clinvar_stored_mock <- function(seen, searches, summaries) {
   function(req) {
     query <- httr2::url_parse(req$url)$query
     if (grepl("esearch", req$url, fixed = TRUE)) {
       seen$terms <- c(seen$terms, query$term)
       seen$retmax <- c(seen$retmax, query$retmax)
-      quoted_name <- grepl("^\".*\"$", query$term)
+      quoted_name <- grepl("^\"[^\"]*\"(\\[VRNM\\])?$", query$term)
       if (quoted_name && !query$term %in% names(searches)) {
         return(mock_json('{"esearchresult":{"count":"0","idlist":[]}}'))
       }
@@ -903,8 +903,8 @@ test_that("the SPDI of a record is compared without case", {
 })
 
 test_that("an HGVS term returns the record titled with that change", {
-  # ClinVar lists BRAF L597Q and I208V before V600E for the HGVS name of
-  # V600E.
+  # The stored bodies are the plain search for the HGVS name of BRAF V600E,
+  # which lists L597Q and I208V before V600E.
   reset_transport()
   seen <- new.env()
   httr2::local_mocked_responses(clinvar_stored_mock(
@@ -919,24 +919,29 @@ test_that("an HGVS term returns the record titled with that change", {
 
   expect_identical(out$accession, "VCV000013961")
   expect_identical(out$n_matches, 1L)
+  # The three searches of an HGVS name, in their order.
   expect_identical(
     seen$terms,
-    c("\"NM_004333.6:c.1799T>A\"", "NM_004333.6:c.1799T>A")
+    c(
+      "\"NM_004333.6:c.1799T>A\"[VRNM]",
+      "\"NM_004333.6:c.1799T>A\"",
+      "NM_004333.6:c.1799T>A"
+    )
   )
 })
 
-test_that("an HGVS term is searched in quotes first", {
+test_that("an HGVS term is searched in the Variant name field first", {
   # The plain search reads NM_000152.5:c.-32-13T>G as loose words and lists
-  # 138 records. In quotes it is one phrase and lists two: GAA c.-32-13T>G
-  # (VCV000004027) and a record titled c.307T>G, which is listed first.
+  # 138 records. The Variant name field lists the one record ClinVar keeps
+  # under that name, GAA c.-32-13T>G (VCV000004027).
   reset_transport()
   seen <- new.env()
   httr2::local_mocked_responses(clinvar_stored_mock(
     seen,
     searches = c(
-      "\"NM_000152.5:c.-32-13T>G\"" = "clinvar_esearch_hgvs_gaa_quoted.json"
+      "\"NM_000152.5:c.-32-13T>G\"[VRNM]" = "clinvar_esearch_hgvs_gaa_vrnm.json"
     ),
-    summaries = c("92483,4027" = "clinvar_esummary_hgvs_gaa.json")
+    summaries = c("4027" = "clinvar_esummary_4027.json")
   ))
 
   res <- clinvar_classification("NM_000152.5:c.-32-13T>G")
@@ -946,19 +951,19 @@ test_that("an HGVS term is searched in quotes first", {
   expect_identical(out$accession, "VCV000004027")
   expect_identical(out$title, "NM_000152.5(GAA):c.-32-13T>G")
   expect_identical(out$n_matches, 1L)
-  expect_identical(seen$terms, "\"NM_000152.5:c.-32-13T>G\"")
+  expect_identical(seen$terms, "\"NM_000152.5:c.-32-13T>G\"[VRNM]")
 })
 
-test_that("a name the phrase finds on one variant's record needs no title", {
+test_that("a name ClinVar keeps for one variant's record needs no title", {
   # ClinVar keeps NM_000492.4:c.1520_1522delTCT as a name of CFTR F508del,
-  # which it titles c.1521_1523del. The phrase lists that record and a
-  # haplotype that holds the deletion.
+  # which it titles c.1521_1523del. The Variant name field lists that record
+  # and a haplotype that holds the deletion.
   reset_transport()
   seen <- new.env()
   httr2::local_mocked_responses(clinvar_stored_mock(
     seen,
     searches = c(
-      "\"NM_000492.4:c.1520_1522delTCT\"" = "clinvar_esearch_hgvs_f508del_synonym_quoted.json"
+      "\"NM_000492.4:c.1520_1522delTCT\"[VRNM]" = "clinvar_esearch_hgvs_f508del_synonym_vrnm.json"
     ),
     summaries = c("634837,7105" = "clinvar_esummary_f508del.json")
   ))
@@ -973,9 +978,142 @@ test_that("a name the phrase finds on one variant's record needs no title", {
   expect_length(seen$terms, 1)
 })
 
-test_that("a plain list is still read by its titles", {
-  # The same two records, listed by the plain search. A record there holds
-  # the words of the name and may be another change, so the title decides.
+test_that("a record that only mentions the name is not returned", {
+  # ClinVar has no record of ATP7B c.51+1G>T. The phrase in all fields lists
+  # VCV000995999, a record of c.2953del: a submitter's comment on it mentions
+  # the other variant. The Variant name field and the plain search list
+  # nothing.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(clinvar_stored_mock(
+    seen,
+    searches = c(
+      "\"NM_000053.4:c.51+1G>T\"[VRNM]" = "clinvar_esearch_hgvs_atp7b_vrnm_miss.json",
+      "\"NM_000053.4:c.51+1G>T\"" = "clinvar_esearch_hgvs_atp7b_quoted.json",
+      "NM_000053.4:c.51+1G>T" = "clinvar_esearch_hgvs_atp7b_plain.json"
+    ),
+    summaries = c("995999" = "clinvar_esummary_995999.json")
+  ))
+
+  res <- clinvar_classification("NM_000053.4:c.51+1G>T")
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "no record under the name", fixed = TRUE)
+  expect_match(
+    res$detail,
+    "NM_000053.4(ATP7B):c.2953del (p.Cys985fs)",
+    fixed = TRUE
+  )
+  expect_length(seen$terms, 3)
+
+  # The protein change of the record that mentions the name does not make it
+  # the record of the name.
+  with_allele <- clinvar_classification(
+    "NM_000053.4:c.51+1G>T",
+    allele = "p.Cys985fs"
+  )
+  expect_identical(with_allele$status, "no_data")
+})
+
+test_that("a phrase list is read by its titles", {
+  # NM_000520.5 is an older version, so the Variant name field lists nothing.
+  # The phrase lists two records titled on NM_000520.6: c.736G>A, which
+  # mentions the name, and HEXA c.1444G>A itself (VCV000003892).
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(clinvar_stored_mock(
+    seen,
+    searches = c(
+      "\"NM_000520.5:c.1444G>A\"" = "clinvar_esearch_hgvs_hexa_old_quoted.json"
+    ),
+    summaries = c("553250,3892" = "clinvar_esummary_hgvs_hexa.json")
+  ))
+
+  out <- biohttp::body_or_null(clinvar_classification("NM_000520.5:c.1444G>A"))
+
+  expect_identical(out$accession, "VCV000003892")
+  expect_identical(out$n_matches, 1L)
+  expect_length(seen$terms, 2)
+})
+
+test_that("a g. name of a mitochondrial variant matches its m. title", {
+  # ClinVar titles the variant NC_012920.1(MT-TL1):m.3243A>G and keeps no
+  # g. name for it. On the mitochondrial genome m. and g. number the same
+  # bases, so the phrase hit is the record of the name.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(clinvar_stored_mock(
+    seen,
+    searches = c(
+      "\"NC_012920.1:g.3243A>G\"" = "clinvar_esearch_hgvs_mt_g_quoted.json"
+    ),
+    summaries = c("9589" = "clinvar_esummary_9589.json")
+  ))
+
+  out <- biohttp::body_or_null(clinvar_classification("NC_012920.1:g.3243A>G"))
+
+  expect_identical(out$accession, "VCV000009589")
+  expect_identical(out$title, "NC_012920.1(MT-TL1):m.3243A>G")
+})
+
+test_that("a phrase hit titled on another transcript is not returned", {
+  # NM_033360.2:c.35G>A is KRAS G12D on an older version of the other KRAS
+  # transcript. The phrase lists VCV000012582, titled on NM_004985.5, and a
+  # title on another transcript cannot show that the record is the name's
+  # own. The plain search lists nothing.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(clinvar_stored_mock(
+    seen,
+    searches = c(
+      "\"NM_033360.2:c.35G>A\"" = "clinvar_esearch_hgvs_kras_old_quoted.json",
+      "NM_033360.2:c.35G>A" = "clinvar_esearch_hgvs_kras_old_plain.json"
+    ),
+    summaries = c("12582" = "clinvar_esummary_12582.json")
+  ))
+
+  res <- clinvar_classification("NM_033360.2:c.35G>A")
+
+  expect_identical(res$status, "no_data")
+  expect_match(
+    res$detail,
+    "NM_004985.5(KRAS):c.35G>A (p.Gly12Asp)",
+    fixed = TRUE
+  )
+})
+
+test_that("the one-record rule needs the Variant name field in the search", {
+  # A field tag esearch does not know is read as all fields, with no error.
+  # The translation of the query shows which field was searched.
+  reset_transport()
+  body <- read_fixture_text("clinvar_esummary_f508del.json")
+  httr2::local_mocked_responses(function(req) {
+    query <- httr2::url_parse(req$url)$query
+    if (grepl("esearch", req$url, fixed = TRUE)) {
+      listed <- if (grepl("^\"", query$term)) {
+        paste0(
+          '{"esearchresult":{"count":"2","idlist":["634837","7105"],',
+          '"querytranslation":"\\"x\\"[All Fields]"}}'
+        )
+      } else {
+        '{"esearchresult":{"count":"0","idlist":[]}}'
+      }
+      return(mock_json(listed))
+    }
+    mock_json(body)
+  })
+
+  res <- clinvar_classification("NM_000492.4:c.1520_1522delTCT")
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "The name appears in the text of", fixed = TRUE)
+  expect_match(res$detail, "c.1521_1523del", fixed = TRUE)
+})
+
+test_that("a plain list is read by its titles", {
+  # The F508del record and its haplotype, listed by the plain search. A
+  # record there holds the words of the name and may be another change, so
+  # the title decides.
   reset_transport()
   body <- read_fixture_text("clinvar_esummary_f508del.json")
   httr2::local_mocked_responses(function(req) {
@@ -1009,10 +1147,11 @@ test_that("one variant's record is told from a haplotype or diplotype", {
   expect_false(clinvar_is_single_variant(list()))
 })
 
-test_that("an older transcript version finds the record in quotes", {
-  # ClinVar keeps NM_000546.5:c.215C>G as a name of TP53 P72R, which it
-  # titles on NM_000546.6. The plain search for the name lists another
-  # record, the delins c.215_216delinsGT.
+test_that("an older transcript version finds the record by the phrase", {
+  # The Variant name field holds no name on NM_000546.5. The phrase
+  # NM_000546.5:c.215C>G in all fields lists TP53 P72R, titled c.215C>G on
+  # NM_000546.6. The plain search for the name lists another record, the
+  # delins c.215_216delinsGT.
   reset_transport()
   seen <- new.env()
   httr2::local_mocked_responses(clinvar_stored_mock(
@@ -1030,9 +1169,9 @@ test_that("an older transcript version finds the record in quotes", {
   expect_identical(out$n_matches, 1L)
 })
 
-test_that("the plain search follows when the quoted one lists nothing", {
-  # ClinVar does not keep NM_000059.3:c.5946_5949del as a name, so the phrase
-  # lists nothing. The plain search lists the record, titled on NM_000059.4.
+test_that("the plain search follows when the quoted ones list nothing", {
+  # No record holds the phrase NM_000059.3:c.5946_5949del. The plain search
+  # lists the record, titled on NM_000059.4.
   reset_transport()
   seen <- new.env()
   httr2::local_mocked_responses(clinvar_stored_mock(
@@ -1051,14 +1190,18 @@ test_that("the plain search follows when the quoted one lists nothing", {
   expect_identical(out$accession, "VCV000051969")
   expect_identical(
     seen$terms,
-    c("\"NM_000059.3:c.5946_5949del\"", "NM_000059.3:c.5946_5949del")
+    c(
+      "\"NM_000059.3:c.5946_5949del\"[VRNM]",
+      "\"NM_000059.3:c.5946_5949del\"",
+      "NM_000059.3:c.5946_5949del"
+    )
   )
   expect_length(seen$ids, 1)
 })
 
 test_that("the phrase searched is the name alone", {
-  # The gene in brackets and a protein change are not part of the name
-  # ClinVar keeps, and the phrase takes no quotes from the term.
+  # The gene in brackets and a protein change are not part of the name, and
+  # the phrase takes no quotes from the term.
   expect_identical(
     clinvar_hgvs_phrase("NM_000546.6(TP53):c.743G>A (p.Arg248Gln)"),
     "\"NM_000546.6:c.743G>A\""
@@ -1079,20 +1222,77 @@ test_that("the phrase searched is the name alone", {
   expect_null(clinvar_hgvs_phrase("NC_000007.14:140753335:A:T"))
 })
 
-test_that("a failed quoted search passes its envelope through", {
+# Fails the esearch request number `fail` with HTTP 500 and answers every
+# other request: a search with one UID, a summary with one record titled with
+# the name. Keeps the search terms and the URL of the request that failed.
+clinvar_failing_search_mock <- function(seen, fail) {
+  function(req) {
+    query <- httr2::url_parse(req$url)$query
+    if (grepl("esearch", req$url, fixed = TRUE)) {
+      seen$terms <- c(seen$terms, query$term)
+      if (length(seen$terms) == fail) {
+        seen$failed <- req$url
+        return(httr2::response(status_code = 500))
+      }
+      return(mock_json('{"esearchresult":{"count":"0","idlist":[]}}'))
+    }
+    seen$summaries <- c(seen$summaries, req$url)
+    mock_json("{}")
+  }
+}
+
+test_that("a failed Variant name search passes its envelope through", {
+  # The later searches would be answered, and none of them is made.
   reset_transport()
-  calls <- 0L
-  httr2::local_mocked_responses(function(req) {
-    calls <<- calls + 1L
-    httr2::response(status_code = 500)
-  })
+  seen <- new.env()
+  httr2::local_mocked_responses(clinvar_failing_search_mock(seen, fail = 1))
 
   res <- clinvar_classification("NM_004333.6:c.1799T>A", max_tries = 1)
 
   expect_false(res$ok)
   expect_identical(res$status, "error")
-  expect_identical(calls, 1L)
+  expect_identical(seen$terms, "\"NM_004333.6:c.1799T>A\"[VRNM]")
+  expect_match(seen$failed, "esearch.fcgi", fixed = TRUE)
+  expect_match(utils::URLdecode(seen$failed), "[VRNM]", fixed = TRUE)
   reset_transport()
+})
+
+test_that("a failed phrase search passes its envelope through", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(clinvar_failing_search_mock(seen, fail = 2))
+
+  res <- clinvar_classification("NM_004333.6:c.1799T>A", max_tries = 1)
+
+  expect_false(res$ok)
+  expect_identical(res$status, "error")
+  expect_identical(
+    seen$terms,
+    c("\"NM_004333.6:c.1799T>A\"[VRNM]", "\"NM_004333.6:c.1799T>A\"")
+  )
+  expect_false(grepl("VRNM", utils::URLdecode(seen$failed), fixed = TRUE))
+  reset_transport()
+})
+
+test_that("a search that answers 200 with an error is a failed search", {
+  # esearch reports some failures in the body, under ERROR, with HTTP 200.
+  # Read as a list it would be an empty one, and the next search would run.
+  reset_transport()
+  body <- read_fixture_text("clinvar_esearch_error.json")
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json(body)
+  })
+
+  hgvs <- clinvar_classification("NM_004333.6:c.1799T>A")
+  rsid <- clinvar_classification("rs113488022")
+
+  expect_identical(hgvs$status, "error")
+  expect_match(hgvs$detail, "retmax is not a positive number", fixed = TRUE)
+  expect_identical(rsid$status, "error")
+  # One request for each lookup.
+  expect_identical(calls, 2L)
 })
 
 test_that("an HGVS term on another transcript keeps the first record", {
@@ -1308,9 +1508,14 @@ test_that("an HGVS name is read into an accession and a change", {
     clinvar_hgvs_name("NM_004333.6:c.1798_1799delGTinsAA")[["change"]],
     "c.1798_1799delinsaa"
   )
+  # A mitochondrial change reads as the genomic one, which it is.
   expect_identical(
     clinvar_hgvs_name("NC_012920.1:m.3243A>G"),
-    c(accession = "nc_012920", change = "m.3243a>g")
+    c(accession = "nc_012920", change = "g.3243a>g")
+  )
+  expect_identical(
+    clinvar_hgvs_name("NC_012920.1:g.3243A>G"),
+    clinvar_hgvs_name("NC_012920.1(MT-TL1):m.3243A>G")
   )
   # The protein change can follow with no space.
   expect_identical(
