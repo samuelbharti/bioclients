@@ -123,6 +123,210 @@ test_that("an indel's pos is the VCF anchor position, the base before it", {
   expect_identical(insertion$pos, 7676154L)
 })
 
+# --- The VCF locus of an indel ------------------------------------------------
+
+# clingen_alleles_indels.json holds NM_000492.4:c.1521_1523del (CFTR F508del),
+# NM_007294.4:c.5266dup (BRCA1), NM_004333.6:c.1798_1799delinsAA (BRAF V600K)
+# and NM_000314.8:c.800del (PTEN), in that order.
+
+test_that("an indel in a repeat gets the VCF locus of its gnomAD record", {
+  # ClinGen shifts an indel to the right end of a repeat. F508del comes as
+  # start 117559591 with CTT deleted, and gnomAD writes it 7-117559590-ATCT-A.
+  # The BRCA1 duplication comes as an insertion of G at 43057065, and gnomAD
+  # writes it 17-43057062-T-TG.
+  out <- clingen_parse_batch(read_fixture("clingen_alleles_indels.json"))
+
+  expect_identical(out$chrom[1:2], c("7", "17"))
+  expect_identical(out$pos[1:2], c(117559590L, 43057062L))
+  expect_identical(out$ref[1:2], c("ATCT", "T"))
+  expect_identical(out$alt[1:2], c("A", "TG"))
+})
+
+test_that("an allele with no gnomAD record gets ClinGen's own locus", {
+  # ClinGen lists no gnomAD record for the BRAF V600K delins.
+  out <- clingen_parse_batch(read_fixture("clingen_alleles_indels.json"))
+
+  expect_identical(out$chrom[3], "7")
+  expect_identical(out$pos[3], 140753336L)
+  expect_identical(out$ref[3], "AC")
+  expect_identical(out$alt[3], "TT")
+})
+
+test_that("gnomAD_3 is read when there is no gnomAD_4 record", {
+  body <- read_fixture("clingen_alleles_indels.json")
+  body[[1]]$externalRecords$gnomAD_4 <- NULL
+  out <- clingen_parse_allele(body[[1]])
+
+  expect_identical(out$pos, 117559590L)
+  expect_identical(out$ref, "ATCT")
+})
+
+test_that("a gnomAD_2 record is not read, because it is on GRCh37", {
+  body <- read_fixture("clingen_alleles_indels.json")
+  body[[1]]$externalRecords$gnomAD_4 <- NULL
+  body[[1]]$externalRecords$gnomAD_3 <- NULL
+  out <- clingen_parse_allele(body[[1]])
+
+  # ClinGen's own GRCh38 locus: the base before the deleted CTT.
+  expect_identical(out$pos, 117559591L)
+  expect_identical(out$ref, "CTT")
+  expect_identical(out$alt, "")
+})
+
+test_that("a gnomAD id that is not chrom-pos-ref-alt is passed over", {
+  body <- read_fixture("clingen_alleles_indels.json")
+  body[[1]]$externalRecords$gnomAD_4[[1]]$id <- "7-117559590"
+  body[[1]]$externalRecords$gnomAD_3 <- NULL
+  out <- clingen_parse_allele(body[[1]])
+
+  expect_identical(out$pos, 117559591L)
+  expect_identical(out$ref, "CTT")
+})
+
+# --- The MyVariant id ---------------------------------------------------------
+
+test_that("the MyVariant id is built from the gnomAD locus", {
+  # The gnomAD ids are 7-117559590-ATCT-A, 17-43057062-T-TG and
+  # 10-87958012-TA-T. MyVariant keeps its gnomAD and ClinVar data under the id
+  # of the left-aligned record.
+  out <- clingen_parse_batch(read_fixture("clingen_alleles_indels.json"))
+
+  expect_identical(
+    out$myvariant_hg38[c(1, 2, 4)],
+    c(
+      "chr7:g.117559591_117559593del",
+      "chr17:g.43057062_43057063insG",
+      "chr10:g.87958013del"
+    )
+  )
+})
+
+test_that("a built id ClinGen does not list is added after the listed ones", {
+  # For NM_000314.8:c.800del ClinGen lists only chr10:g.87958018del, the right
+  # end of a repeat. MyVariant keeps the ClinVar data under chr10:g.87958013del.
+  out <- clingen_parse_batch(read_fixture("clingen_alleles_indels.json"))
+
+  expect_identical(
+    out$myvariant_hg38_all[4],
+    "chr10:g.87958018del;chr10:g.87958013del"
+  )
+  # ClinGen lists the built id for the other two, so nothing is added.
+  expect_identical(
+    out$myvariant_hg38_all[1:2],
+    c(
+      "chr7:g.117559592_117559594del;chr7:g.117559591_117559593del",
+      "chr17:g.43057065dupG;chr17:g.43057062_43057063insG"
+    )
+  )
+})
+
+test_that("with no gnomAD locus the listed id with the lowest start is used", {
+  # ClinGen lists chr7:g.117559592_117559594del first for F508del, and the
+  # left-aligned chr7:g.117559591_117559593del second.
+  body <- read_fixture("clingen_alleles_indels.json")
+  body[[1]]$externalRecords$gnomAD_4 <- NULL
+  body[[1]]$externalRecords$gnomAD_3 <- NULL
+  body[[4]]$externalRecords$gnomAD_4 <- NULL
+  out <- clingen_parse_batch(body)
+
+  expect_identical(out$myvariant_hg38[1], "chr7:g.117559591_117559593del")
+  expect_identical(
+    out$myvariant_hg38_all[1],
+    "chr7:g.117559592_117559594del;chr7:g.117559591_117559593del"
+  )
+  # A single listed id is returned as it is.
+  expect_identical(out$myvariant_hg38[4], "chr10:g.87958018del")
+  expect_identical(out$myvariant_hg38_all[4], "chr10:g.87958018del")
+})
+
+test_that("the id of an SNV is the one ClinGen lists", {
+  out <- clingen_parse_batch(read_fixture("clingen_alleles_batch.json"))
+
+  expect_identical(
+    out$myvariant_hg38,
+    c("chr17:g.7676154G>C", "chr7:g.140753336A>T")
+  )
+  expect_identical(out$myvariant_hg38_all, out$myvariant_hg38)
+})
+
+test_that("the column of every MyVariant id is the last one", {
+  # The columns in front of it are at fixed positions, for a resolved row and
+  # for an unresolved one.
+  columns <- c(
+    "resolved",
+    "caid",
+    "reason",
+    "rsid",
+    "clinvar_allele_id",
+    "clinvar_variation_id",
+    "myvariant_hg38",
+    "chrom",
+    "pos",
+    "ref",
+    "alt",
+    "title",
+    "myvariant_hg38_all"
+  )
+  resolved <- clingen_parse_batch(read_fixture("clingen_alleles_indels.json"))
+  unresolved <- clingen_parse_allele(list(errorType = "NoConsistentAlignment"))
+
+  expect_named(resolved, columns)
+  expect_named(unresolved, columns)
+})
+
+test_that("the client puts the input first and every MyVariant id last", {
+  reset_transport()
+  body <- read_fixture_text("clingen_alleles_indels.json")
+  httr2::local_mocked_responses(function(req) mock_json(body))
+
+  res <- clingen_alleles(c(
+    "NM_1:c.1del",
+    NA,
+    "NM_3:c.3dup",
+    "x",
+    "NM_5:c.5del"
+  ))
+  out <- biohttp::body_or_null(res)
+
+  expect_identical(
+    names(out)[1:8],
+    c(
+      "hgvs",
+      "resolved",
+      "caid",
+      "reason",
+      "rsid",
+      "clinvar_allele_id",
+      "clinvar_variation_id",
+      "myvariant_hg38"
+    )
+  )
+  expect_identical(
+    names(out)[9:14],
+    c(
+      "chrom",
+      "pos",
+      "ref",
+      "alt",
+      "title",
+      "myvariant_hg38_all"
+    )
+  )
+  expect_identical(out$myvariant_hg38_all[2], NA_character_)
+  expect_identical(
+    out$myvariant_hg38_all[5],
+    "chr10:g.87958018del;chr10:g.87958013del"
+  )
+})
+
+test_that("an allele with no gnomAD record and no listed id has NA", {
+  # ClinGen lists neither for the BRAF V600K delins.
+  out <- clingen_parse_batch(read_fixture("clingen_alleles_indels.json"))
+
+  expect_identical(out$myvariant_hg38[3], NA_character_)
+  expect_identical(out$myvariant_hg38_all[3], NA_character_)
+})
+
 test_that("a non-chromosomal GRCh38 allele is not used", {
   element <- list(
     `@id` = "http://x/allele/CA1",

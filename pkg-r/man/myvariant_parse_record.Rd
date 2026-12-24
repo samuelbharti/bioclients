@@ -10,8 +10,16 @@ myvariant_parse_record(record)
 \item{record}{A parsed MyVariant record.}
 }
 \value{
-A one-row tibble of \code{gene}, \code{revel}, \code{cadd}, \code{clinpred},
-\code{alphamissense}, and \code{clinvar_sig}.
+A one-row tibble with these columns:
+\itemize{
+\item \code{gene}: the gene name dbNSFP lists on the most transcripts.
+\item \code{revel}: the REVEL rank score.
+\item \code{cadd}: the rank score of the CADD raw score.
+\item \code{clinpred}: the ClinPred rank score.
+\item \code{alphamissense}: the AlphaMissense rank score.
+\item \code{clinvar_sig}: the classifications of the ClinVar RCV records, most
+frequent first.
+}
 }
 \description{
 Needs no network.
@@ -21,6 +29,36 @@ Needs no network.
 Every other dbNSFP predictor exposes \verb{<name>.rankscore}. CADD does not: it is
 \code{cadd.raw_rankscore}, and there is no plain \code{cadd.rankscore}. Following the
 pattern gives \code{NA} for CADD on every variant with nothing to indicate it.
+}
+
+\section{The predictor columns are rank scores}{
+
+\code{revel}, \code{cadd}, \code{clinpred} and \code{alphamissense} are dbNSFP rank scores,
+not the predictors' own scores. A rank score runs from 0 to 1: it is the
+rank of the variant's score among all the scores dbNSFP holds for that
+predictor, divided by the number of scores. \code{\link[=vep_variants]{vep_variants()}} returns the
+predictors' own scores in \code{revel}, \code{cadd_raw} and \code{cadd_phred}, so its
+numbers are on another scale. BRAF V600E has a REVEL score of 0.931 and a
+REVEL rank score of 0.984.
+}
+
+\section{The ClinVar column}{
+
+\code{clinvar_sig} holds every distinct classification among the variant's
+ClinVar RCV records, joined with \code{"; "}, the most frequent first. Values
+that appear equally often keep the order ClinVar lists them in. CFTR
+F508del reads \code{"Pathogenic; drug response; risk factor; Likely pathogenic"}.
+An RCV that holds two values, such as \code{"Pathogenic; risk factor"}, counts
+toward each. A variant with one RCV reads as that RCV.
+
+The list mixes germline and somatic classifications, because MyVariant
+does not mark which is which. \code{"Oncogenic"} is an oncogenicity value and
+\code{"Tier I - Strong"} is a clinical impact tier. BRAF V600E reads
+\code{"Pathogenic; Tier I - Strong; Tier II - Potential; Likely pathogenic; Oncogenic; not provided; Uncertain significance"}.
+
+The column lists what the RCV records say. For ClinVar's own aggregate
+classification of the variant, with germline, clinical impact and
+oncogenicity in separate columns, use \code{\link[=clinvar_classification]{clinvar_classification()}}.
 }
 
 \examples{

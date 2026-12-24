@@ -32,6 +32,12 @@ terms, so the nth value of one belongs with the nth value of the other. A
 value the Catalog left out keeps its place as \code{NA} in the text, or as
 \code{"?"} for a risk allele.
 
+\code{location} and \code{mapped_genes} do not pair with \code{rsid} in that way. On a
+row with several SNPs the Catalog lists the locations and the genes in
+an order of its own, and can send more genes than SNPs, so the nth
+location or gene is not that of the nth SNP. The response does not say
+which location or gene belongs to which SNP.
+
 \code{NULL} when there are no associations.
 }
 \description{

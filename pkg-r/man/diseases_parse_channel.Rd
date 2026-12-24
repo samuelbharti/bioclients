@@ -12,17 +12,26 @@ diseases_parse_channel(body, channel = NA_character_)
 \item{channel}{The channel the body came from, recorded in the result.}
 }
 \value{
-A tibble of \code{symbol}, \code{protein}, \code{score}, and \code{channel}, one row per
-associated gene. \code{NULL} when the channel has no associations. Rows with no
-symbol or a non-finite score are dropped, because neither is usable.
+A tibble of \code{symbol}, \code{protein}, \code{score}, \code{channel}, and \code{sources},
+one row per associated gene. \code{NULL} when the channel has no associations.
+Rows with no symbol or a non-finite score are dropped, because neither is
+usable.
+
+The \code{Knowledge} channel sends a row for each source that supports a gene,
+and a source can send several. These rows are folded into one: \code{score} is
+the highest of them, and \code{sources} names each source once, separated by
+\code{", "}, for example \code{"MedlinePlus, UniProtKB-KW"}. \code{sources} is \code{NA} for
+the \code{Textmining} channel, which names no source.
 }
 \description{
 Needs no network.
 }
 \examples{
 body <- list(
-  list(ENSP00000351015 = list(name = "NF1", score = 5)),
-  list()
+  list(
+    ENSP00000351015 = list(name = "NF1", score = 5, source = "MedlinePlus")
+  ),
+  FALSE
 )
 diseases_parse_channel(body, "Knowledge")
 

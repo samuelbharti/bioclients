@@ -7,15 +7,20 @@
 diseases_gene_associations(doid, limit = 300, ...)
 }
 \arguments{
-\item{doid}{A Disease Ontology id, for example \code{"DOID:0060293"}.}
+\item{doid}{One Disease Ontology id, for example \code{"DOID:0060293"}. Spaces
+around it are dropped and the prefix is written in upper case, so
+\code{"doid:0060293"} works. More than one id is an error.}
 
-\item{limit}{Maximum genes to ask for.}
+\item{limit}{Maximum rows to ask for. The \code{Knowledge} channel has a row for
+each source behind a gene, so the genes returned can be fewer than the
+rows.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
 \value{
 A biohttp envelope whose \code{data} is the tibble described in
-\code{\link[=diseases_merge_channels]{diseases_merge_channels()}}, with \code{source_url} added.
+\code{\link[=diseases_merge_channels]{diseases_merge_channels()}}, with \code{source_url} added. \code{detail} is set
+when a channel was cut at \code{limit}.
 }
 \description{
 Queries \code{Knowledge} and \code{Textmining} together and keeps the strongest score
@@ -28,6 +33,14 @@ If either channel errors, the call returns that channel's envelope. A score
 built from the other channel alone would look like a weaker association, and
 the envelope has no status for a partial answer. Call \code{\link[=diseases_channel]{diseases_channel()}}
 once per channel to handle each one on its own.
+}
+
+\section{A list cut at the limit}{
+
+\code{limit} applies to each channel. When DISEASES has more rows than that for
+a channel, the result is still \code{ok}, and \code{detail} names the channel that
+was cut and says that a higher \code{limit} reads the rest. A gene left out of a
+cut channel is scored from the other channel alone, or is missing.
 }
 
 \examples{

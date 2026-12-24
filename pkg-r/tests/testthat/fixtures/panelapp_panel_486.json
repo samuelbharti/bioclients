@@ -1,0 +1,148 @@
+{
+  "id": 486,
+  "name": "Paediatric disorders",
+  "version": "76.394",
+  "genes": [
+    {
+      "entity_type": "gene",
+      "entity_name": "ARID1B",
+      "confidence_level": "3",
+      "gene_data": {
+        "gene_symbol": "ARID1B",
+        "hgnc_id": "HGNC:18040"
+      },
+      "panel": {
+        "id": 484,
+        "name": "DDG2P"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "ARID1B",
+      "confidence_level": "3",
+      "gene_data": {
+        "gene_symbol": "ARID1B",
+        "hgnc_id": "HGNC:18040"
+      },
+      "panel": {
+        "id": 402,
+        "name": "Early onset or syndromic epilepsy"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "ARID1B",
+      "confidence_level": "3",
+      "gene_data": {
+        "gene_symbol": "ARID1B",
+        "hgnc_id": "HGNC:18040"
+      },
+      "panel": {
+        "id": 285,
+        "name": "Intellectual disability"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "ARID1B",
+      "confidence_level": "2",
+      "gene_data": {
+        "gene_symbol": "ARID1B",
+        "hgnc_id": "HGNC:18040"
+      },
+      "panel": {
+        "id": 81,
+        "name": "Clefting"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "AGTR2",
+      "confidence_level": "1",
+      "gene_data": {
+        "gene_symbol": "AGTR2",
+        "hgnc_id": "HGNC:338"
+      },
+      "panel": {
+        "id": 285,
+        "name": "Intellectual disability"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "ARID1B",
+      "confidence_level": "1",
+      "gene_data": {
+        "gene_symbol": "ARID1B",
+        "hgnc_id": "HGNC:18040"
+      },
+      "panel": {
+        "id": 309,
+        "name": "Skeletal dysplasia"
+      }
+    },
+    {
+      "entity_type": "gene",
+      "entity_name": "AGTR2",
+      "confidence_level": "0",
+      "gene_data": {
+        "gene_symbol": "AGTR2",
+        "hgnc_id": "HGNC:338"
+      },
+      "panel": {
+        "id": 484,
+        "name": "DDG2P"
+      }
+    }
+  ],
+  "strs": [
+    {
+      "entity_type": "str",
+      "entity_name": "ATN1_CAG",
+      "confidence_level": "3",
+      "gene_data": {
+        "gene_symbol": "ATN1",
+        "hgnc_id": "HGNC:3033"
+      },
+      "panel": {
+        "id": 402,
+        "name": "Early onset or syndromic epilepsy"
+      }
+    },
+    {
+      "entity_type": "str",
+      "entity_name": "DMPK_CTG",
+      "confidence_level": "3",
+      "gene_data": {
+        "gene_symbol": "DMPK",
+        "hgnc_id": "HGNC:2933"
+      },
+      "panel": {
+        "id": 484,
+        "name": "DDG2P"
+      }
+    }
+  ],
+  "regions": [
+    {
+      "entity_type": "region",
+      "entity_name": "ISCA-37390-Loss",
+      "confidence_level": "3",
+      "gene_data": null,
+      "panel": {
+        "id": 285,
+        "name": "Intellectual disability"
+      }
+    },
+    {
+      "entity_type": "region",
+      "entity_name": "ISCA-37392-Gain",
+      "confidence_level": "3",
+      "gene_data": null,
+      "panel": {
+        "id": 285,
+        "name": "Intellectual disability"
+      }
+    }
+  ]
+}

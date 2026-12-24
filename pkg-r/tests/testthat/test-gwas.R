@@ -6,6 +6,9 @@
 #   to the first 4 records. Every one has p_value 0.
 # - gwas_nf1.json: mapped_gene=NF1, sorted by p_value, size 5.
 # - gwas_empty.json: rs_id=rs999999999999, the empty answer.
+# - gwas_rs10484554.json: rs_id=rs10484554, sorted by p_value, size 25,
+#   recorded on 2026-12-23 and trimmed to association 35614257, an
+#   interaction of two SNPs.
 
 # --- The parser on the recorded pages ----------------------------------------
 
@@ -381,6 +384,19 @@ test_that("a value left out of a pair keeps its place in both columns", {
   expect_identical(out$efo_trait, "a; b; NA")
 })
 
+test_that("a multi-SNP row lists locations and genes in the Catalog's order, not the order of rsid", {
+  # rs10484554 is at 6:31306778 and rs4349859 at 6:31398010. The Catalog
+  # lists the SNPs one way round and the locations the other, and sends three
+  # genes for the two SNPs, so neither column pairs with rsid by position.
+  body <- read_fixture("gwas_rs10484554.json")
+  out <- gwas_parse_associations(body)
+
+  expect_identical(out$association_id, "35614257")
+  expect_identical(out$rsid, "rs4349859; rs10484554")
+  expect_identical(out$location, "6:31306778; 6:31398010")
+  expect_identical(out$mapped_genes, "HLA-B; LINC02571; MICA-AS1")
+})
+
 # --- Trap: the confidence interval is not always split -----------------------
 
 test_that("an interval the Catalog did not split keeps its text", {
@@ -654,6 +670,10 @@ test_that("a failed request returns the failing envelope", {
 #   pages, as a page read after a new Catalog release would.
 # - repeat_page starts with the last association of the page before it.
 # - links_only leaves out the `page` block and links each page to the next.
+# - release_unsorted gives one more association in totalElements on every
+#   answer to a request with no sort.
+#
+# seen$sorted says, for each page asked for, whether the request had a sort.
 gwas_page_mock <- function(
   pages,
   seen,
@@ -663,11 +683,15 @@ gwas_page_mock <- function(
   release_page = NULL,
   repeat_page = NULL,
   links_only = FALSE,
+  release_unsorted = FALSE,
   total = 2L * pages
 ) {
   function(req) {
-    page <- as.integer(httr2::url_parse(req$url)$query$page)
+    query <- httr2::url_parse(req$url)$query
+    page <- as.integer(query$page)
+    sorted <- !is.null(query$sort)
     seen$pages <- c(seen$pages, page)
+    seen$sorted <- c(seen$sorted, sorted)
     if (identical(page, fail_page)) {
       return(mock_json(
         sprintf('{"status":%d}', fail_status),
@@ -701,7 +725,9 @@ gwas_page_mock <- function(
     } else {
       body$page <- list(
         size = 2L,
-        totalElements = total + identical(page, release_page),
+        totalElements = total +
+          identical(page, release_page) +
+          (release_unsorted && !sorted),
         totalPages = pages,
         number = page
       )
@@ -719,7 +745,10 @@ test_that("every page is read, from page 0, in order", {
   res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
 
   expect_true(res$ok)
-  expect_identical(sort(seen$pages), 0:2)
+  # The first request is sorted and gives the page count. Every association
+  # fits in max_pages, so the pages are then read with no sort.
+  expect_identical(seen$pages[seen$sorted], 0L)
+  expect_identical(sort(seen$pages[!seen$sorted]), 0:2)
   expect_identical(
     biohttp::body_or_null(res)$association_id,
     c("1", "2", "11", "12", "21", "22")
@@ -742,6 +771,8 @@ test_that("max_pages stops the paging and the envelope says so", {
 
   expect_true(res$ok)
   expect_identical(sort(seen$pages), 0:1)
+  # A capped read keeps the Catalog's sort, so its pages hold the strongest.
+  expect_true(all(seen$sorted))
   expect_identical(nrow(biohttp::body_or_null(res)), 4L)
   expect_match(res$detail, "read 4 of 10 associations")
   expect_match(res$detail, "strongest by p-value")
@@ -849,7 +880,7 @@ test_that("pages from two Catalog releases are an error", {
   expect_match(res$detail, "release", fixed = TRUE)
 })
 
-test_that("an association that comes back on two pages in place of another is an error", {
+test_that("a full read that is short after a repeat is dropped is an error", {
   # Page 1 repeats association 2, so association 11 was never read.
   skip_if_not_installed("jsonlite")
   reset_transport()
@@ -860,11 +891,13 @@ test_that("an association that comes back on two pages in place of another is an
 
   expect_identical(res$status, "error")
   expect_null(res$data)
-  expect_match(res$detail, "two pages", fixed = TRUE)
-  expect_match(res$detail, "cache_reset", fixed = TRUE)
+  expect_match(res$detail, "twice", fixed = TRUE)
+  expect_match(res$detail, "5 read are fewer than the 6", fixed = TRUE)
+  # The Catalog sends the same pages again, so a cache reset changes nothing.
+  expect_false(grepl("cache_reset", res$detail, fixed = TRUE))
 })
 
-test_that("a repeat in a capped read is an error, since a row may be lost", {
+test_that("a repeat in a capped read is dropped and the result stays ok", {
   skip_if_not_installed("jsonlite")
   reset_transport()
   seen <- new.env()
@@ -877,8 +910,131 @@ test_that("a repeat in a capped read is an error, since a row may be lost", {
     throttle = NULL
   )
 
+  expect_true(res$ok)
+  expect_identical(
+    biohttp::body_or_null(res)$association_id,
+    c("1", "2", "12")
+  )
+  expect_match(res$detail, "read 3 of 6 associations", fixed = TRUE)
+  expect_match(res$detail, "1 association(s) came back twice", fixed = TRUE)
+  expect_match(res$detail, "may be missing", fixed = TRUE)
+})
+
+# A mock GWAS Catalog with five associations, in pages of two. Associations
+# 40 and 30 have the same p-value. Sorted by p-value, page 1 repeats
+# association 40 from page 0 and association 30 is on no page. With no sort
+# the associations come by id, newest first, each one once. The live Catalog
+# does both: sorted by p-value in pages of 25, rs7412 has associations
+# 228233882, 228177720 and 228085882, all at p = 1e-323, on pages 6 and 7,
+# with 9 of its 1185 associations on no page, and the same pages come back
+# when asked again.
+gwas_tie_mock <- function(seen) {
+  exponent <- c(`50` = -9L, `40` = -30L, `30` = -30L, `20` = -50L, `10` = -5L)
+  sorted_pages <- list(c(20L, 40L), c(40L, 50L), 10L)
+  plain_pages <- list(c(50L, 40L), c(30L, 20L), 10L)
+  function(req) {
+    query <- httr2::url_parse(req$url)$query
+    page <- as.integer(query$page)
+    sorted <- !is.null(query$sort)
+    seen$pages <- c(seen$pages, page)
+    seen$sorted <- c(seen$sorted, sorted)
+    ids <- if (sorted) sorted_pages[[page + 1L]] else plain_pages[[page + 1L]]
+    body <- list(
+      `_embedded` = list(
+        associations = lapply(ids, function(id) {
+          list(
+            association_id = id,
+            pvalue_mantissa = 1,
+            pvalue_exponent = exponent[[as.character(id)]]
+          )
+        })
+      ),
+      page = list(size = 2L, totalElements = 5L, totalPages = 3L, number = page)
+    )
+    mock_json(jsonlite::toJSON(body, auto_unbox = TRUE))
+  }
+}
+
+test_that("a full read holds every association when p-values tie at a page edge", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(gwas_tie_mock(seen))
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+  out <- biohttp::body_or_null(res)
+
+  expect_true(res$ok)
+  expect_null(res$detail)
+  # Strongest first, and the tied pair in the order the Catalog listed it.
+  expect_identical(out$association_id, c("20", "40", "30", "50", "10"))
+  expect_identical(out$neg_log10_p, c(50, 30, 30, 9, 5))
+  expect_identical(sort(seen$pages[!seen$sorted]), 0:2)
+})
+
+test_that("a capped read with a tie at a page edge is ok and says what may be missing", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(gwas_tie_mock(seen))
+
+  res <- gwas_associations(
+    rsid = "rs7412",
+    page_size = 2,
+    max_pages = 2,
+    throttle = NULL
+  )
+
+  expect_true(res$ok)
+  expect_true(all(seen$sorted))
+  expect_identical(
+    biohttp::body_or_null(res)$association_id,
+    c("20", "40", "50")
+  )
+  expect_match(res$detail, "read 3 of 5 associations", fixed = TRUE)
+  expect_match(res$detail, "tied", fixed = TRUE)
+  expect_false(grepl("cache_reset", res$detail, fixed = TRUE))
+})
+
+test_that("an association with no p-value sorts last in a full read", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    query <- httr2::url_parse(req$url)$query
+    page <- as.integer(query$page)
+    records <- list(
+      list(list(association_id = 4), list(association_id = 3, p_value = 1e-6)),
+      list(list(association_id = 2, p_value = 1e-9))
+    )[[page + 1L]]
+    mock_json(jsonlite::toJSON(
+      list(
+        `_embedded` = list(associations = records),
+        page = list(totalElements = 3L, totalPages = 2L)
+      ),
+      auto_unbox = TRUE
+    ))
+  })
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
+  expect_identical(biohttp::body_or_null(res)$association_id, c("2", "3", "4"))
+})
+
+test_that("a full read whose pages count more than the first request is an error", {
+  # The first, sorted request and the pages read after it come from two
+  # Catalog releases.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    gwas_page_mock(3L, seen, release_unsorted = TRUE)
+  )
+
+  res <- gwas_associations(rsid = "rs7412", page_size = 2, throttle = NULL)
+
   expect_identical(res$status, "error")
   expect_null(res$data)
+  expect_match(res$detail, "release", fixed = TRUE)
 })
 
 test_that("an association the Catalog lists twice is kept once in a full read", {
@@ -978,5 +1134,5 @@ test_that("max_active goes to get_json_many() and not to get_json()", {
   )
 
   expect_true(res$ok)
-  expect_identical(sort(seen$pages), 0:2)
+  expect_identical(sort(seen$pages[!seen$sorted]), 0:2)
 })

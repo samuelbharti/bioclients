@@ -31,6 +31,27 @@ requested, see \code{\link[=vep_default_options]{vep_default_options()}}. Otherw
 only the canonical transcript, so \code{canonical} is \code{TRUE} on that transcript
 and \code{NA} everywhere else, including when the flag was never asked.
 \code{spliceai_max} is the largest of the four SpliceAI delta scores.
+
+VEP attaches REVEL to some transcripts of a gene and leaves it off others,
+the MANE Select transcript among them for BRAF V600E. When the reported
+transcript has no REVEL score, \code{revel} is the score of another transcript
+of the same gene with the same \code{amino_acids}, which is the same amino acid
+change at the same site.
+}
+
+\section{MANE columns}{
+
+\code{mane} is the MANE Select id of the reported transcript, and
+\code{mane_plus_clinical} is its MANE Plus Clinical id. A transcript is one or
+the other, so at most one of the two is filled, and both are \code{NA} for a
+transcript that is neither. See \code{\link[=vep_pick_transcript]{vep_pick_transcript()}}.
+}
+
+\section{An allele VEP cannot read}{
+
+VEP answers \code{"?"} as the consequence of an allele such as \code{*}.
+\code{consequence} is \code{NA} for it, and \code{\link[=vep_variants]{vep_variants()}} and \code{\link[=vep_variants_all]{vep_variants_all()}}
+count the variant among those VEP gave no result for.
 }
 
 \examples{

@@ -25,6 +25,44 @@ MONARCH_WEB <- "https://monarchinitiative.org"
 # as a path segment instead of as a parameter.
 MONARCH_GENE_PHENOTYPE <- "biolink:GeneToPhenotypicFeatureAssociation"
 
+# The most associations Monarch sends per page. It answers HTTP 422 to a
+# larger `limit`.
+MONARCH_PAGE_MAX <- 500L
+
+# The number in an argument that takes one number. A caller can pass it as
+# text, such as "200", which reads as the same number. NA for anything else:
+# more than one value, text that is not a number, a logical.
+monarch_as_number <- function(x) {
+  if (length(x) != 1 || !(is.numeric(x) || is.character(x))) {
+    return(NA_real_)
+  }
+  suppressWarnings(as.numeric(x))
+}
+
+# The envelope for a page after the first that did not come back. A 404 there
+# is a lost page, because the first page had rows, so it is an error. Any
+# other failure keeps its own status, so a timeout still reads as one.
+monarch_page_failure <- function(res, page, entity) {
+  failed <- biohttp::envelope(
+    if (identical(res$status, "no_data")) "error" else res$status,
+    source = "Monarch",
+    http = res$http,
+    error = res$error,
+    detail = paste0(
+      "page ",
+      page,
+      " of Monarch's associations for ",
+      entity,
+      " failed: ",
+      res$detail %||% res$status
+    )
+  )
+  # biohttp 0.1.3 adds retry_after to the envelope, and 0.1.2's envelope()
+  # does not take it, so it is copied over when the response has one.
+  failed$retry_after <- res$retry_after
+  failed
+}
+
 #' Turn a Monarch search response into a table
 #'
 #' Needs no network.
@@ -82,13 +120,23 @@ monarch_parse_search <- function(body) {
 #' merged. `publications` is a list column because an association
 #' carries any number of them, and `null` and an array both occur.
 #'
+#' @section Negated associations:
+#' Monarch also holds associations that say a thing is absent, such as a
+#' phenotype that is excluded in a disease. Such a record has the same
+#' `predicate` as a positive one, `biolink:has_phenotype`, and differs in its
+#' `negated` field alone. `negated` is `TRUE` for these rows and `FALSE` for
+#' all others, which includes a record where Monarch sends `null` or leaves
+#' the field out. Drop the `TRUE` rows before reading the table as a list of
+#' the phenotypes a disease has.
+#'
 #' @param body A parsed Monarch association response, or the `items` list from
 #'   one. A response is told from a bare list by its names: a response has
 #'   them, a list of items does not.
 #'
 #' @return A tibble of `subject`, `subject_label`, `subject_category`,
 #'   `predicate`, `object`, `object_label`, `object_category`,
-#'   `primary_knowledge_source`, `knowledge_level`, and `publications`. `NULL`
+#'   `primary_knowledge_source`, `knowledge_level`, `publications`, and
+#'   `negated`. `NULL`
 #'   when there are no associations, including a response whose `items` is
 #'   `null` or absent.
 #'
@@ -133,7 +181,12 @@ monarch_parse_associations <- function(body) {
         biohttp::pluck_at(item, "publications", default = list()),
         use.names = FALSE
       ))
-    })
+    }),
+    negated = vapply(
+      items,
+      function(item) isTRUE(biohttp::pluck_at(item, "negated")),
+      logical(1)
+    )
   )
 }
 
@@ -242,11 +295,33 @@ monarch_search <- function(text, limit = 10, ...) {
 #' entity on both ends twice. Collapsing those, and deciding what to do with
 #' the publications on each copy, is left to the caller.
 #'
+#' @section Paging:
+#' Monarch sends the associations in pages of `limit` rows and gives the total
+#' with each page. The default reads one page, which is the first `limit`
+#' associations, 200 of them. When Monarch holds more, the result stays `ok`
+#' and `detail` gives the number of associations read and the number Monarch
+#' holds.
+#'
+#' Raise `max_pages` to read the rest. Pages are then read until the total is
+#' reached or `max_pages` stops the read, and `detail` is set in the same way
+#' when pages are left unread. A page after the first that fails makes the
+#' whole call fail, and so does a read that ends with fewer associations than
+#' the total promises.
+#'
 #' @param entity One entity CURIE, for example `"MONDO:0007947"`. More than
 #'   one value is an error.
 #' @param end `"subject"` or `"object"`.
-#' @param limit Maximum associations to return.
-#' @param ... Passed to [biohttp::get_json()], for example `throttle`.
+#' @param limit Associations per page, from 1 to 500, Monarch's maximum.
+#'   With `max_pages = 1`, the default, it is the most associations returned.
+#'   With more pages it is the page size, and up to `limit` times `max_pages`
+#'   associations are returned.
+#' @param max_pages The most pages to read, which caps the number of requests.
+#'   The default is 1, so one request is made. `limit` and `max_pages` each
+#'   take one number. A number given as text, such as `"200"`, is read as that
+#'   number, and anything else is an error.
+#' @param ... Passed to both [biohttp::get_json()] and
+#'   [biohttp::get_json_many()], so only an argument both take is accepted,
+#'   such as `throttle`, `timeout` or `headers`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
 #'   [monarch_parse_associations()].
@@ -263,6 +338,7 @@ monarch_associations <- function(
   entity,
   end = c("subject", "object"),
   limit = 200,
+  max_pages = 1,
   ...
 ) {
   end <- match.arg(end)
@@ -272,25 +348,106 @@ monarch_associations <- function(
     "entity",
     "Call this once per entity."
   )
+  limit <- monarch_as_number(limit)
+  if (is.na(limit) || limit < 1 || limit > MONARCH_PAGE_MAX) {
+    stop(
+      "limit has to be between 1 and ",
+      MONARCH_PAGE_MAX,
+      ", the most associations Monarch sends per page",
+      call. = FALSE
+    )
+  }
+  max_pages <- monarch_as_number(max_pages)
+  if (is.na(max_pages) || max_pages < 1) {
+    stop("max_pages has to be 1 or more", call. = FALSE)
+  }
   if (biohttp::is_blank(entity)) {
     return(biohttp::status_no_data(
       source = "Monarch",
       detail = "no entity id was supplied"
     ))
   }
-  query <- list(limit = as.integer(limit))
-  query[[end]] <- as.character(entity)
+  limit <- as.integer(limit)
+  query_for <- function(page) {
+    query <- list(limit = limit)
+    # The first page goes out with no offset, which Monarch reads as 0.
+    if (page > 1L) {
+      query$offset <- (page - 1L) * limit
+    }
+    query[[end]] <- as.character(entity)
+    query
+  }
   res <- biohttp::get_json(
     MONARCH_URL,
     path = "association",
-    query = query,
+    query = query_for(1L),
     source = "Monarch",
     ...
   )
   if (!isTRUE(res$ok)) {
     return(res)
   }
-  parsed <- monarch_parse_associations(res$data)
+  # `total` is the number of associations Monarch holds for the entity. The
+  # first page gives it, and the other pages are fetched together.
+  total <- as.integer(num_at(res$data, "total"))
+  pages <- if (is.na(total)) 1L else as.integer(ceiling(total / limit))
+  last <- as.integer(min(max(pages, 1L), max_pages))
+  items <- biohttp::pluck_at(res$data, "items")
+  if (last > 1L) {
+    rest <- biohttp::get_json_many(
+      MONARCH_URL,
+      path = "association",
+      queries = lapply(seq(2L, last), query_for),
+      source = "Monarch",
+      ...
+    )
+    for (i in seq_along(rest)) {
+      if (!isTRUE(rest[[i]]$ok)) {
+        return(monarch_page_failure(rest[[i]], i + 1L, entity))
+      }
+    }
+    items <- c(
+      items,
+      unlist(
+        lapply(rest, function(page) biohttp::pluck_at(page$data, "items")),
+        recursive = FALSE,
+        use.names = FALSE
+      )
+    )
+    # A page that comes back short, or a page that repeats rows of another,
+    # means rows were lost between the pages.
+    expected <- min(total, last * limit)
+    if (length(items) < expected) {
+      return(biohttp::status_error(
+        source = "Monarch",
+        http = res$http,
+        detail = paste0(
+          "Monarch sent ",
+          length(items),
+          " associations for ",
+          entity,
+          " on ",
+          last,
+          " pages, and its total of ",
+          total,
+          " promises ",
+          expected
+        )
+      ))
+    }
+    ids <- col_chr(items, "id")
+    if (anyDuplicated(ids[!is.na(ids)]) > 0) {
+      return(biohttp::status_error(
+        source = "Monarch",
+        http = res$http,
+        detail = paste0(
+          "Monarch sent the same association on two pages for ",
+          entity
+        )
+      ))
+    }
+  }
+  parsed <- monarch_parse_associations(items)
   if (is.null(parsed)) {
     return(biohttp::status_no_data(
       source = "Monarch",
@@ -298,7 +455,27 @@ monarch_associations <- function(
       detail = paste0("Monarch has no associations for ", entity)
     ))
   }
-  biohttp::status_ok(data = parsed, source = "Monarch", http = res$http)
+  # Pages left unread after max_pages do not fail the call. `detail` gives how
+  # many associations were read and how many Monarch holds.
+  detail <- NULL
+  if (pages > last) {
+    detail <- paste0(
+      "read ",
+      nrow(parsed),
+      " of ",
+      total,
+      " associations, because max_pages = ",
+      max_pages,
+      " stopped the paging. Raise max_pages to read the rest."
+    )
+  }
+  biohttp::envelope(
+    "ok",
+    data = parsed,
+    source = "Monarch",
+    http = res$http,
+    detail = detail
+  )
 }
 
 #' HPO phenotypes Monarch associates with a gene

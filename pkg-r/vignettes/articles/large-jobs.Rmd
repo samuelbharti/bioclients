@@ -151,9 +151,9 @@ call in the same session costs nothing:
 
 ``` r
 system.time(mygene_gene("NF1"))[["elapsed"]]
-#> [1] 0.55
+#> [1] 0.28
 system.time(mygene_gene("NF1"))[["elapsed"]]
-#> [1] 0.03
+#> [1] 0
 ```
 
 A failure is never cached. A request that failed is sent again next time, so a

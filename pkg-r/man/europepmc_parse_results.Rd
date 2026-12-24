@@ -7,12 +7,15 @@
 europepmc_parse_results(body)
 }
 \arguments{
-\item{body}{A parsed Europe PMC \code{search} response.}
+\item{body}{A parsed Europe PMC \code{search} response, with the records in
+\code{resultList$result}. A bare list of records, with no names, is read as
+the records.}
 }
 \value{
 A tibble of \code{title}, \code{authors}, \code{year}, \code{journal}, \code{pmid}, \code{doi},
-\code{cited_by}, \code{source}, \code{source_id}, and \code{source_url}, newest first, which is
-the order Europe PMC returns. \code{NULL} when nothing matched.
+\code{cited_by}, \code{source}, \code{source_id}, and \code{source_url}, in the order Europe
+PMC sent the records. \code{NULL} when nothing matched, or when a named body
+has no result list.
 }
 \description{
 Needs no network.
@@ -21,6 +24,18 @@ Needs no network.
 \code{source_id} is the citable identifier: \verb{PMID:<n>} where there is a PMID, and
 \verb{<source>:<id>} otherwise, because a preprint or a patent record has no PMID
 but is still groundable.
+
+\code{title} is plain text. Europe PMC sends the markup of a title escaped, as
+\verb{&lt;i&gt;BRAF&lt;/i&gt;} and \verb{H&amp;E}, so HTML entities are turned into
+their characters and inline tags such as \verb{<i>}, \verb{<sup>} and \verb{<sub>} are
+removed. Numeric entities are decoded, and so are the common named ones:
+the quotes and dashes, \verb{&nbsp;}, \verb{&hellip;}, \verb{&deg;}, \verb{&plusmn;},
+\verb{&times;}, \verb{&micro;} and the Greek letters. An entity with any other name
+stays as text. A power of ten is written with a caret, so
+\verb{10<sup>7</sup>} reads \code{10^7} and \verb{4 x 10<sup>-6</sup>} reads \verb{4 x 10^-6}.
+This applies only to a superscript whole number right after the number 10.
+Any other superscript or subscript loses its tag only: \verb{Ca2+}, \verb{CD4+},
+\code{H2O}, \code{IC50}, and \verb{H2<sup>18</sup>O} reads \code{H218O}.
 }
 \examples{
 body <- list(resultList = list(result = list(list(

@@ -15,8 +15,13 @@ described in \code{\link[=mygene_pick_hit]{mygene_pick_hit()}} and as the fallba
 }
 \value{
 A one-row tibble with \code{symbol}, \code{name}, \code{summary}, \code{entrez},
-\code{ensembl_gene}, \code{uniprot}, \code{hgnc}, and \code{type_of_gene}. \code{NULL} when the body
-carries no usable hit. When a gene has several Ensembl ids, \code{ensembl_gene}
+\code{ensembl_gene}, \code{uniprot}, \code{hgnc}, \code{type_of_gene}, and \code{n_uniprot}. \code{NULL}
+when the body carries no usable hit, or when several hits tie as described
+in \code{\link[=mygene_pick_hit]{mygene_pick_hit()}}. \code{n_uniprot} is the number of Swiss-Prot accessions
+MyGene lists for the gene, and \code{uniprot} is the first of them. GNAS has
+four. The order MyGene lists them in carries no meaning, so with
+\code{n_uniprot} above 1 the first is one of several and no better than the
+others. When a gene has several Ensembl ids, \code{ensembl_gene}
 is the one on a reference chromosome (1 to 22, X, Y or MT), and \code{NA} when
 none of them is. Picking it needs \code{genomic_pos} in the body, which
 \code{\link[=mygene_gene]{mygene_gene()}} and \code{\link[=mygene_genes]{mygene_genes()}} ask for. A body fetched without it

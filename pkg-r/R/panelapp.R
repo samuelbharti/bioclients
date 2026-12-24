@@ -11,8 +11,14 @@ PANELAPP_URL <- "https://panelapp.genomicsengland.co.uk/api/v1"
 PANELAPP_WEB <- "https://panelapp.genomicsengland.co.uk/panels"
 
 # PanelApp's traffic-light rating. The API sends the number; curators and the
-# web interface use the colour.
-PANELAPP_LEVELS <- c("3" = "green", "2" = "amber", "1" = "red")
+# web interface use the colour. An entry with a 0 is on none of the three
+# lists: the web interface gives it a grey badge and the words "No list".
+PANELAPP_LEVELS <- c("3" = "green", "2" = "amber", "1" = "red", "0" = "grey")
+
+# The arrays of a panel detail that hold its entries, named by the entity type
+# of the rows each one gives. They are read in this order, so the gene rows are
+# the first rows of the table.
+PANELAPP_ENTITIES <- c(gene = "genes", str = "strs", region = "regions")
 
 #' Turn a PanelApp panel index page into a table
 #'
@@ -64,17 +70,45 @@ panelapp_parse_index <- function(body) {
   )
 }
 
-#' Turn a PanelApp panel detail into a table of genes
+#' Turn a PanelApp panel detail into a table of genes, STRs and regions
 #'
 #' Needs no network.
 #'
-#' Every gene on the panel is returned, red included.
+#' Every entry on the panel is returned, red included.
+#'
+#' @section STRs and regions:
+#' A panel rates three kinds of entity: genes, short tandem repeats (STRs) and
+#' regions, which are copy number variants. Each kind has its own rating. On
+#' the amyotrophic lateral sclerosis panel, 263, the gene entry of C9orf72 is
+#' red and its repeat expansion, `C9orf72_GGGGCC`, is green. NOP56 is on that
+#' panel as an STR and has no gene entry. So read `entity_type` with `level`:
+#' the gene rows alone do not show every gene a panel rates green.
+#'
+#' @section Super panels:
+#' A super panel, such as 486, is built from other panels. It lists a gene once
+#' for each of those panels that has it, and the levels can differ from one row
+#' to the next. `panel_id` and `panel_name` say which panel a row comes from.
 #'
 #' @param body A parsed PanelApp panel detail response.
 #'
-#' @return A tibble of `symbol`, `confidence` (the raw level PanelApp sent),
-#'   `level` (`"green"`, `"amber"`, `"red"`, or `NA` for anything else),
-#'   `hgnc_id`, and `source_url`. `NULL` when the panel has no genes.
+#' @return A tibble with one row per entry: the gene rows first, in PanelApp's
+#'   order, then the STR rows, then the region rows. `NULL` when the panel has
+#'   no entry of any kind. The columns:
+#'
+#'   * `symbol`: the gene symbol. An STR row carries the symbol of the gene
+#'     the repeat is in. An entry with no gene data, which is every region, has
+#'     its entity name here, so the column is never `NA`. Use `entity_type` to
+#'     keep the rows that name a gene.
+#'   * `confidence`: the raw level PanelApp sent.
+#'   * `level`: `"green"`, `"amber"` or `"red"`, `"grey"` for a confidence of
+#'     0, which PanelApp shows as "No list", and `NA` for anything else.
+#'   * `hgnc_id`: the HGNC id of the gene, `NA` on a region row.
+#'   * `source_url`: the page of the panel that was parsed.
+#'   * `entity_type`: `"gene"`, `"str"` or `"region"`.
+#'   * `entity_name`: PanelApp's name for the entry, such as `"AR_CAG"` for an
+#'     STR or `"ISCA-37390-Loss"` for a region. On a gene row it is the symbol.
+#'   * `panel_id`, `panel_name`: on a super panel, the panel the row comes
+#'     from. `NA` on any other panel.
 #'
 #' @inherit panelapp_panels references
 #'
@@ -90,27 +124,50 @@ panelapp_parse_index <- function(body) {
 #'
 #' @export
 panelapp_parse_panel <- function(body) {
-  genes <- biohttp::pluck_at(body, "genes")
-  if (is.null(genes) || length(genes) == 0) {
+  source_url <- paste0(PANELAPP_WEB, "/", chr_at(body, "id"), "/")
+  tables <- lapply(names(PANELAPP_ENTITIES), function(type) {
+    panelapp_entity_rows(
+      biohttp::pluck_at(body, PANELAPP_ENTITIES[[type]]),
+      type,
+      source_url
+    )
+  })
+  tables <- Filter(Negate(is.null), tables)
+  if (length(tables) == 0) {
     return(NULL)
   }
-  # `gene_data` is absent on a panel entry for a region or an STR, where
-  # `entity_name` is the only name there is.
-  symbol <- col_chr(genes, "gene_data", "gene_symbol")
-  fallback <- col_chr(genes, "entity_name")
-  symbol[is.na(symbol)] <- fallback[is.na(symbol)]
+  do.call(rbind, tables)
+}
+
+# The rows of one of a panel's arrays: `genes`, `strs` or `regions`. NULL when
+# the array is absent, empty, or holds no entry with a name.
+panelapp_entity_rows <- function(entries, type, source_url) {
+  if (is.null(entries) || length(entries) == 0) {
+    return(NULL)
+  }
+  # An STR entry has the gene the repeat is in as its `gene_data`. A region
+  # has no `gene_data`, and `entity_name` is the only name there is, so it
+  # stands in for the symbol. The column then has no NA, and a comparison
+  # such as `symbol == "NF1"` stays TRUE or FALSE on every row.
+  name <- col_chr(entries, "entity_name")
+  symbol <- col_chr(entries, "gene_data", "gene_symbol")
+  symbol[is.na(symbol)] <- name[is.na(symbol)]
   keep <- !is.na(symbol) & nzchar(symbol)
   if (!any(keep)) {
     return(NULL)
   }
-  confidence <- col_chr(genes, "confidence_level")[keep]
-  panel_id <- chr_at(body, "id")
+  confidence <- col_chr(entries, "confidence_level")[keep]
   tibble::tibble(
     symbol = symbol[keep],
     confidence = confidence,
     level = unname(PANELAPP_LEVELS[confidence]),
-    hgnc_id = col_chr(genes, "gene_data", "hgnc_id")[keep],
-    source_url = paste0(PANELAPP_WEB, "/", panel_id, "/")
+    hgnc_id = col_chr(entries, "gene_data", "hgnc_id")[keep],
+    source_url = source_url,
+    entity_type = type,
+    entity_name = name[keep],
+    # Only an entry of a super panel has `panel`, the panel it comes from.
+    panel_id = col_chr(entries, "panel", "id")[keep],
+    panel_name = col_chr(entries, "panel", "name")[keep]
   )
 }
 
@@ -224,7 +281,12 @@ panelapp_all_panels <- function(max_pages = 6, page_size = 100, ...) {
   )
 }
 
-#' The genes on one PanelApp panel
+#' The genes, STRs and regions on one PanelApp panel
+#'
+#' The result has a row for each gene, each short tandem repeat (STR) and each
+#' region the panel rates. The rating of a gene can sit on its STR entry and
+#' not on its gene entry, so filter on `entity_type` only when the gene entries
+#' are all that is wanted. See [panelapp_parse_panel()].
 #'
 #' @param panel_id A PanelApp panel id, for example `255`.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
@@ -264,7 +326,7 @@ panelapp_panel <- function(panel_id, ...) {
     return(biohttp::status_no_data(
       source = "PanelApp",
       http = res$http,
-      detail = paste0("PanelApp panel ", id, " has no genes")
+      detail = paste0("PanelApp panel ", id, " has no genes, STRs or regions")
     ))
   }
   biohttp::status_ok(data = parsed, source = "PanelApp", http = res$http)

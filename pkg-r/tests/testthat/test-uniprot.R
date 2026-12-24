@@ -87,6 +87,39 @@ test_that("may be caused by is not read as causal", {
   expect_true(uniprot_parse_diseases(both)$causal)
 })
 
+test_that("causal is read from the first sentence of the note only", {
+  # The asthma note of Q6P3S1 opens with "Disease susceptibility is
+  # associated with" and says "is probably caused by" further on. The
+  # deafness note of O75648 opens with "acts as a disease modifier" and then
+  # says the disease "is caused by" variants in other genes.
+  asthma <- uniprot_parse_diseases(read_fixture("uniprot_disease_q6p3s1.json"))
+  expect_identical(asthma$name, "Asthma")
+  expect_false(asthma$causal)
+
+  trmu <- uniprot_parse_diseases(read_fixture("uniprot_disease_o75648.json"))
+  expect_identical(
+    trmu$name,
+    c("Deafness, aminoglycoside-induced", "Liver failure, infantile, transient")
+  )
+  expect_identical(trmu$causal, c(FALSE, TRUE))
+})
+
+test_that("a decimal point does not end the first sentence", {
+  body <- list(
+    comments = list(list(
+      commentType = "DISEASE",
+      disease = list(diseaseAccession = "DI-4", diseaseId = "D"),
+      note = list(
+        texts = list(list(
+          evidences = list(list(evidenceCode = "ECO:0000269")),
+          value = "A 3.3-kb repeat is deleted and the disease is caused by it."
+        ))
+      )
+    ))
+  )
+  expect_true(uniprot_parse_diseases(body)$causal)
+})
+
 test_that("non-disease comments are ignored", {
   body <- list(
     comments = list(
@@ -229,6 +262,111 @@ test_that("an isoform and a versioned accession reach UniProt intact", {
 
   expect_match(urls[1], "/uniprotkb/P04637-2.json", fixed = TRUE)
   expect_match(urls[2], "/uniprotkb/P15056.json", fixed = TRUE)
+})
+
+# --- Isoform and inactive accessions ------------------------------------------
+
+test_that("features for an isoform accession are no_data with the reason", {
+  # The Proteins API answers an isoform accession with an empty feature list.
+  # Returned as ok, that would read as a protein with no domains.
+  reset_transport()
+  fixture <- paste(
+    readLines(
+      testthat::test_path("fixtures", "uniprot_features_isoform.json"),
+      warn = FALSE
+    ),
+    collapse = ""
+  )
+  httr2::local_mocked_responses(function(req) mock_json(fixture))
+
+  res <- uniprot_features("P04637-2")
+
+  expect_identical(res$status, "no_data")
+  expect_null(biohttp::body_or_null(res))
+  expect_match(res$detail, "P04637-2", fixed = TRUE)
+  expect_match(res$detail, "canonical accession, P04637.", fixed = TRUE)
+})
+
+test_that("no features on a canonical accession is an ok answer", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) mock_json('{"features":[]}'))
+
+  res <- uniprot_features("P04637")
+
+  expect_true(res$ok)
+  expect_identical(nrow(biohttp::body_or_null(res)), 0L)
+})
+
+test_that("diseases for an isoform accession name the entry to ask for", {
+  # UniProt answers an isoform accession with no comments, also for an entry
+  # that has disease comments.
+  reset_transport()
+  fixture <- paste(
+    readLines(
+      testthat::test_path("fixtures", "uniprot_disease_isoform.json"),
+      warn = FALSE
+    ),
+    collapse = ""
+  )
+  httr2::local_mocked_responses(function(req) mock_json(fixture))
+
+  res <- uniprot_diseases("P04637-2")
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "isoform", fixed = TRUE)
+  expect_match(res$detail, 'uniprot_diseases("P04637")', fixed = TRUE)
+  expect_false(grepl("curates no disease", res$detail, fixed = TRUE))
+})
+
+test_that("a demerged entry names the accessions that replaced it", {
+  # UniProt split P62158, a calmodulin entry, into three entries.
+  reset_transport()
+  fixture <- paste(
+    readLines(
+      testthat::test_path("fixtures", "uniprot_inactive_p62158.json"),
+      warn = FALSE
+    ),
+    collapse = ""
+  )
+  httr2::local_mocked_responses(function(req) mock_json(fixture))
+
+  res <- uniprot_diseases("P62158")
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "demerged", fixed = TRUE)
+  expect_match(res$detail, "P0DP23, P0DP24, P0DP25", fixed = TRUE)
+  expect_false(grepl("curates no disease", res$detail, fixed = TRUE))
+})
+
+test_that("a deleted entry gives the reason UniProt records", {
+  reset_transport()
+  fixture <- paste(
+    readLines(
+      testthat::test_path("fixtures", "uniprot_inactive_i8fbx0.json"),
+      warn = FALSE
+    ),
+    collapse = ""
+  )
+  httr2::local_mocked_responses(function(req) mock_json(fixture))
+
+  res <- uniprot_diseases("I8FBX0")
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "deleted", fixed = TRUE)
+  expect_match(res$detail, "Not part of a reference proteome", fixed = TRUE)
+})
+
+test_that("an active entry with no disease comments says so", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) mock_json('{"comments":[]}'))
+
+  res <- uniprot_diseases("Q9BYF1")
+
+  expect_identical(res$status, "no_data")
+  expect_identical(
+    res$detail,
+    "UniProt curates no disease involvement for Q9BYF1"
+  )
 })
 
 test_that("more than one accession is refused before any request", {

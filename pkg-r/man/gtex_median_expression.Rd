@@ -12,8 +12,8 @@ gtex_median_expression(
 )
 }
 \arguments{
-\item{gene}{A gene symbol or an Ensembl gene id. Ignored when \code{gencode_id} is
-given.}
+\item{gene}{A gene symbol or an Ensembl gene id, with or without its
+version. Ignored when \code{gencode_id} is given.}
 
 \item{gencode_id}{A versioned GENCODE id, for example \code{"ENSG00000141510.16"}.}
 
@@ -34,6 +34,29 @@ See \code{\link[=gtex_gene_reference]{gtex_gene_reference()}} for why the first 
 Pass \code{gencode_id} directly to skip the lookup when you already have a
 versioned id.
 }
+\section{Several gene ids for one symbol}{
+
+GENCODE v26 lists two gene ids under some symbols, and the first one is not
+always the gene that is meant. For \code{"ELFN2"} it is a non-coding gene that
+overlaps the protein-coding one, and for \code{"MATR3"} it is an id with no
+expression data.
+
+The ids are asked for their expression one at a time, protein-coding genes
+first and then in GTEx's order, and the first id with a median above zero is
+used. Each id asked costs one request. An id whose medians are all zero is
+used only when no id asked has a median above zero. \code{detail} names the id
+that was used and the ids that were not. Pass one of them as \code{gencode_id} to
+read it instead.
+
+A gene in the pseudoautosomal region, such as \code{"CD99"}, is listed with a
+second id that ends in \verb{_PAR_Y}. GTEx v8 holds zero in every tissue for it,
+and it is not asked when the base id is listed too.
+
+At most 5 ids are asked. A name shared by many genes, such as \code{"Y_RNA"}
+with 756 ids, returns the first id with expression among the first 5, and
+\code{detail} gives the number listed and the number asked.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(gtex_median_expression("TP53"))

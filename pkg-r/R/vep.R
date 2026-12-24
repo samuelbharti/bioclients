@@ -1,6 +1,7 @@
 # Ensembl VEP: consequence prediction.
 #
-# Endpoint: https://rest.ensembl.org/vep/homo_sapiens/region
+# Endpoint: https://rest.ensembl.org/vep/homo_sapiens/region for GRCh38, and
+# the same route on https://grch37.rest.ensembl.org for GRCh37.
 #
 # VEP takes at most 200 variants per POST, and a 201st returns an error body.
 #
@@ -19,6 +20,70 @@
 
 VEP_URL <- "https://rest.ensembl.org/vep/homo_sapiens/region"
 
+# Ensembl serves GRCh37 from a host of its own, on the same route.
+VEP_URL_GRCH37 <- "https://grch37.rest.ensembl.org/vep/homo_sapiens/region"
+
+# The names `assembly` takes, matched without regard to case. hg38 and hg19
+# are the UCSC names of the two assemblies.
+VEP_ASSEMBLIES <- c(
+  grch38 = "GRCh38",
+  hg38 = "GRCh38",
+  grch37 = "GRCh37",
+  hg19 = "GRCh37"
+)
+
+# The `assembly` argument as "GRCh38" or "GRCh37". The argument's default is
+# the vector of both names, which means the first. Any other name is an
+# argument error, raised before any request.
+vep_assembly <- function(assembly) {
+  if (is.null(assembly) || identical(assembly, c("GRCh38", "GRCh37"))) {
+    return("GRCh38")
+  }
+  known <- if (is.character(assembly) && length(assembly) == 1) {
+    VEP_ASSEMBLIES[tolower(assembly)]
+  } else {
+    NA_character_
+  }
+  if (is.na(known)) {
+    stop(
+      '`assembly` has to be "GRCh38" (or "hg38") or "GRCh37" (or "hg19")',
+      call. = FALSE
+    )
+  }
+  unname(known)
+}
+
+# The endpoint that reads positions on the given assembly.
+vep_url <- function(assembly) {
+  if (identical(assembly, "GRCh37")) VEP_URL_GRCH37 else VEP_URL
+}
+
+# The flags sent for an assembly. GRCh37 has no MANE, so its row is chosen
+# with the canonical flag, see vep_pick_transcript(). The flag is added
+# unless the caller set it either way.
+vep_assembly_options <- function(options, assembly) {
+  if (identical(assembly, "GRCh37") && !("canonical" %in% names(options))) {
+    options <- c(options, list(canonical = 1))
+  }
+  options
+}
+
+# What a caller is told about a GRCh37 variant on `chrM` or `M`.
+VEP_HG19_CHRM_NOTE <- paste(
+  "On GRCh37, Ensembl's MT is the rCRS sequence (NC_012920), and the chrM of",
+  "UCSC hg19 is an older mitochondrial sequence (NC_001807) with other",
+  "coordinates. A variant on chrM or M is not sent. Write the chromosome as",
+  "MT when the position is an rCRS position."
+)
+
+# TRUE for each input that is not sent: on GRCh37, a variant whose chromosome
+# is written `chrM` or `M`. Sending it as MT could annotate another base with
+# no sign. GRCh38 has one mitochondrial sequence under both names.
+vep_hg19_chrm <- function(chrom, assembly) {
+  identical(assembly, "GRCh37") &
+    grepl("^(chr)?M$", as.character(chrom), ignore.case = TRUE)
+}
+
 # VEP's hard limit on variants per POST request.
 VEP_BATCH <- 200L
 
@@ -30,7 +95,7 @@ VEP_BATCH <- 200L
 # Position and allele only break ties.
 vep_sort_order <- function(chrom, pos, ref, alt) {
   known <- c(as.character(1:22), "X", "Y", "MT")
-  bare <- toupper(sub("^chr", "", as.character(chrom), ignore.case = TRUE))
+  bare <- toupper(vep_chrom(chrom))
   rank <- match(bare, known)
   rank[is.na(rank)] <- length(known) + 1L
   order(rank, bare, as.integer(pos), toupper(ref), toupper(alt))
@@ -154,11 +219,23 @@ vep_check_lengths <- function(chrom, pos, ref, alt) {
   invisible(TRUE)
 }
 
+# The chromosome name VEP knows: no `chr` prefix, and MT for the
+# mitochondrion. VEP answers intergenic_variant for a variant sent on `M`,
+# with no error.
+vep_chrom <- function(chrom) {
+  bare <- sub("^chr", "", as.character(chrom), ignore.case = TRUE)
+  bare[toupper(bare) %in% c("M", "MT")] <- "MT"
+  bare
+}
+
 #' Build a VEP region string from variant components
 #'
 #' Needs no network. VEP's region endpoint takes a VCF-like string.
 #'
-#' @param chrom A chromosome, with or without a `chr` prefix.
+#' @param chrom A chromosome, with or without a `chr` prefix. The
+#'   mitochondrion can be written `M`, `chrM` or `MT`. It is sent as `MT`,
+#'   the name Ensembl uses. That holds for GRCh38. On GRCh37, [vep_variants()]
+#'   does not send a variant written `M` or `chrM`, see its GRCh37 section.
 #' @param pos A 1-based position.
 #' @param ref,alt Reference and alternate alleles.
 #'
@@ -168,10 +245,11 @@ vep_check_lengths <- function(chrom, pos, ref, alt) {
 #'
 #' @examples
 #' vep_region("7", 140753336, "A", "T")
+#' vep_region("chrM", 3243, "A", "G")
 #'
 #' @export
 vep_region <- function(chrom, pos, ref, alt) {
-  chrom <- sub("^chr", "", as.character(chrom), ignore.case = TRUE)
+  chrom <- vep_chrom(chrom)
   paste(chrom, as.integer(pos), ".", toupper(ref), toupper(alt), ".", ".", ".")
 }
 
@@ -179,7 +257,8 @@ vep_region <- function(chrom, pos, ref, alt) {
 #'
 #' Needs no network. `vep_variants()` returns a `key` column built this way, so
 #' this is what a caller uses to join the result back onto its own variant
-#' table.
+#' table. Only the `chr` prefix is taken off the chromosome, so `chrM` gives a
+#' key that starts with `M`.
 #'
 #' @inheritParams vep_region
 #'
@@ -200,6 +279,80 @@ vep_key <- function(chrom, pos, ref, alt) {
     toupper(alt),
     sep = "-"
   )
+}
+
+# The form of a key that results are matched on. vep_region() sends the
+# mitochondrion as MT whatever the caller wrote, and VEP echoes MT, so a key
+# that starts with M is read as MT here. The `key` column still shows the
+# caller's own form.
+vep_match_key <- function(key) {
+  sub("^MT?-", "MT-", as.character(key), ignore.case = TRUE)
+}
+
+# TRUE for each key VEP sent a result for. VEP sends no element, and no
+# error, for a variant on a chromosome it does not know or with a symbolic
+# allele such as <DEL>, as long as another variant in the request gets one.
+# An allele of "*" comes back as an element whose consequence is "?" and
+# nothing else, which is no result either. A request in which no variant gets
+# an element is answered HTTP 400, and never reaches this function.
+vep_answered <- function(body, keys) {
+  read <- Filter(
+    function(element) {
+      !identical(chr_at(element, "most_severe_consequence"), "?")
+    },
+    body
+  )
+  seen <- unlist(lapply(read, vep_element_keys), use.names = FALSE)
+  vep_match_key(keys) %in% vep_match_key(seen)
+}
+
+# The `detail` of a result that some rows are empty in, NULL when every row
+# was answered. `status` is the status of each row, `unsent` marks the rows
+# vep_hg19_chrm() held back, and `failed` marks the rows whose request failed.
+vep_rows_detail <- function(status, unsent, failed) {
+  total <- length(status)
+  parts <- character()
+  missing <- sum(status == "no_data" & !unsent & !failed)
+  if (missing > 0) {
+    parts <- c(
+      parts,
+      paste0(
+        "VEP gave no result for ",
+        missing,
+        " of ",
+        total,
+        " variants. It does that for a variant it cannot read, such as one ",
+        "on a chromosome it does not know or with an allele of `*`."
+      )
+    )
+  }
+  if (any(unsent)) {
+    parts <- c(
+      parts,
+      paste0(
+        sum(unsent),
+        " of ",
+        total,
+        " variants were not sent. ",
+        VEP_HG19_CHRM_NOTE
+      )
+    )
+  }
+  if (any(failed)) {
+    counts <- table(status[failed])
+    parts <- c(
+      parts,
+      paste0(
+        sum(failed),
+        " of ",
+        total,
+        " variants were in a request that failed (",
+        paste0(names(counts), ": ", counts, collapse = ", "),
+        ")."
+      )
+    )
+  }
+  if (length(parts) == 0) NULL else paste(parts, collapse = " ")
 }
 
 # The key carried by the echoed input line. VEP hands back the
@@ -260,12 +413,13 @@ vep_element_key <- function(element) {
 #' Needs no network. A variant hits many transcripts and only one row can be
 #' reported.
 #'
-#' The order is MANE Select first, because that is the community's designated
-#' representative transcript; then whichever transcript carries the variant's
-#' most severe consequence; then the first VEP listed. Taking the first outright
-#' reports an arbitrary transcript, often a non-coding one, which makes the
-#' consequence look milder than it is.
+#' The order is the MANE transcripts first, because those are the community's
+#' designated representative transcripts; then whichever transcript carries the
+#' variant's most severe consequence; then the first VEP listed. Taking the
+#' first outright reports an arbitrary transcript, often a non-coding one, which
+#' makes the consequence look milder than it is.
 #'
+#' @section MANE Select:
 #' A variant can fall in the MANE Select transcripts of two genes, for example
 #' inside one gene and downstream of its neighbor. The MANE Select transcript
 #' with the most severe consequence wins then, in the severity order of the
@@ -273,6 +427,57 @@ vep_element_key <- function(element) {
 #' (<https://www.ensembl.org/info/genome/variation/prediction/predicted_data.html>),
 #' and a tie keeps the first listed. VEP lists transcripts by id, so the first
 #' MANE Select transcript is often the neighbor's `downstream_gene_variant`.
+#'
+#' @section MANE Plus Clinical:
+#' Some genes have a MANE Plus Clinical transcript beside MANE Select, for
+#' clinical variants that MANE Select alone cannot report. It replaces the
+#' MANE Select pick only when both of these hold:
+#'
+#' * the variant lies outside the coding sequence of the MANE Select
+#'   transcript: in a UTR, an intron, a splice site or splice region in an
+#'   intron, a non-coding exon, upstream, downstream and so on;
+#' * the MANE Plus Clinical consequence is more severe.
+#'
+#' Whether a variant is inside the coding sequence of a transcript is read
+#' from the transcript's own entry. VEP gives a position in the coding
+#' sequence, `cds_start` or `cds_end`, to every consequence that touches it,
+#' and only one of the two to a deletion that runs across an exon edge. An
+#' entry with either field is inside. An entry with neither is also inside
+#' when one of its terms is a term only a coding sequence change gets:
+#' `stop_gained`, `frameshift_variant`, `stop_lost`, `start_lost`,
+#' `inframe_insertion`, `inframe_deletion`, `missense_variant`,
+#' `protein_altering_variant`, `incomplete_terminal_codon_variant`,
+#' `start_retained_variant`, `stop_retained_variant`, `synonymous_variant`
+#' or `coding_sequence_variant`. That second test reads an element that was
+#' saved without the position fields the same way. The rank of the MANE
+#' Select term does not decide this: `splice_region_variant` ranks ahead of
+#' `coding_sequence_variant` and can be an intron position.
+#'
+#' So `12-25215521-G-A`, in exon 4A of KRAS, is reported as `stop_gained` on
+#' the MANE Plus Clinical transcript, because it is an `intron_variant` on
+#' MANE Select. `3-38579495-G-A` in SCN5A is reported as `stop_gained` on the
+#' MANE Plus Clinical transcript, because on MANE Select it is a
+#' `splice_region_variant` in an intron. `9-21994300-A-T`, in exon 1 beta of
+#' CDKN2A, is reported as `missense_variant` on the MANE Plus Clinical
+#' transcript of CDKN2A, because the only MANE Select transcript at the site
+#' is upstream of CDKN2B-AS1.
+#'
+#' A variant that is coding on MANE Select stays there, however severe the
+#' MANE Plus Clinical consequence is. In exon 2 of CDKN2A the two transcripts
+#' read the same bases in two reading frames, and `9-21971098-C-A` is
+#' `synonymous_variant` on MANE Select and `stop_gained` on MANE Plus
+#' Clinical. The row is the MANE Select one.
+#'
+#' When a variant hits no MANE Select transcript, the MANE Plus Clinical
+#' transcripts are ranked among themselves the same way, and the winner is
+#' reported ahead of any transcript that is not MANE.
+#'
+#' @section GRCh37:
+#' MANE exists on GRCh38 only, so a GRCh37 result carries neither field. Among
+#' the transcripts that carry the most severe consequence, the canonical one
+#' is reported when VEP marks one, and the first listed otherwise.
+#' [vep_variants()] and [vep_variants_all()] ask for the canonical mark on
+#' GRCh37. A GRCh38 result is not chosen by the canonical mark.
 #'
 #' @param element One parsed VEP result element.
 #'
@@ -296,13 +501,28 @@ vep_pick_transcript <- function(element) {
   if (is.null(consequences) || length(consequences) == 0) {
     return(NULL)
   }
-  mane <- Filter(
+  select <- vep_most_severe(Filter(
     function(tc) !is.null(tc$mane_select),
     consequences
-  )
-  if (length(mane) > 0) {
-    rank <- vapply(mane, vep_consequence_rank, integer(1))
-    return(mane[[which.min(rank)]])
+  ))
+  plus_clinical <- vep_most_severe(Filter(
+    function(tc) is.null(tc$mane_select) && !is.null(tc$mane_plus_clinical),
+    consequences
+  ))
+  if (!is.null(select) && !is.null(plus_clinical)) {
+    # MANE Plus Clinical takes over only from a MANE Select consequence that
+    # lies outside the coding sequence. Two MANE transcripts of a gene can
+    # read the same bases in two reading frames, as in exon 2 of CDKN2A, and
+    # ranking the two by severity alone moves a variant that is coding on
+    # MANE Select onto the other frame.
+    more_severe <- vep_consequence_rank(plus_clinical) <
+      vep_consequence_rank(select)
+    if (more_severe && !vep_in_coding_sequence(select)) {
+      return(plus_clinical)
+    }
+  }
+  if (!is.null(select) || !is.null(plus_clinical)) {
+    return(select %||% plus_clinical)
   }
   severe <- Filter(
     function(tc) {
@@ -314,9 +534,62 @@ vep_pick_transcript <- function(element) {
     consequences
   )
   if (length(severe) > 0) {
+    # GRCh37 has no MANE, so the canonical transcript stands in for it there.
+    if (identical(chr_at(element, "assembly_name"), "GRCh37")) {
+      canonical <- Filter(
+        function(tc) identical(num_at(tc, "canonical"), 1),
+        severe
+      )
+      if (length(canonical) > 0) {
+        return(canonical[[1]])
+      }
+    }
     return(severe[[1]])
   }
   consequences[[1]]
+}
+
+# The terms VEP gives only to a change inside a coding sequence.
+VEP_CODING_TERMS <- c(
+  "stop_gained",
+  "frameshift_variant",
+  "stop_lost",
+  "start_lost",
+  "inframe_insertion",
+  "inframe_deletion",
+  "missense_variant",
+  "protein_altering_variant",
+  "incomplete_terminal_codon_variant",
+  "start_retained_variant",
+  "stop_retained_variant",
+  "synonymous_variant",
+  "coding_sequence_variant"
+)
+
+# TRUE when a transcript consequence touches the coding sequence of its
+# transcript. VEP sends cds_start and cds_end for one that does. A deletion
+# across an exon edge has one end in the intron and carries only the other
+# field, so either field counts. The terms are a second reading of the same
+# fact, for an element saved without the position fields.
+#
+# The rank of the term is no test for this. splice_acceptor_variant,
+# splice_donor_variant and splice_region_variant rank ahead of
+# coding_sequence_variant. The first two are intron positions, and the third
+# can be one.
+vep_in_coding_sequence <- function(tc) {
+  !is.null(tc$cds_start) ||
+    !is.null(tc$cds_end) ||
+    any(unlist(tc$consequence_terms) %in% VEP_CODING_TERMS)
+}
+
+# The most severe of a set of transcripts, the first listed on a tie. NULL
+# for an empty set.
+vep_most_severe <- function(transcripts) {
+  if (length(transcripts) == 0) {
+    return(NULL)
+  }
+  rank <- vapply(transcripts, vep_consequence_rank, integer(1))
+  transcripts[[which.min(rank)]]
 }
 
 # The SO consequence terms VEP reports, most severe first, as the Ensembl
@@ -381,6 +654,38 @@ vep_consequence_rank <- function(tc) {
   min(rank)
 }
 
+# VEP writes "?" as the consequence of an allele it cannot read, such as "*".
+# That is no consequence term, so it becomes NA.
+vep_consequence_term <- function(term) {
+  term <- as.character(term)
+  term[term %in% "?"] <- NA_character_
+  term
+}
+
+# The REVEL score of the picked transcript. VEP attaches REVEL to some
+# transcripts of a gene and leaves it off others. For BRAF V600E the score is
+# on ENST00000288602 and not on the MANE Select transcript, ENST00000646891.
+# A REVEL score belongs to one amino acid change at one site, so when the
+# picked transcript has none, the score of another transcript of the same
+# gene with the same amino acid change is the score of this one too.
+vep_revel <- function(picked, element) {
+  own <- num_at(picked, "revel")
+  gene <- chr_at(picked, "gene_id")
+  amino_acids <- chr_at(picked, "amino_acids")
+  if (!is.na(own) || is.na(gene) || is.na(amino_acids)) {
+    return(own)
+  }
+  for (tc in biohttp::pluck_at(element, "transcript_consequences")) {
+    other <- num_at(tc, "revel")
+    same <- identical(chr_at(tc, "gene_id"), gene) &&
+      identical(chr_at(tc, "amino_acids"), amino_acids)
+    if (same && !is.na(other)) {
+      return(other)
+    }
+  }
+  NA_real_
+}
+
 #' Turn one VEP element into a table row
 #'
 #' Needs no network.
@@ -398,6 +703,23 @@ vep_consequence_rank <- function(tc) {
 #' only the canonical transcript, so `canonical` is `TRUE` on that transcript
 #' and `NA` everywhere else, including when the flag was never asked.
 #' `spliceai_max` is the largest of the four SpliceAI delta scores.
+#'
+#' VEP attaches REVEL to some transcripts of a gene and leaves it off others,
+#' the MANE Select transcript among them for BRAF V600E. When the reported
+#' transcript has no REVEL score, `revel` is the score of another transcript
+#' of the same gene with the same `amino_acids`, which is the same amino acid
+#' change at the same site.
+#'
+#' @section MANE columns:
+#' `mane` is the MANE Select id of the reported transcript, and
+#' `mane_plus_clinical` is its MANE Plus Clinical id. A transcript is one or
+#' the other, so at most one of the two is filled, and both are `NA` for a
+#' transcript that is neither. See [vep_pick_transcript()].
+#'
+#' @section An allele VEP cannot read:
+#' VEP answers `"?"` as the consequence of an allele such as `*`.
+#' `consequence` is `NA` for it, and [vep_variants()] and [vep_variants_all()]
+#' count the variant among those VEP gave no result for.
 #'
 #' @param element One parsed VEP result element.
 #'
@@ -424,7 +746,9 @@ vep_parse_element <- function(element) {
   picked <- vep_pick_transcript(element)
   if (is.null(picked)) {
     out <- vep_empty_row()
-    out$consequence <- chr_at(element, "most_severe_consequence")
+    out$consequence <- vep_consequence_term(
+      chr_at(element, "most_severe_consequence")
+    )
     return(out)
   }
   spliceai <- biohttp::pluck_at(picked, "spliceai")
@@ -436,7 +760,7 @@ vep_parse_element <- function(element) {
   )
   tibble::tibble(
     gene = chr_at(picked, "gene_symbol"),
-    consequence = as.character(
+    consequence = vep_consequence_term(
       (picked$consequence_terms %||%
         list(biohttp::pluck_at(element, "most_severe_consequence")))[[1]]
     ),
@@ -471,7 +795,7 @@ vep_parse_element <- function(element) {
     amino_acids = chr_at(picked, "amino_acids"),
     cadd_phred = num_at(picked, "cadd_phred"),
     cadd_raw = num_at(picked, "cadd_raw"),
-    revel = num_at(picked, "revel"),
+    revel = vep_revel(picked, element),
     spliceai_ds_ag = spliceai_scores[[1]],
     spliceai_ds_al = spliceai_scores[[2]],
     spliceai_ds_dg = spliceai_scores[[3]],
@@ -481,7 +805,8 @@ vep_parse_element <- function(element) {
     } else {
       max(spliceai_scores, na.rm = TRUE)
     },
-    lof = chr_at(picked, "lof")
+    lof = chr_at(picked, "lof"),
+    mane_plus_clinical = chr_at(picked, "mane_plus_clinical")
   )
 }
 
@@ -513,7 +838,8 @@ vep_empty_row <- function() {
     spliceai_ds_dg = NA_real_,
     spliceai_ds_dl = NA_real_,
     spliceai_max = NA_real_,
-    lof = NA_character_
+    lof = NA_character_,
+    mane_plus_clinical = NA_character_
   )
 }
 
@@ -703,11 +1029,18 @@ vep_empty_colocated <- function() {
 #' the identity that survives, so it is matched first, then `vcf_string`, and
 #' the rebuilt key only for a response carrying neither.
 #'
+#' @section The mitochondrion:
+#' [vep_region()] sends the mitochondrion as `MT`, and VEP echoes `MT`. A key
+#' that starts with `M`, from a `chrom` of `M` or `chrM`, is matched to that
+#' result, and the `key` column keeps the form the caller gave.
+#'
 #' @param body A parsed VEP response, an array of elements.
 #' @param keys Variant keys from [vep_key()], in the order asked.
 #'
 #' @return A tibble with one row per entry in `keys`: a `key` column, the
-#'   columns of [vep_parse_element()], then those of [vep_parse_colocated()].
+#'   columns of [vep_parse_element()], then those of [vep_parse_colocated()],
+#'   with `mane_plus_clinical` as the last column. A key VEP sent no element
+#'   for gets a row of `NA`.
 #'
 #' @inherit vep_variants references
 #'
@@ -716,7 +1049,7 @@ vep_parse_batch <- function(body, keys) {
   by_key <- list()
   for (element in body) {
     row <- cbind(vep_parse_element(element), vep_parse_colocated(element))
-    for (key in vep_element_keys(element)) {
+    for (key in vep_match_key(vep_element_keys(element))) {
       # First identity wins. The rebuilt key of an indel is a different string
       # from any real input, so it never shadows a correct match.
       if (is.null(by_key[[key]])) {
@@ -725,10 +1058,14 @@ vep_parse_batch <- function(body, keys) {
     }
   }
   rows <- lapply(keys, function(key) {
-    row <- by_key[[key]] %||% cbind(vep_empty_row(), vep_empty_colocated())
+    row <- by_key[[vep_match_key(key)]] %||%
+      cbind(vep_empty_row(), vep_empty_colocated())
     cbind(tibble::tibble(key = as.character(key)), row)
   })
-  tibble::as_tibble(do.call(rbind, rows))
+  out <- tibble::as_tibble(do.call(rbind, rows))
+  # mane_plus_clinical goes after the colocated columns, so every column a
+  # caller may read by position keeps its place.
+  out[c(setdiff(names(out), "mane_plus_clinical"), "mane_plus_clinical")]
 }
 
 #' Consequence predictions for many variants
@@ -739,10 +1076,43 @@ vep_parse_batch <- function(body, keys) {
 #' @param options A named list of VEP request flags. See
 #'   [vep_default_options()] for the supported flags and what each one adds to
 #'   the result.
+#' @param assembly The assembly the positions are on, `"GRCh38"` (the default)
+#'   or `"GRCh37"`. `"hg38"` and `"hg19"` mean the same two, and case does not
+#'   count. A position does not say which assembly it is on, so a GRCh37
+#'   position sent as GRCh38 is annotated as whatever sits there on GRCh38,
+#'   with no error. See the GRCh37 section.
 #' @param ... Passed to [biohttp::post_json()], for example `throttle`.
 #'
+#' @section Variants VEP cannot read:
+#' VEP sends no element for a variant on a chromosome it does not know, or
+#' with a symbolic allele such as `<DEL>`. It sends no error for it either, as
+#' long as another variant in the request gets an element. For an allele of
+#' `*` it sends an element whose consequence is `"?"` and nothing else. In
+#' both cases the variant keeps its row, filled with `NA`, and `detail` says
+#' how many variants VEP gave no result for.
+#'
+#' When no variant in the request gets an element, VEP answers HTTP 400 and
+#' the result is an `error` envelope. A call with one variant on an unknown
+#' chromosome ends that way.
+#'
+#' @section GRCh37:
+#' MANE exists on GRCh38 only, so on GRCh37 `mane` and `mane_plus_clinical`
+#' are `NA`. The row reports the canonical transcript when it carries the
+#' variant's most severe consequence, and otherwise the first transcript VEP
+#' lists with that consequence, see [vep_pick_transcript()]. For that,
+#' `canonical = 1` is added to `options` on GRCh37 unless `options` already
+#' has a `canonical` entry, so the `canonical` column is filled.
+#'
+#' On GRCh37 the mitochondrion has to be written `MT`. Ensembl's GRCh37 `MT`
+#' is the rCRS sequence (NC_012920). The `chrM` of UCSC hg19 is an older
+#' sequence (NC_001807) with other coordinates, so a variant written `chrM` or
+#' `M` is not sent: it keeps its row, filled with `NA`, and `detail` gives the
+#' reason. When every variant is one of those, the result is `no_data`. On
+#' GRCh38 all three names mean the same sequence and are sent as `MT`.
+#'
 #' @return A biohttp envelope whose `data` is a tibble with one row per variant,
-#'   in the order asked. See [vep_parse_batch()].
+#'   in the order asked. See [vep_parse_batch()]. `detail` is set when a row
+#'   is empty because VEP gave no result for it or because it was not sent.
 #'
 #' @references
 #' McLaren et al. (2016). The Ensembl Variant Effect Predictor.
@@ -766,8 +1136,10 @@ vep_variants <- function(
   ref,
   alt,
   options = vep_default_options(),
+  assembly = c("GRCh38", "GRCh37"),
   ...
 ) {
+  assembly <- vep_assembly(assembly)
   vep_check_lengths(chrom, pos, ref, alt)
   n <- length(chrom)
   if (n == 0) {
@@ -785,13 +1157,24 @@ vep_variants <- function(
       call. = FALSE
     )
   }
-  regions <- vep_region(chrom, pos, ref, alt)
+  query <- vep_query_string(vep_assembly_options(options, assembly))
+  unsent <- vep_hg19_chrm(chrom, assembly)
+  if (all(unsent)) {
+    return(biohttp::status_no_data(
+      source = "VEP",
+      detail = VEP_HG19_CHRM_NOTE
+    ))
+  }
+  regions <- vep_region(chrom, pos, ref, alt)[!unsent]
   keys <- vep_key(chrom, pos, ref, alt)
+  # A variant that was not sent has no key to match, so it cannot pick up the
+  # result of the same position written as MT.
+  sent_keys <- replace(keys, unsent, NA_character_)
   res <- biohttp::post_json(
     # The defaults include vcf_string=1, which makes VEP report the normalised
     # variant alongside the echoed input, the second identity results are
     # matched on.
-    paste0(VEP_URL, "?", vep_query_string(options)),
+    paste0(vep_url(assembly), "?", query),
     # unname() is load-bearing: a named list serialises as a JSON object and VEP
     # answers 500. The value has to be a JSON array.
     body = list(variants = unname(as.list(regions))),
@@ -801,10 +1184,15 @@ vep_variants <- function(
   if (!isTRUE(res$ok)) {
     return(res)
   }
-  biohttp::status_ok(
-    data = vep_parse_batch(res$data, keys),
+  data <- vep_parse_batch(res$data, sent_keys)
+  data$key <- keys
+  status <- ifelse(vep_answered(res$data, sent_keys), "ok", "no_data")
+  biohttp::envelope(
+    "ok",
+    data = data,
     source = "VEP",
-    http = res$http
+    http = res$http,
+    detail = vep_rows_detail(status, unsent, rep(FALSE, n))
   )
 }
 
@@ -820,7 +1208,9 @@ vep_variants <- function(
 #' of `NA` per variant, with the envelope status in `status`, and the chunks
 #' that succeeded are parsed as usual. Partial failure is common across many
 #' requests, and failing the whole call would throw away the answers that did
-#' arrive. The first failing envelope comes back only when every chunk failed,
+#' arrive. `detail` says how many variants were in a request that failed, with
+#' the statuses. The first failing envelope comes back only when every chunk
+#' failed,
 #' so an outage still reads as one.
 #'
 #' @section Sorted and deduplicated before chunking:
@@ -832,6 +1222,19 @@ vep_variants <- function(
 #' the per-chunk cache in `biohttp` hit between two calls that share a
 #' background.
 #'
+#' @section Variants VEP cannot read:
+#' VEP sends no element for a variant on a chromosome it does not know, or
+#' with a symbolic allele such as `<DEL>`. It sends no error for it either, as
+#' long as another variant in the chunk gets an element. For an allele of `*`
+#' it sends an element whose consequence is `"?"` and nothing else. In both
+#' cases the variant keeps its row, filled with `NA`, with status `"no_data"`,
+#' and `detail` says how many variants VEP gave no result for.
+#'
+#' When no variant in a chunk gets an element, VEP answers HTTP 400 and the
+#' chunk is a failed one, see the section on failed chunks.
+#'
+#' @inheritSection vep_variants GRCh37
+#'
 #' @inheritParams vep_variants
 #' @param chunk_size Variants per request, at most `VEP_BATCH` (200).
 #' @param throttle A throttle spec passed to [biohttp::post_json_many()].
@@ -841,8 +1244,11 @@ vep_variants <- function(
 #'
 #' @return A biohttp envelope whose `data` is a tibble with one row per
 #'   variant, in the order asked: the columns of [vep_parse_batch()] plus
-#'   `status`, which is `"ok"` for a row whose chunk was answered and the
-#'   failing envelope's status otherwise.
+#'   `status`. `status` is `"ok"` for a variant VEP sent a result for,
+#'   `"no_data"` for a variant in an answered chunk that VEP gave no result
+#'   for and for a GRCh37 variant on `chrM` or `M`, which is not sent, and the
+#'   failing envelope's status for a variant whose chunk failed. `detail`
+#'   counts the rows of each kind that is not `"ok"`.
 #'
 #' @inherit vep_variants references
 #'
@@ -865,8 +1271,10 @@ vep_variants_all <- function(
   chunk_size = VEP_BATCH,
   options = vep_default_options(),
   throttle = vep_default_throttle(),
+  assembly = c("GRCh38", "GRCh37"),
   ...
 ) {
+  assembly <- vep_assembly(assembly)
   vep_check_lengths(chrom, pos, ref, alt)
   n <- length(chrom)
   if (n == 0) {
@@ -885,16 +1293,32 @@ vep_variants_all <- function(
   }
   # The query string is built once, before any request, so a refused option
   # such as dbNSFP stops the call before anything goes over the wire.
-  url <- paste0(VEP_URL, "?", vep_query_string(options))
+  url <- paste0(
+    vep_url(assembly),
+    "?",
+    vep_query_string(vep_assembly_options(options, assembly))
+  )
+  unsent <- vep_hg19_chrm(chrom, assembly)
+  if (all(unsent)) {
+    return(biohttp::status_no_data(
+      source = "VEP",
+      detail = VEP_HG19_CHRM_NOTE
+    ))
+  }
   regions <- vep_region(chrom, pos, ref, alt)
   keys <- vep_key(chrom, pos, ref, alt)
+  # M, chrM and MT name one sequence on GRCh38 and are sent as MT, so a
+  # variant written two of those ways is one variant here. A variant that is
+  # not sent has no key to match.
+  match_keys <- replace(vep_match_key(keys), unsent, NA_character_)
 
   # Original indices, reordered to genome order and reduced to one per
   # distinct key. Everything from here dispatches over this set; the input
   # order is restored only at the very end.
   dispatch_order <- vep_sort_order(chrom, pos, ref, alt)
-  dispatch_order <- dispatch_order[!duplicated(keys[dispatch_order])]
-  dispatch_keys <- keys[dispatch_order]
+  dispatch_order <- dispatch_order[!unsent[dispatch_order]]
+  dispatch_order <- dispatch_order[!duplicated(match_keys[dispatch_order])]
+  dispatch_keys <- match_keys[dispatch_order]
 
   chunks <- split(
     seq_along(dispatch_order),
@@ -921,18 +1345,30 @@ vep_variants_all <- function(
     if (!isTRUE(res$ok)) {
       rows <- vep_parse_batch(list(), chunk_keys)
       rows$status <- as.character(res$status %||% "error")
+      rows$chunk_failed <- TRUE
       return(rows)
     }
     rows <- vep_parse_batch(res$data, chunk_keys)
-    rows$status <- "ok"
+    rows$status <- ifelse(vep_answered(res$data, chunk_keys), "ok", "no_data")
+    rows$chunk_failed <- FALSE
     rows
   })
   by_key <- tibble::as_tibble(do.call(rbind, parsed))
 
   # Replay the answer for each distinct key onto every original position
-  # that asked for it, in the order those positions were asked in.
-  biohttp::status_ok(
-    data = by_key[match(keys, by_key$key), , drop = FALSE],
-    source = "VEP"
+  # that asked for it, in the order those positions were asked in. The key
+  # column goes back to the form the caller's own vep_key() gives. A variant
+  # that was not sent matches nothing and gets a row of NA.
+  out <- by_key[match(match_keys, by_key$key), , drop = FALSE]
+  out$key <- keys
+  out$status[unsent] <- "no_data"
+  chunk_failed <- out$chunk_failed %in% TRUE
+  out$chunk_failed <- NULL
+  biohttp::envelope(
+    "ok",
+    data = out,
+    source = "VEP",
+    http = 200L,
+    detail = vep_rows_detail(out$status, unsent, chunk_failed)
   )
 }

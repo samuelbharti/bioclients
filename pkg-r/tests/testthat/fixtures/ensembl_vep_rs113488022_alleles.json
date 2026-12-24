@@ -1,0 +1,141 @@
+[
+  {
+    "id": "rs113488022",
+    "end": 140753336,
+    "most_severe_consequence": "missense_variant",
+    "strand": 1,
+    "input": "rs113488022",
+    "start": 140753336,
+    "transcript_consequences": [
+      {
+        "gene_symbol": "BRAF",
+        "variant_allele": "C",
+        "biotype": "protein_coding_CDS_not_defined",
+        "transcript_id": "ENST00000644120",
+        "gene_id": "ENSG00000157764",
+        "strand": -1,
+        "gene_symbol_source": "HGNC",
+        "impact": "MODIFIER",
+        "hgnc_id": "HGNC:1097",
+        "consequence_terms": [
+          "non_coding_transcript_exon_variant"
+        ],
+        "cdna_end": 2189,
+        "cdna_start": 2189
+      },
+      {
+        "hgnc_id": "HGNC:1097",
+        "impact": "MODIFIER",
+        "cdna_start": 2189,
+        "consequence_terms": [
+          "non_coding_transcript_exon_variant"
+        ],
+        "cdna_end": 2189,
+        "gene_id": "ENSG00000157764",
+        "transcript_id": "ENST00000644120",
+        "variant_allele": "G",
+        "gene_symbol": "BRAF",
+        "biotype": "protein_coding_CDS_not_defined",
+        "gene_symbol_source": "HGNC",
+        "strand": -1
+      },
+      {
+        "variant_allele": "T",
+        "gene_symbol": "BRAF",
+        "biotype": "protein_coding_CDS_not_defined",
+        "gene_id": "ENSG00000157764",
+        "transcript_id": "ENST00000644120",
+        "strand": -1,
+        "gene_symbol_source": "HGNC",
+        "impact": "MODIFIER",
+        "hgnc_id": "HGNC:1097",
+        "cdna_end": 2189,
+        "consequence_terms": [
+          "non_coding_transcript_exon_variant"
+        ],
+        "cdna_start": 2189
+      },
+      {
+        "polyphen_score": 0.958,
+        "polyphen_prediction": "probably_damaging",
+        "gene_symbol_source": "HGNC",
+        "sift_prediction": "deleterious_low_confidence",
+        "gene_symbol": "BRAF",
+        "protein_end": 600,
+        "consequence_terms": [
+          "missense_variant"
+        ],
+        "cdna_end": 2025,
+        "cdna_start": 2025,
+        "strand": -1,
+        "cds_end": 1799,
+        "codons": "gTg/gGg",
+        "transcript_id": "ENST00000646891",
+        "gene_id": "ENSG00000157764",
+        "sift_score": 0,
+        "variant_allele": "C",
+        "biotype": "protein_coding",
+        "protein_start": 600,
+        "amino_acids": "V/G",
+        "cds_start": 1799,
+        "impact": "MODERATE",
+        "hgnc_id": "HGNC:1097"
+      },
+      {
+        "cdna_end": 2025,
+        "consequence_terms": [
+          "missense_variant"
+        ],
+        "protein_end": 600,
+        "cdna_start": 2025,
+        "gene_symbol_source": "HGNC",
+        "polyphen_prediction": "possibly_damaging",
+        "polyphen_score": 0.847,
+        "gene_symbol": "BRAF",
+        "sift_prediction": "deleterious_low_confidence",
+        "protein_start": 600,
+        "amino_acids": "V/A",
+        "impact": "MODERATE",
+        "hgnc_id": "HGNC:1097",
+        "cds_start": 1799,
+        "cds_end": 1799,
+        "strand": -1,
+        "biotype": "protein_coding",
+        "variant_allele": "G",
+        "sift_score": 0,
+        "gene_id": "ENSG00000157764",
+        "transcript_id": "ENST00000646891",
+        "codons": "gTg/gCg"
+      },
+      {
+        "strand": -1,
+        "cds_end": 1799,
+        "biotype": "protein_coding",
+        "variant_allele": "T",
+        "sift_score": 0,
+        "gene_id": "ENSG00000157764",
+        "codons": "gTg/gAg",
+        "transcript_id": "ENST00000646891",
+        "protein_start": 600,
+        "amino_acids": "V/E",
+        "impact": "MODERATE",
+        "cds_start": 1799,
+        "hgnc_id": "HGNC:1097",
+        "gene_symbol_source": "HGNC",
+        "polyphen_score": 0.935,
+        "polyphen_prediction": "probably_damaging",
+        "gene_symbol": "BRAF",
+        "sift_prediction": "deleterious_low_confidence",
+        "consequence_terms": [
+          "missense_variant"
+        ],
+        "cdna_end": 2025,
+        "cdna_start": 2025,
+        "protein_end": 600
+      }
+    ],
+    "assembly_name": "GRCh38",
+    "allele_string": "A/C/G/T",
+    "seq_region_name": "7"
+  }
+]

@@ -26,8 +26,12 @@ same as a real isolate.
 
 Passing the map from \code{\link[=string_map_ids]{string_map_ids()}} through here translates the endpoints
 back. An endpoint with no mapping is left alone, and an empty map leaves the
-edges untouched, so reconciliation can never turn a good answer into a worse
-one.
+edges untouched.
+
+Every row of the map is used as given. STRING also maps a name it does not
+hold to another gene (\code{TERC} maps to GAR1), and such a row labels the edges
+of GAR1 as TERC. Drop a row from the map to keep STRING's name on those
+edges.
 }
 \examples{
 edges <- tibble::tibble(gene_a = "SEPT9", gene_b = "TP53", score = 0.9)

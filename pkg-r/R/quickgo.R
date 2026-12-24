@@ -7,8 +7,12 @@
 # QuickGO sends one line per piece of evidence, so a term comes back once for
 # each piece that supports it, and a gene with 20 distinct functions can
 # arrive as 100 lines. Counting the raw lines overstates how many things a
-# gene is annotated to. The lines are collapsed to distinct `go_id`, keeping
-# the first evidence line for each.
+# gene is annotated to. The lines are collapsed to distinct `go_id`, and the
+# row of a term lists the evidence codes and references of all its lines.
+#
+# A line whose qualifier starts with NOT says the gene product does not have
+# the function. A term that has only such lines is kept, with `negated` set
+# to TRUE, so it cannot be read as a positive annotation.
 #
 # Without `includeFields=goName` QuickGO returns the GO id and no label, which
 # is enough to count terms and not enough to read them.
@@ -32,14 +36,56 @@ QUICKGO_ASPECTS <- c(
   "cellular_component"
 )
 
+# The GO evidence codes that come from an experiment, the high-throughput
+# codes included. They are listed first in `evidence`.
+QUICKGO_EXPERIMENTAL <- c(
+  "EXP",
+  "IDA",
+  "IPI",
+  "IMP",
+  "IGI",
+  "IEP",
+  "HTP",
+  "HDA",
+  "HMP",
+  "HGI",
+  "HEP"
+)
+
+# The distinct values of `x`, joined into one string. NA when there are none.
+quickgo_join <- function(x) {
+  x <- unique(x[!is.na(x) & nzchar(x)])
+  if (length(x) == 0) NA_character_ else paste(x, collapse = "; ")
+}
+
 #' Turn a QuickGO annotation response into a table
 #'
 #' Needs no network.
 #'
+#' @section NOT annotations:
+#' QuickGO marks a line with a qualifier such as `NOT|involved_in` when the
+#' evidence shows the gene product does not have the function. A term whose
+#' lines are all NOT lines keeps its row, with `negated = TRUE`. Filter on
+#' `negated` before counting or listing what a gene product does.
+#'
+#' A term with both kinds of line is a positive row: `negated` is `FALSE`,
+#' `evidence` and `reference` come from the positive lines, and `qualifier`
+#' lists the NOT qualifier too.
+#'
+#' @section Several lines for one term:
+#' `evidence` holds the distinct evidence codes of the term's lines, joined
+#' with `"; "`, with the experimental codes (`EXP`, `IDA`, `IPI`, `IMP`,
+#' `IGI`, `IEP` and the high-throughput codes) first. `reference` holds the
+#' distinct references of the same lines, in the same order. A term with one
+#' line has one code and one reference.
+#'
 #' @param body A parsed QuickGO `annotation/search` response.
 #'
 #' @return A tibble of `go_id`, `go_name`, `evidence`, `reference`, `aspect`,
-#'   and `source_url`, one row per distinct GO term. `NULL` when there are none.
+#'   `source_url`, `qualifier`, and `negated`, one row per distinct GO term.
+#'   `qualifier` is the relation between the gene product and the term, for
+#'   example `involved_in`, and `negated` is `TRUE` when every line of the
+#'   term is a NOT line. `NULL` when there are no terms.
 #'
 #' @inherit quickgo_annotations references
 #'
@@ -60,20 +106,46 @@ quickgo_parse_annotations <- function(body) {
   }
   go_id <- col_chr(records, "goId")
   # A row whose goId is not a GO id is not an annotation, so it is dropped.
-  keep <- !is.na(go_id) & grepl("^GO:", go_id) & !duplicated(go_id)
-  if (!any(keep)) {
+  is_go <- !is.na(go_id) & grepl("^GO:", go_id)
+  if (!any(is_go)) {
     return(NULL)
   }
-  # Subset once, outside tibble(). Inside it, `go_id` names the column just
-  # built, so go_id[keep] there would subset the kept ids a second time.
-  kept <- go_id[keep]
+  records <- records[is_go]
+  go_id <- go_id[is_go]
+  qualifier <- col_chr(records, "qualifier")
+  evidence <- col_chr(records, "goEvidence")
+  reference <- col_chr(records, "reference")
+  is_not <- !is.na(qualifier) & grepl("^NOT", qualifier)
+  experimental <- evidence %in% QUICKGO_EXPERIMENTAL
+
+  first <- !duplicated(go_id)
+  terms <- go_id[first]
+  lines_of <- split(seq_along(go_id), factor(go_id, levels = terms))
+  negated <- vapply(lines_of, function(at) all(is_not[at]), logical(1))
+  # The lines that speak for the row: the positive lines, or every line when
+  # the term has NOT lines only. Experimental lines go first.
+  speaking <- lapply(lines_of, function(at) {
+    if (!all(is_not[at])) {
+      at <- at[!is_not[at]]
+    }
+    at[order(!experimental[at])]
+  })
+  join_over <- function(lines, values) {
+    vapply(lines, function(at) quickgo_join(values[at]), character(1))
+  }
   tibble::tibble(
-    go_id = kept,
-    go_name = trimws(col_chr(records, "goName")[keep]),
-    evidence = col_chr(records, "goEvidence")[keep],
-    reference = col_chr(records, "reference")[keep],
-    aspect = col_chr(records, "goAspect")[keep],
-    source_url = paste0(QUICKGO_WEB, "/", kept)
+    go_id = terms,
+    go_name = trimws(col_chr(records, "goName")[first]),
+    evidence = unname(join_over(speaking, evidence)),
+    reference = unname(join_over(speaking, reference)),
+    aspect = col_chr(records, "goAspect")[first],
+    source_url = paste0(QUICKGO_WEB, "/", terms),
+    # Positive qualifiers first, so a NOT qualifier never leads a positive row.
+    qualifier = unname(join_over(
+      lapply(lines_of, function(at) at[order(is_not[at])]),
+      qualifier
+    )),
+    negated = unname(negated)
   )
 }
 
@@ -81,10 +153,11 @@ quickgo_parse_annotations <- function(body) {
 #'
 #' QuickGO sends its annotation lines in pages of at most 200. Every page is
 #' read, up to `max_pages`, and the lines from all pages are collapsed to one
-#' row per term. Pages left unread after `max_pages` do not fail the call:
-#' the result stays `ok`, and `detail` gives the number of lines read and the
-#' number QuickGO holds. A page after the first that fails makes the whole
-#' call fail, with that page's envelope.
+#' row per term. A term the gene product is annotated as not having is in the
+#' table too, with `negated = TRUE`. Pages left unread after `max_pages` do
+#' not fail the call: the result stays `ok`, and `detail` gives the number of
+#' lines read and the number QuickGO holds. A page after the first that fails
+#' makes the whole call fail, with that page's envelope.
 #'
 #' @param accession A UniProt accession, for example `"P21359"`.
 #' @param aspect One of `"biological_process"`, `"molecular_function"`, or

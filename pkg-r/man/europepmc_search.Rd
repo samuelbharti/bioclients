@@ -4,23 +4,37 @@
 \alias{europepmc_search}
 \title{Search Europe PMC}
 \usage{
-europepmc_search(query, limit = 15, ...)
+europepmc_search(query, limit = 15, sort = c("relevance", "date"), ...)
 }
 \arguments{
 \item{query}{A query string. Build one with \code{\link[=europepmc_query]{europepmc_query()}} to get the
 quoting right. One value: more than one is an error.}
 
-\item{limit}{Maximum results to return.}
+\item{limit}{Maximum results to return, a whole number from 1 to 1000, the
+largest page Europe PMC sends. It can be a number or text that reads as
+one, such as \code{"15"}. Any other value is an error.}
+
+\item{sort}{\code{"relevance"}, the default, sends no sort, and Europe PMC
+lists the best matches first. \code{"date"} sends \verb{P_PDATE_D desc}: the
+newest print publication date first, so \code{year} never rises from one row
+to the next. A print date can be ahead of today, because an article is
+online before its issue is printed, so the first rows of \code{"date"} can be
+articles dated in the future.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
 \value{
 A biohttp envelope whose \code{data} is a list of \code{results} (the tibble
-from \code{\link[=europepmc_parse_results]{europepmc_parse_results()}}), \code{count} (Europe PMC's total, not the
-page size), and \code{query}.
+from \code{\link[=europepmc_parse_results]{europepmc_parse_results()}}, in the order \code{sort} names), \code{count}
+(Europe PMC's total, not the page size), and \code{query}. \code{no_data} when
+nothing matched.
+An \code{error} when Europe PMC answers with an error message in the body,
+which it can send with HTTP 200.
 }
 \description{
-Search Europe PMC
+The results come in Europe PMC's relevance order, its default, unless
+\code{sort = "date"}. The two orders return different rows for a query with
+more matches than \code{limit}.
 }
 \examples{
 \donttest{

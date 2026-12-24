@@ -16,8 +16,8 @@ name: cran
 # What it cannot find is a service that has moved or changed. An example that
 # calls a service returns an envelope instead of raising, which is what CRAN
 # wants, so a dead endpoint prints NULL and the check still passes.
-# tests/testthat/test-live.R is what checks the services, and no workflow runs
-# it.
+# tests/testthat/test-live.R is what checks the services, and live.yml runs it
+# once a week.
 #
 # This one runs only on pull requests into main, plus the weekly run, because
 # each run sends live requests to every service.

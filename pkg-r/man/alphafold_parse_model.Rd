@@ -13,16 +13,29 @@ alphafold_parse_model(body, accession = NA_character_)
 }
 \value{
 A one-row tibble of \code{accession}, \code{pdb_url}, \code{cif_url}, \code{version},
-\code{mean_plddt}, and \code{source_url}. \code{NULL} when there is no model.
+\code{mean_plddt}, \code{source_url}, \code{uniprot_accession}, and \code{sequence_length}.
+\code{uniprot_accession} is the accession the model was built for, and
+\code{sequence_length} is the number of residues in the modelled sequence.
+\code{NULL} when there is no model for \code{accession}.
 }
 \description{
 Needs no network.
 }
-\section{The one-element array}{
+\section{The array of records}{
 
 The API returns a JSON array of model records, not an object, even for a
 single accession. Reading it as an object yields \code{NULL} for every field while
 looking like a successful parse. This handles either shape.
+}
+
+\section{One record per isoform}{
+
+A canonical accession is answered with one record for each isoform that has
+a model. The canonical sequence is among them only when it has a model too.
+The record whose \code{uniprotAccession} equals \code{accession} is the one returned,
+so \code{"P04637"} gives the canonical model and \code{"P04637-2"} the model of that
+isoform. When no record is for \code{accession} the result is \code{NULL}. An
+isoform's model is not returned under the canonical accession.
 }
 
 \examples{

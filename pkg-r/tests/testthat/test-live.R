@@ -11,8 +11,8 @@
 # There are three separate gates, because they fail for different reasons and a
 # reader should be able to tell which one stopped the run. CRAN forbids network
 # access, a laptop with no network is not a regression, and even with a network
-# this should never run by accident. No CI job sets the variable, so the file
-# skips on every runner.
+# this should never run by accident. One CI job sets the variable, the weekly
+# one in .github/workflows/live.yml, so the file skips on every other runner.
 #
 # A 5xx means the service is down, so treat it as an outage and run again
 # later. The failure to look for is a column that comes back entirely NA,
@@ -494,7 +494,7 @@ test_that("live: Reactome answers 404 for a gene it maps with no pathways", {
   # Reactome knows and has never annotated.
   raw <- biohttp::get_json(
     REACTOME_URL,
-    path = "data/mapping/HGNC/ZNF876P/pathways",
+    path = "data/mapping/GeneCards/ZNF876P/pathways",
     source = "Reactome"
   )
   expect_identical(raw$http, 404L)
@@ -597,4 +597,76 @@ test_that("live: every Monarch route answers on the one host", {
     expect_identical(res$http, 200L)
     expect_true(isTRUE(res$ok))
   }
+})
+
+# --- Answers that were wrong with no error ------------------------------------
+#
+# Each of these was once a wrong or empty answer with status ok or no_data, so
+# no envelope check could see it. They pin the right answer on the live
+# service.
+
+test_that("live: Reactome has pathways for a gene symbol", {
+  # Reactome dropped its HGNC cross-references in release 99, and every gene
+  # came back no_data. The symbol route can change again the same way.
+  out <- biohttp::body_or_null(reactome_pathways("TP53"))
+  expect_gt(NROW(out), 10L)
+})
+
+test_that("live: a ClinVar SPDI returns the record of that variant", {
+  out <- biohttp::body_or_null(
+    clinvar_classification("NC_000012.12:25245349:C:T")
+  )
+  expect_identical(out$accession, "VCV000012582")
+  expect_match(out$title, "Gly12Asp", fixed = TRUE)
+})
+
+test_that("live: MyGene resolves an alias to the gene that has it", {
+  expect_identical(biohttp::body_or_null(mygene_gene("GBA"))$symbol, "GBA1")
+  expect_identical(biohttp::body_or_null(mygene_gene("p53"))$symbol, "TP53")
+  expect_identical(mygene_gene("insulin")$status, "no_data")
+})
+
+test_that("live: VEP reports the gene a variant is in", {
+  # CHRNG splice donor next to CHRND, CDKN2A exon 1 beta (MANE Plus Clinical
+  # only), and a mitochondrial variant written with the UCSC name.
+  out <- biohttp::body_or_null(vep_variants(
+    c("2", "9", "chrM"),
+    c(232540713L, 21994300L, 3243L),
+    c("T", "A", "A"),
+    c("C", "T", "G")
+  ))
+  expect_identical(out$gene, c("CHRNG", "CDKN2A", "MT-TL1"))
+})
+
+test_that("live: MyVariant has ClinVar data for a duplication and a delins", {
+  ids <- c(
+    myvariant_id("17", 43057062, "T", "TG"),
+    myvariant_id("7", 140753336, "AC", "TT")
+  )
+  out <- biohttp::body_or_null(myvariant_variants(ids))
+  expect_false(anyNA(out$clinvar_sig))
+})
+
+test_that("live: PanelApp rates a repeat expansion on its STR entry", {
+  out <- biohttp::body_or_null(panelapp_panel(263))
+  str_rows <- out[out$entity_type == "str" & out$symbol == "C9orf72", ]
+  expect_identical(str_rows$level, "green")
+})
+
+test_that("live: PubTator3 counts articles for a symbol with a hyphen", {
+  res <- pubtator_gene_literature("HLA-B")
+  expect_identical(res$status, "ok")
+  expect_gt(biohttp::body_or_null(res)$count, 1000)
+})
+
+test_that("live: AlphaFold returns the model of the accession asked for", {
+  # NF1 has models for three isoforms and none for the canonical sequence.
+  expect_identical(alphafold_model("P21359")$status, "no_data")
+  out <- biohttp::body_or_null(alphafold_model("P04637"))
+  expect_identical(out$uniprot_accession, "P04637")
+})
+
+test_that("live: a GWAS Catalog read with tied p-values is not an error", {
+  res <- gwas_associations(rsid = "rs7412")
+  expect_identical(res$status, "ok")
 })

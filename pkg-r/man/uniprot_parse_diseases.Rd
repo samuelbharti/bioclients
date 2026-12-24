@@ -23,8 +23,11 @@ caused by variants affecting the gene" is a Mendelian statement; "may be
 involved in the pathogenesis" is far weaker, and so is "The disease may be
 caused by variants affecting the gene". All arrive as \code{DISEASE} comments, so
 treating them alike would promote a speculative association to a causal
-one. \code{causal} carries the distinction, read from the note text: it is \code{TRUE}
-when the note says "caused by" without "may be" in front of it.
+one. \code{causal} carries the distinction, read from the first sentence of the
+note: it is \code{TRUE} when that sentence says "caused by" without "may be" in
+front of it. UniProt states the claim in the first sentence. A later
+sentence can say "caused by" about something else, such as the mechanism
+or variants in another gene, so it is not read.
 }
 
 \examples{

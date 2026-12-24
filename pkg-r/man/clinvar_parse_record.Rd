@@ -14,7 +14,9 @@ clinvar_parse_record(record, uid = NA_character_)
 \value{
 A one-row tibble with \code{uid}, \code{accession}, \code{title}, \code{significance},
 \code{review_status}, \code{last_evaluated}, \code{conditions}, \code{clinical_impact}, and
-\code{oncogenicity}. \code{NULL} when \code{record} is absent.
+\code{oncogenicity}. \code{last_evaluated} is the date of the germline
+classification, and \code{NA} when the record has none or ClinVar holds no
+date for it. \code{NULL} when \code{record} is absent.
 }
 \description{
 Needs no network. Takes one record from the \code{result} block of an esummary
@@ -28,7 +30,8 @@ germline one. \code{clinical_impact} is the somatic clinical impact, such as
 \code{"Tier I - Strong"}, and \code{oncogenicity} is the somatic oncogenicity, such
 as \code{"Oncogenic"}. ClinVar sends an empty description for a classification a
 record does not have, and each column is \code{NA} then, not \code{""}. So a
-somatic-only record has \code{significance} \code{NA}.
+somatic-only record has \code{significance} \code{NA}, and its \code{last_evaluated} is
+\code{NA} too.
 }
 
 \examples{

@@ -1,0 +1,110 @@
+[
+  {
+    "seq_region_name": "9",
+    "assembly_name": "GRCh38",
+    "vcf_string": "9-21971098-C-A",
+    "input": "9 21971098 . C A . . .",
+    "strand": 1,
+    "transcript_consequences": [
+      {
+        "codons": "cgG/cgT",
+        "cdna_start": 291,
+        "gene_symbol_source": "HGNC",
+        "gene_symbol": "CDKN2A",
+        "variant_allele": "A",
+        "cds_end": 261,
+        "impact": "LOW",
+        "amino_acids": "R",
+        "transcript_id": "ENST00000304494",
+        "biotype": "protein_coding",
+        "protein_end": 87,
+        "exon": "2/3",
+        "strand": -1,
+        "mane": [
+          "MANE_Select"
+        ],
+        "gene_id": "ENSG00000147889",
+        "consequence_terms": [
+          "synonymous_variant"
+        ],
+        "cdna_end": 291,
+        "mane_select": "NM_000077.5",
+        "protein_start": 87,
+        "cds_start": 261,
+        "hgnc_id": "HGNC:1787"
+      },
+      {
+        "biotype": "protein_coding_CDS_not_defined",
+        "transcript_id": "ENST00000380150",
+        "impact": "MODIFIER",
+        "cdna_end": 235,
+        "hgnc_id": "HGNC:1787",
+        "exon": "1/2",
+        "gene_symbol": "CDKN2A",
+        "gene_symbol_source": "HGNC",
+        "strand": -1,
+        "cdna_start": 235,
+        "consequence_terms": [
+          "non_coding_transcript_exon_variant"
+        ],
+        "variant_allele": "A",
+        "gene_id": "ENSG00000147889"
+      },
+      {
+        "cds_start": 304,
+        "hgnc_id": "HGNC:1787",
+        "protein_start": 102,
+        "cdna_end": 612,
+        "consequence_terms": [
+          "stop_gained"
+        ],
+        "gene_id": "ENSG00000147889",
+        "strand": -1,
+        "exon": "2/3",
+        "protein_end": 102,
+        "biotype": "protein_coding",
+        "impact": "HIGH",
+        "amino_acids": "G/*",
+        "transcript_id": "ENST00000530628",
+        "cds_end": 304,
+        "variant_allele": "A",
+        "gene_symbol_source": "HGNC",
+        "gene_symbol": "CDKN2A",
+        "codons": "Gga/Tga",
+        "cdna_start": 612
+      },
+      {
+        "biotype": "protein_coding",
+        "transcript_id": "ENST00000579755",
+        "impact": "HIGH",
+        "amino_acids": "G/*",
+        "exon": "2/3",
+        "protein_end": 102,
+        "gene_symbol": "CDKN2A",
+        "gene_symbol_source": "HGNC",
+        "codons": "Gga/Tga",
+        "cdna_start": 365,
+        "cds_end": 304,
+        "mane_plus_clinical": "NM_058195.4",
+        "variant_allele": "A",
+        "cdna_end": 365,
+        "hgnc_id": "HGNC:1787",
+        "cds_start": 304,
+        "protein_start": 102,
+        "mane": [
+          "MANE_Plus_Clinical"
+        ],
+        "strand": -1,
+        "consequence_terms": [
+          "stop_gained"
+        ],
+        "gene_id": "ENSG00000147889"
+      }
+    ],
+    "id": ".",
+    "end": 21971098,
+    "allele_string": "C/A",
+    "start": 21971098,
+    "most_severe_consequence": "stop_gained"
+  }
+]

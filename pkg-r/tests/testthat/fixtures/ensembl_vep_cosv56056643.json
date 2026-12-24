@@ -1,0 +1,13 @@
+[
+  {
+    "start": 140753336,
+    "strand": 1,
+    "end": 140753336,
+    "assembly_name": "GRCh38",
+    "input": "COSV56056643",
+    "id": "COSV56056643",
+    "most_severe_consequence": "?",
+    "seq_region_name": "7",
+    "allele_string": "COSMIC_MUTATION"
+  }
+]

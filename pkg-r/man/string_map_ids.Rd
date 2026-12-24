@@ -21,6 +21,15 @@ A biohttp envelope whose \code{data} is the tibble described in
 Maps each queried symbol to STRING's own \code{preferredName}. Needed to interpret
 network edges; see \code{\link[=string_reconcile_edges]{string_reconcile_edges()}}.
 }
+\details{
+STRING maps a name it does not hold to its closest match, which can be
+another gene: \code{TERC}, an RNA gene, maps to the protein GAR1. A row whose
+\code{preferred} differs from \code{query} is a match of that kind, an older or
+newer symbol of the same gene, or an identifier, and the map does not say
+which. The map has one row per protein, so when two symbols match the same
+protein only the last of them has a row. A symbol STRING does not know has
+no row.
+}
 \examples{
 \donttest{
 biohttp::body_or_null(string_map_ids(c("SEPTIN9", "TP53")))

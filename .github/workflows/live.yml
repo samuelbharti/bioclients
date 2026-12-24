@@ -1,0 +1,61 @@
+name: live
+
+# The live service checks, once a week.
+#
+# Every other test runs on stored responses, and a stored response cannot show
+# that a service has moved or changed its answer. tests/testthat/test-live.R
+# asks the real servers, and it runs only when BIOCLIENTS_LIVE is set. This is
+# the one job that sets it.
+#
+# A red run means one of two things. A timeout or a 5xx is the service being
+# down: run the job again later. Anything else is a service that changed, and
+# the client or its parser has to follow.
+#
+# It does not run on pull requests, because the result depends on about 36
+# outside services and says little about the change under review.
+on:
+  schedule:
+    # Mondays, 07:00 UTC, an hour after the cran job. Nothing depends on the
+    # exact time.
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    name: live
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      BIOCLIENTS_LIVE: "true"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::devtools
+          needs: check
+          working-directory: pkg-r
+
+      - name: Run the live tests
+        run: |
+          res <- as.data.frame(devtools::test(
+            filter = "live",
+            reporter = "summary",
+            stop_on_failure = FALSE
+          ))
+          skipped <- sum(res$skipped)
+          failed <- sum(res$failed) + sum(res$error)
+          cat("tests:", nrow(res), "failed:", failed, "skipped:", skipped, "\n")
+          # A skipped file would pass with nothing checked, so it fails too.
+          if (nrow(res) == 0 || skipped > 0 || failed > 0) {
+            quit(status = 1)
+          }
+        shell: Rscript {0}
+        working-directory: pkg-r

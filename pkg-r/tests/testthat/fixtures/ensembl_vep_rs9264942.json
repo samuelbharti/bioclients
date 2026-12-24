@@ -1,0 +1,118 @@
+[
+  {
+    "transcript_consequences": [
+      {
+        "consequence_terms": [
+          "downstream_gene_variant"
+        ],
+        "strand": -1,
+        "distance": 1212,
+        "impact": "MODIFIER",
+        "variant_allele": "C",
+        "transcript_id": "ENST00000421191",
+        "gene_id": "ENSG00000229836",
+        "biotype": "unprocessed_pseudogene"
+      },
+      {
+        "biotype": "lncRNA",
+        "hgnc_id": "HGNC:53630",
+        "gene_id": "ENSG00000256166",
+        "transcript_id": "ENST00000539514",
+        "gene_symbol_source": "HGNC",
+        "variant_allele": "C",
+        "impact": "MODIFIER",
+        "distance": 4961,
+        "gene_symbol": "LINC02571",
+        "strand": -1,
+        "consequence_terms": [
+          "upstream_gene_variant"
+        ]
+      },
+      {
+        "impact": "MODIFIER",
+        "variant_allele": "C",
+        "consequence_terms": [
+          "intron_variant",
+          "non_coding_transcript_variant"
+        ],
+        "strand": 1,
+        "biotype": "lncRNA",
+        "gene_id": "ENSG00000298396",
+        "transcript_id": "ENST00000755297"
+      }
+    ],
+    "allele_string": "T/C",
+    "start": 31306603,
+    "most_severe_consequence": "intron_variant",
+    "input": "rs9264942",
+    "id": "rs9264942",
+    "strand": 1,
+    "seq_region_name": "6",
+    "assembly_name": "GRCh38",
+    "end": 31306603
+  },
+  {
+    "most_severe_consequence": "intron_variant",
+    "input": "rs9264942",
+    "start": 2787510,
+    "allele_string": "T/C",
+    "transcript_consequences": [
+      {
+        "distance": 1215,
+        "consequence_terms": [
+          "downstream_gene_variant"
+        ],
+        "strand": -1,
+        "variant_allele": "C",
+        "impact": "MODIFIER",
+        "transcript_id": "ENST00000434529",
+        "gene_id": "ENSG00000225939",
+        "biotype": "unprocessed_pseudogene"
+      },
+      {
+        "gene_symbol_source": "HGNC",
+        "transcript_id": "ENST00000640223",
+        "gene_id": "ENSG00000223532",
+        "hgnc_id": "HGNC:4932",
+        "biotype": "protein_coding",
+        "consequence_terms": [
+          "intron_variant"
+        ],
+        "strand": -1,
+        "gene_symbol": "HLA-B",
+        "impact": "MODIFIER",
+        "variant_allele": "C"
+      }
+    ],
+    "end": 2787510,
+    "assembly_name": "GRCh38",
+    "seq_region_name": "HSCHR6_MHC_COX_CTG1",
+    "id": "rs9264942",
+    "strand": 1
+  },
+  {
+    "strand": 1,
+    "id": "rs9264942",
+    "assembly_name": "GRCh38",
+    "end": 2564343,
+    "seq_region_name": "HSCHR6_MHC_DBB_CTG1",
+    "allele_string": "C/T",
+    "transcript_consequences": [
+      {
+        "variant_allele": "T",
+        "impact": "MODIFIER",
+        "distance": 1206,
+        "consequence_terms": [
+          "downstream_gene_variant"
+        ],
+        "strand": -1,
+        "biotype": "unprocessed_pseudogene",
+        "gene_id": "ENSG00000231710",
+        "transcript_id": "ENST00000421079"
+      }
+    ],
+    "input": "rs9264942",
+    "most_severe_consequence": "downstream_gene_variant",
+    "start": 2564343
+  }
+]

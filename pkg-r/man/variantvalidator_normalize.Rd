@@ -12,9 +12,13 @@ variantvalidator_normalize(
 )
 }
 \arguments{
-\item{hgvs}{One HGVS transcript variant. More than one value is an error.}
+\item{hgvs}{One HGVS variant, on a transcript or on a chromosome. More than
+one value is an error.}
 
-\item{build}{A genome build.}
+\item{build}{The genome build of the result: \code{"GRCh38"} or \code{"GRCh37"}.
+VariantValidator also takes \code{"hg38"} and \code{"hg19"}. \code{chrom}, \code{pos}, \code{ref}
+and \code{alt} are on this build, and the \code{assembly} column names it. A genomic
+description is read on the build its accession names.}
 
 \item{throttle}{A throttle spec. Defaults to the documented 4 per second.}
 
@@ -28,6 +32,20 @@ A biohttp envelope whose \code{data} is the tibble described in
 The HGVS string is percent-encoded before it goes into the URL path, so
 characters like \verb{?}, \code{(} and \code{*} reach VariantValidator intact.
 }
+\section{Genomic descriptions}{
+
+A transcript description such as \code{NM_000546.6:c.215C>G} is checked on the
+transcript it names. For a genomic description such as
+\code{NC_000017.11:g.7676154G>C} VariantValidator is asked for the MANE Select
+transcript, because it answers HTTP 404 when all transcripts are asked for a
+genomic description. The result then has one row per gene at the position,
+and \code{normalized} is the variant on the MANE Select transcript of that gene.
+A variant in a MANE Plus Clinical transcript that the MANE Select
+transcript does not cover, such as \code{NC_000009.12:g.21994300A>T} in CDKN2A,
+gets a row with the gene, no \code{protein}, the genomic description in
+\code{normalized}, and a warning that the MANE Select limit left no transcript.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(variantvalidator_normalize("NM_000546.6:c.215C>G"))

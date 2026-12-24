@@ -2,7 +2,7 @@
 % Please edit documentation in R/panelapp.R
 \name{panelapp_parse_panel}
 \alias{panelapp_parse_panel}
-\title{Turn a PanelApp panel detail into a table of genes}
+\title{Turn a PanelApp panel detail into a table of genes, STRs and regions}
 \usage{
 panelapp_parse_panel(body)
 }
@@ -10,16 +10,49 @@ panelapp_parse_panel(body)
 \item{body}{A parsed PanelApp panel detail response.}
 }
 \value{
-A tibble of \code{symbol}, \code{confidence} (the raw level PanelApp sent),
-\code{level} (\code{"green"}, \code{"amber"}, \code{"red"}, or \code{NA} for anything else),
-\code{hgnc_id}, and \code{source_url}. \code{NULL} when the panel has no genes.
+A tibble with one row per entry: the gene rows first, in PanelApp's
+order, then the STR rows, then the region rows. \code{NULL} when the panel has
+no entry of any kind. The columns:
+\itemize{
+\item \code{symbol}: the gene symbol. An STR row carries the symbol of the gene
+the repeat is in. An entry with no gene data, which is every region, has
+its entity name here, so the column is never \code{NA}. Use \code{entity_type} to
+keep the rows that name a gene.
+\item \code{confidence}: the raw level PanelApp sent.
+\item \code{level}: \code{"green"}, \code{"amber"} or \code{"red"}, \code{"grey"} for a confidence of
+0, which PanelApp shows as "No list", and \code{NA} for anything else.
+\item \code{hgnc_id}: the HGNC id of the gene, \code{NA} on a region row.
+\item \code{source_url}: the page of the panel that was parsed.
+\item \code{entity_type}: \code{"gene"}, \code{"str"} or \code{"region"}.
+\item \code{entity_name}: PanelApp's name for the entry, such as \code{"AR_CAG"} for an
+STR or \code{"ISCA-37390-Loss"} for a region. On a gene row it is the symbol.
+\item \code{panel_id}, \code{panel_name}: on a super panel, the panel the row comes
+from. \code{NA} on any other panel.
+}
 }
 \description{
 Needs no network.
 }
 \details{
-Every gene on the panel is returned, red included.
+Every entry on the panel is returned, red included.
 }
+\section{STRs and regions}{
+
+A panel rates three kinds of entity: genes, short tandem repeats (STRs) and
+regions, which are copy number variants. Each kind has its own rating. On
+the amyotrophic lateral sclerosis panel, 263, the gene entry of C9orf72 is
+red and its repeat expansion, \code{C9orf72_GGGGCC}, is green. NOP56 is on that
+panel as an STR and has no gene entry. So read \code{entity_type} with \code{level}:
+the gene rows alone do not show every gene a panel rates green.
+}
+
+\section{Super panels}{
+
+A super panel, such as 486, is built from other panels. It lists a gene once
+for each of those panels that has it, and the levels can differ from one row
+to the next. \code{panel_id} and \code{panel_name} say which panel a row comes from.
+}
+
 \examples{
 body <- list(id = 255, genes = list(
   list(

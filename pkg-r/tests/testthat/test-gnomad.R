@@ -88,6 +88,48 @@ test_that("codes get their display label", {
   expect_identical(out$label, "Ashkenazi Jewish")
 })
 
+test_that("the oth group is kept, labelled Other", {
+  # A gnomad_r2_1 reply for TP53 p.Pro72Arg at its GRCh37 position, with the
+  # subgroups trimmed out of the population arrays. The gnomad_r2 datasets,
+  # gnomad_r3 and exac call the samples with no assigned group `oth`, and
+  # gnomad_r4 calls them `remaining`.
+  body <- read_fixture("gnomad_variant_r2_1.json")
+  out <- gnomad_parse_frequency(body, "gnomad_r2_1")$populations
+
+  expect_setequal(
+    out$pop,
+    c("afr", "amr", "asj", "eas", "fin", "nfe", "oth", "sas")
+  )
+  oth <- out[out$pop == "oth", ]
+  expect_identical(oth$label, "Other")
+  # Exome and genome counts summed, and the oth_XX and oth_XY splits left out.
+  expect_equal(oth$ac, 4253 + 746)
+  expect_equal(oth$an, 6096 + 1082)
+})
+
+test_that("the oth bucket never becomes grpmax", {
+  # gnomAD leaves the samples with no assigned group out of its group
+  # maximum, under either name.
+  variant <- list(
+    exome = list(
+      populations = list(
+        list(id = "oth", ac = 50, an = 100),
+        list(id = "nfe", ac = 1, an = 100)
+      )
+    )
+  )
+  out <- gnomad_variant_row(variant, "x")
+
+  expect_identical(out$grpmax_id, "nfe")
+  expect_equal(out$grpmax_af, 0.01)
+
+  body <- read_fixture("gnomad_variant_r2_1.json")
+  expect_identical(
+    gnomad_parse_variant(body, "17-7579472-G-C")$grpmax_id,
+    "nfe"
+  )
+})
+
 # --- Frequency ---------------------------------------------------------------
 
 test_that("a variant response parses into the frequency record", {
@@ -242,6 +284,30 @@ test_that("an unknown gene in a batch is a row of NA, not a blank chunk", {
   expect_equal(out$loeuf[1], 0.23)
   expect_true(is.na(out$loeuf[2]))
   expect_identical(out$status, c("ok", "ok"))
+})
+
+test_that("a repeated symbol is sent once and every row gets its answer", {
+  reset_transport()
+  queries <- character()
+  httr2::local_mocked_responses(function(req) {
+    queries <<- c(queries, req$body$data$query)
+    mock_json(paste0(
+      '{"data":{"g1":{"symbol":"BRAF",',
+      '"gnomad_constraint":{"oe_lof_upper":0.23}},',
+      '"g2":{"symbol":"TP53","gnomad_constraint":{"oe_lof_upper":0.42}}}}'
+    ))
+  })
+
+  res <- gnomad_constraints(c("BRAF", "TP53", "BRAF", " BRAF ", "TP53"))
+
+  expect_length(queries, 1)
+  aliases <- regmatches(queries, gregexpr("g[0-9]+: gene\\(", queries))[[1]]
+  expect_identical(aliases, c("g1: gene(", "g2: gene("))
+  expect_true(res$ok)
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$symbol, c("BRAF", "TP53", "BRAF", "BRAF", "TP53"))
+  expect_equal(out$loeuf, c(0.23, 0.42, 0.23, 0.23, 0.42))
+  expect_identical(out$status, rep("ok", 5))
 })
 
 test_that("a failed constraint chunk yields NA rows with its status", {
@@ -557,6 +623,47 @@ test_that("gnomad_frequency_by_id returns an ok envelope carrying the row", {
   expect_identical(sent$variables$id, "17-7676154-G-C")
 })
 
+test_that("gnomad_frequency_by_id trims spaces from its id", {
+  # gnomAD answers " 17-7676154-G-C " with "Invalid variant ID".
+  reset_transport()
+  fixture <- readLines(
+    testthat::test_path("fixtures", "gnomad_variant_present.json"),
+    warn = FALSE
+  )
+  sent <- NULL
+  httr2::local_mocked_responses(function(req) {
+    sent <<- req$body$data
+    mock_json(paste(fixture, collapse = ""))
+  })
+
+  res <- gnomad_frequency_by_id(" 17-7676154-G-C ")
+
+  expect_identical(sent$variables$id, "17-7676154-G-C")
+  expect_true(res$ok)
+  expect_identical(biohttp::body_or_null(res)$variant_id, "17-7676154-G-C")
+})
+
+test_that("a mitochondrial id is no_data with the reason, and is never sent", {
+  # gnomAD keeps mitochondrial variants in a separate table. The variant
+  # query answers "Variant not found" for M-3243-A-G, which that table has.
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json(
+      '{"errors":[{"message":"Variant not found"}],"data":{"variant":null}}'
+    )
+  })
+
+  for (id in c("M-3243-A-G", "MT-3243-A-G", "chrM-3243-A-G", " m-3243-a-g")) {
+    res <- gnomad_frequency_by_id(id)
+    expect_identical(res$status, "no_data")
+    expect_match(res$detail, "mitochondrial variant", fixed = TRUE)
+    expect_match(res$detail, "separate table", fixed = TRUE)
+  }
+  expect_false(called)
+})
+
 test_that("an absent variant is no_data, not an error", {
   reset_transport()
   fixture <- readLines(
@@ -707,4 +814,55 @@ test_that("a failed variant chunk yields NA rows with its status", {
   expect_identical(nrow(out), 2L)
   expect_identical(out$rsid, c("rs1042522", NA))
   expect_identical(out$status, c("ok", "error"))
+})
+
+test_that("mitochondrial ids in a batch are no_data rows and the detail counts them", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  seen$queries <- character()
+  httr2::local_mocked_responses(gnomad_variant_mock(seen))
+
+  ids <- c("M-3243-A-G", "17-7676154-G-C", "chrM-3243-A-G", "MT-8528-T-C")
+  res <- gnomad_frequencies(ids)
+
+  expect_true(res$ok)
+  expect_match(res$detail, "mitochondrial variant ids not looked up: 3")
+  expect_match(res$detail, "separate table", fixed = TRUE)
+  # Only the nuclear variant went out.
+  expect_length(seen$queries, 1)
+  expect_false(grepl("3243", seen$queries, fixed = TRUE))
+  expect_false(grepl("8528", seen$queries, fixed = TRUE))
+  out <- biohttp::body_or_null(res)
+  expect_identical(out$variant_id, ids)
+  expect_identical(out$rsid, c(NA, "rs1042522", NA, NA))
+  expect_identical(out$status, c("no_data", "ok", "no_data", "no_data"))
+})
+
+test_that("a batch of only mitochondrial ids is no_data with the reason", {
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json('{"data":{}}')
+  })
+
+  res <- gnomad_frequencies(c("M-3243-A-G", "MT-8528-T-C"))
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "mitochondrial variant ids not looked up: 2")
+  expect_false(called)
+})
+
+test_that("a batch with no mitochondrial id has no detail", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  seen$queries <- character()
+  httr2::local_mocked_responses(gnomad_variant_mock(seen))
+
+  res <- gnomad_frequencies(c("17-7676154-G-C", "1-1-A-T"))
+
+  expect_true(res$ok)
+  expect_null(res$detail)
 })

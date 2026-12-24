@@ -874,6 +874,392 @@ test_that("a timeout on a later chunk stays a timeout", {
   reset_transport()
 })
 
+# --- Complexes ---------------------------------------------------------------
+
+# The live answers of 2026-12-23 for GFRA1, whose accession is P56159:
+#
+# - omnipath_gfra1_interactions.json: /interactions?partners=GFRA1, cut to
+#   3 of its 7 records.
+# - omnipath_gfra1_complexes.json: /complexes?proteins=P56159, its 2
+#   complexes.
+# - omnipath_gfra1_complex_edges.json: /interactions with the ids of those 2
+#   complexes as partners, 3 records.
+#
+# The mock serves each by path, and seen$urls lists the requests. `complexes`
+# and `complex_edges` replace a body. `complexes_status` sets the status of
+# the /complexes answer, and `complex_edges_status` that of the answer to a
+# request for the edges of complexes.
+omnipath_complex_mock <- function(
+  seen,
+  interactions = NULL,
+  complexes = NULL,
+  complex_edges = NULL,
+  complexes_status = 200L,
+  complex_edges_status = 200L
+) {
+  interactions <- interactions %||%
+    read_fixture_text("omnipath_gfra1_interactions.json")
+  complexes <- complexes %||%
+    read_fixture_text("omnipath_gfra1_complexes.json")
+  complex_edges <- complex_edges %||%
+    read_fixture_text("omnipath_gfra1_complex_edges.json")
+  resources <- read_fixture_text("omnipath_resources.json")
+  function(req) {
+    seen$urls <- c(seen$urls, utils::URLdecode(req$url))
+    if (grepl("/resources", req$url, fixed = TRUE)) {
+      return(mock_json(resources))
+    }
+    if (grepl("/complexes", req$url, fixed = TRUE)) {
+      return(mock_json(complexes, status = complexes_status))
+    }
+    if (grepl("partners=COMPLEX", req$url, fixed = TRUE)) {
+      return(mock_json(complex_edges, status = complex_edges_status))
+    }
+    mock_json(interactions)
+  }
+}
+
+test_that("by default the edges of a complex that holds the gene are not read", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(omnipath_complex_mock(seen))
+
+  out <- biohttp::body_or_null(omnipath_interactions("GFRA1"))
+
+  expect_false(any(grepl("/complexes", seen$urls, fixed = TRUE)))
+  expect_false(any(grepl(
+    "^COMPLEX:",
+    c(out$source_uniprot, out$target_uniprot)
+  )))
+})
+
+test_that("complexes = TRUE adds the edges of the complexes that hold the gene", {
+  # GFRA1 and RET form COMPLEX:P07949_P56159. ARTN and GDNF act on it, and
+  # partners=GFRA1 returns neither edge.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(omnipath_complex_mock(seen))
+
+  res <- omnipath_interactions("GFRA1", complexes = TRUE)
+  out <- biohttp::body_or_null(res)
+
+  expect_true(res$ok)
+  expect_null(res$detail)
+  on_complex <- out[out$target_uniprot == "COMPLEX:P07949_P56159", ]
+  expect_setequal(on_complex$source_symbol, c("ARTN", "GDNF"))
+  expect_identical(unique(on_complex$target_symbol), "GFRA1_RET")
+  expect_true(all(on_complex$is_directed))
+  # The single-protein edges are still there: RET and GDNF on GFRA1. The
+  # edge to TREM2 comes from Cellinker alone, which the commercial level
+  # leaves out.
+  expect_true("P56159" %in% out$target_uniprot)
+  expect_identical(nrow(out), 4L)
+
+  # The symbol's accession comes from its single-protein edges, and the
+  # complexes are asked for by accession.
+  listed <- seen$urls[grepl("/complexes", seen$urls, fixed = TRUE)]
+  expect_length(listed, 1L)
+  expect_match(listed, "proteins=P56159&", fixed = TRUE)
+  asked <- seen$urls[grepl("partners=COMPLEX", seen$urls, fixed = TRUE)]
+  expect_length(asked, 1L)
+  expect_match(
+    asked,
+    "partners=COMPLEX:P07949_P56159,COMPLEX:P07949_P39905_P56159&",
+    fixed = TRUE
+  )
+  expect_match(asked, "directed=yes", fixed = TRUE)
+  expect_match(asked, "datasets=omnipath", fixed = TRUE)
+  expect_match(asked, "fields=sources,references,evidences", fixed = TRUE)
+})
+
+test_that("the licence filter runs on the edges of a complex too", {
+  # NRTN acts on the complex in ICELLNET alone, and the stored licence table
+  # has no entry for ICELLNET, so that edge is dropped at both levels.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(omnipath_complex_mock(seen))
+  raw <- read_fixture("omnipath_gfra1_complex_edges.json")
+
+  out <- biohttp::body_or_null(
+    omnipath_interactions("GFRA1", complexes = TRUE, license = "academic")
+  )
+  on_complex <- out[out$target_uniprot == "COMPLEX:P07949_P56159", ]
+
+  expect_true("NRTN" %in% vapply(raw, `[[`, character(1), "source_genesymbol"))
+  expect_false("NRTN" %in% on_complex$source_symbol)
+  expect_false(any(grepl("ICELLNET", on_complex$resources, fixed = TRUE)))
+})
+
+test_that("an accession is sent to the complex list as given", {
+  # No single-protein edge is needed to find the complexes of an accession.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(omnipath_complex_mock(
+    seen,
+    interactions = "[]"
+  ))
+
+  res <- omnipath_interactions("P56159-1", complexes = TRUE)
+  out <- biohttp::body_or_null(res)
+
+  expect_true(res$ok)
+  expect_identical(nrow(out), 2L)
+  expect_true(all(out$target_uniprot == "COMPLEX:P07949_P56159"))
+  expect_true(any(grepl(
+    "/complexes?proteins=P56159&",
+    seen$urls,
+    fixed = TRUE
+  )))
+})
+
+test_that("a symbol with no single-protein edge has its complexes left out, and detail says so", {
+  # The complex list takes accessions only, and OmniPath gives the accession
+  # of a symbol only on a single-protein edge.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(omnipath_complex_mock(
+    seen,
+    interactions = "[]"
+  ))
+
+  res <- omnipath_interactions("POLR2K", complexes = TRUE)
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "POLR2K", fixed = TRUE)
+  expect_match(res$detail, "accession", fixed = TRUE)
+  expect_false(any(grepl("/complexes", seen$urls, fixed = TRUE)))
+
+  reset_transport()
+  httr2::local_mocked_responses(omnipath_complex_mock(seen))
+  both <- omnipath_interactions(c("GFRA1", "POLR2K"), complexes = TRUE)
+  expect_true(both$ok)
+  expect_match(both$detail, "complexes were not read for POLR2K", fixed = TRUE)
+  expect_false(grepl("GFRA1", both$detail, fixed = TRUE))
+})
+
+test_that("within keeps a complex when every member is in the set", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(omnipath_complex_mock(seen))
+
+  res <- omnipath_interactions(
+    c("GFRA1", "RET", "GDNF"),
+    within = TRUE,
+    complexes = TRUE
+  )
+  out <- biohttp::body_or_null(res)
+
+  expect_true(res$ok)
+  # RET on GFRA1, GDNF on GFRA1, and GDNF on the complex of GFRA1 and RET.
+  # ARTN on the complex is out, because ARTN is not in the set.
+  expect_identical(nrow(out), 3L)
+  on_complex <- out[grepl("^COMPLEX:", out$target_uniprot), ]
+  expect_identical(on_complex$source_symbol, "GDNF")
+  expect_identical(on_complex$target_uniprot, "COMPLEX:P07949_P56159")
+})
+
+test_that("within leaves out a complex with a member outside the set", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(omnipath_complex_mock(seen))
+
+  res <- omnipath_interactions(
+    c("GFRA1", "GDNF"),
+    within = TRUE,
+    complexes = TRUE
+  )
+  out <- biohttp::body_or_null(res)
+
+  expect_identical(out$source_symbol, "GDNF")
+  expect_identical(out$target_symbol, "GFRA1")
+  # RET is in both complexes, so neither is asked for.
+  expect_false(any(grepl("partners=COMPLEX", seen$urls, fixed = TRUE)))
+})
+
+test_that("without complexes = TRUE, within never keeps a complex end", {
+  edges <- omnipath_parse_interactions(
+    read_fixture("omnipath_gfra1_complex_edges.json")
+  )
+  ids <- c("GFRA1", "RET", "GDNF")
+
+  expect_identical(nrow(omnipath_within(edges, ids)), 0L)
+  kept <- omnipath_within(edges, ids, members = c("P56159", "P07949", "P39905"))
+  expect_identical(kept$source_symbol, "GDNF")
+  # The members can be matched by symbol alone.
+  expect_identical(
+    omnipath_within(edges, ids, members = character())$source_symbol,
+    "GDNF"
+  )
+})
+
+test_that("a failed complex list fails the call", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    omnipath_complex_mock(seen, complexes = "{}", complexes_status = 503L)
+  )
+  down <- omnipath_interactions("GFRA1", complexes = TRUE, max_tries = 1)
+  expect_false(down$ok)
+  expect_identical(down$http, 503L)
+  expect_null(down$data)
+
+  # biohttp calls a 404 no_data, which would read as a gene with no edges.
+  reset_transport()
+  httr2::local_mocked_responses(
+    omnipath_complex_mock(seen, complexes = "{}", complexes_status = 404L)
+  )
+  gone <- omnipath_interactions("GFRA1", complexes = TRUE, max_tries = 1)
+  expect_identical(gone$status, "error")
+  expect_match(gone$detail, "complex", fixed = TRUE)
+  reset_transport()
+})
+
+test_that("an error body from the complex list is an error", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    omnipath_complex_mock(
+      seen,
+      complexes = read_fixture_text("omnipath_error.json")
+    )
+  )
+
+  res <- omnipath_interactions("GFRA1", complexes = TRUE)
+
+  expect_identical(res$status, "error")
+  expect_null(res$data)
+})
+
+test_that("a gene in no complex gets its single-protein edges and one more request", {
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(omnipath_complex_mock(seen, complexes = "[]"))
+
+  res <- omnipath_interactions("GFRA1", complexes = TRUE)
+
+  expect_true(res$ok)
+  expect_identical(nrow(biohttp::body_or_null(res)), 2L)
+  expect_false(any(grepl("partners=COMPLEX", seen$urls, fixed = TRUE)))
+  # The single-protein edges, the complex list and the licence table.
+  expect_length(seen$urls, 3L)
+  expect_identical(sum(grepl("/complexes", seen$urls, fixed = TRUE)), 1L)
+})
+
+test_that("a failed request for the edges of the complexes fails the call", {
+  # The single-protein edges and the complex list came through, so a table
+  # of those alone would read as complete.
+  reset_transport()
+  seen <- new.env()
+  httr2::local_mocked_responses(
+    omnipath_complex_mock(
+      seen,
+      complex_edges = "{}",
+      complex_edges_status = 503L
+    )
+  )
+  down <- omnipath_interactions("GFRA1", complexes = TRUE, max_tries = 1)
+  expect_false(down$ok)
+  expect_identical(down$http, 503L)
+  expect_null(down$data)
+  # The licence table is not asked for after the failure.
+  expect_false(any(grepl("/resources", seen$urls, fixed = TRUE)))
+
+  # biohttp calls a 404 no_data, and the gene has single-protein edges.
+  reset_transport()
+  httr2::local_mocked_responses(
+    omnipath_complex_mock(
+      seen,
+      complex_edges = "{}",
+      complex_edges_status = 404L
+    )
+  )
+  gone <- omnipath_interactions("GFRA1", complexes = TRUE, max_tries = 1)
+  expect_identical(gone$status, "error")
+  expect_identical(gone$http, 404L)
+  expect_match(gone$detail, "the complex edges, chunk 1 of 1", fixed = TRUE)
+  expect_null(gone$data)
+
+  # An error message sent with HTTP 200.
+  reset_transport()
+  httr2::local_mocked_responses(
+    omnipath_complex_mock(
+      seen,
+      complex_edges = read_fixture_text("omnipath_error.json")
+    )
+  )
+  refused <- omnipath_interactions("GFRA1", complexes = TRUE)
+  expect_identical(refused$status, "error")
+  expect_null(refused$data)
+  reset_transport()
+})
+
+test_that("complex ids are grouped by their length as sent, whatever the list", {
+  # An id is sent with its ":" as "%3A", and a "%2C" joins it to the next.
+  sent_length <- function(ids) {
+    sum(nchar(vapply(ids, utils::URLencode, character(1), reserved = TRUE))) +
+      3L * (length(ids) - 1L)
+  }
+  ids <- c(
+    sprintf("COMPLEX:P56159_Q%05d", 1:400),
+    # A member that is a chemical has a colon of its own.
+    sprintf("COMPLEX:CHEBI:%d_P07949_P39905", 16000:16200),
+    paste0("COMPLEX:", paste(sprintf("P%05d", 1:60), collapse = "_")),
+    "COMPLEX:O14862"
+  )
+
+  groups <- omnipath_id_groups(ids)
+
+  expect_gt(length(groups), 2L)
+  expect_identical(unlist(groups), ids)
+  expect_true(all(
+    vapply(groups, sent_length, numeric(1)) <= OMNIPATH_PARTNERS_MAX
+  ))
+  # A group is closed only when the next id does not fit.
+  for (i in seq_len(length(groups) - 1L)) {
+    expect_gt(
+      sent_length(c(groups[[i]], groups[[i + 1L]][[1]])),
+      OMNIPATH_PARTNERS_MAX
+    )
+  }
+  expect_identical(omnipath_id_groups(ids[1]), list(ids[1]))
+  expect_identical(omnipath_id_groups(ids[1:2]), list(ids[1:2]))
+  expect_length(omnipath_id_groups(character()), 0L)
+})
+
+test_that("many complexes go out in requests under the request-line limit", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  # 600 complexes of P56159 with one other member each.
+  complexes <- jsonlite::toJSON(
+    lapply(seq_len(600), function(i) {
+      list(
+        components = list("P56159", sprintf("Q%05d", i)),
+        components_genesymbols = list("GFRA1", sprintf("G%d", i))
+      )
+    }),
+    auto_unbox = TRUE
+  )
+  httr2::local_mocked_responses(
+    omnipath_complex_mock(seen, complexes = complexes)
+  )
+
+  res <- omnipath_interactions("GFRA1", complexes = TRUE)
+
+  asked <- seen$urls[grepl("partners=COMPLEX", seen$urls, fixed = TRUE)]
+  sent <- sub(".*[?&]partners=([^&]*).*", "\\1", asked)
+  expect_gt(length(asked), 1L)
+  expect_true(all(
+    nchar(vapply(sent, utils::URLencode, character(1), reserved = TRUE)) <=
+      OMNIPATH_PARTNERS_MAX
+  ))
+  expect_identical(
+    sum(lengths(strsplit(sent, ",", fixed = TRUE))),
+    600L
+  )
+  expect_true(res$ok)
+})
+
 # --- Caller errors -----------------------------------------------------------
 
 test_that("bad arguments stop before any request", {
@@ -886,6 +1272,8 @@ test_that("bad arguments stop before any request", {
 
   expect_error(omnipath_interactions("NF1", within = NA), "within")
   expect_error(omnipath_interactions("NF1", within = "yes"), "within")
+  expect_error(omnipath_interactions("NF1", complexes = NA), "complexes")
+  expect_error(omnipath_interactions("NF1", complexes = "yes"), "complexes")
   expect_error(omnipath_interactions("NF1", license = "ignore"))
   expect_error(omnipath_parse_resources(list(), license = "nonprofit"))
   expect_identical(calls, 0L)

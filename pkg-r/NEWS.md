@@ -1,4 +1,136 @@
-# bioclients (development version)
+# bioclients 0.2.1
+
+## All clients
+
+* This version fixes results that were wrong or incomplete with no error. Each
+  one was found by running real inputs against the live services. Where a
+  result gains information, it is in a new column at the end of the table or
+  in `detail`, and no column was renamed, removed or moved. In a batch table
+  `status` stays the last column, after any new one. Some calls that returned
+  a wrong answer now return `no_data` with the reason in `detail`.
+
+## ClinVar
+
+* `clinvar_classification()` returns the record of the variant an SPDI names.
+  The SPDI is searched in ClinVar's Canonical SPDI field, every record listed
+  is read (up to 500), and the one kept is the record of that variant alone,
+  so a haplotype or diplotype that holds the variant is skipped. It used the
+  text search, which reads an SPDI as loose words, so
+  `NC_000012.12:25245349:C:T` (KRAS G12D) returned G12A. When no record has
+  the SPDI the result is `no_data`: `detail` gives the number of other records
+  at the position and, for an insertion or a deletion, says that ClinVar
+  matches the canonical SPDI.
+* `clinvar_classification()` reads the titles of the records listed for an
+  HGVS name, with the transcript version ignored. The record titled with the
+  same change is returned: `NM_004333.6:c.1799T>A` returned BRAF L597Q, the
+  first record listed, and now returns V600E. When every record is titled on
+  that transcript with another change, the result is `no_data`, and `detail`
+  names the records and the version ClinVar titles them with:
+  `NM_000546.5:c.215C>G` returned a delins record. When the titles are on
+  another transcript, the first record is returned as before and `n_matches`
+  says how many matched. The same holds for a record ClinVar titles in repeat
+  notation, such as `c.1846AAG[2]`, which cannot be compared with a `del` or
+  `dup` name.
+* `clinvar_parse_record()` and `clinvar_classification()` give `NA` for
+  `last_evaluated` when ClinVar has no date. It was "1/01/01 00:00", ClinVar's
+  placeholder.
+
+## MyGene
+
+* `mygene_gene()` matches a symbol against the official symbol, the aliases
+  and the previous symbols, as `mygene_genes()` does. It used to search every
+  field, so `"GBA"` returned LOC106627981, `"p53"` returned PURPL and
+  `"insulin"` returned INS. Now `"GBA"` gives GBA1, `"p53"` gives TP53, and a
+  word that is no symbol, alias or identifier is `no_data`. An Ensembl gene
+  id, an Entrez id, a UniProt accession, a RefSeq id and an Ensembl transcript
+  or protein id are each looked up on their own field. A version on an Ensembl
+  or RefSeq id is dropped before the lookup, so `"NM_000546.5"`, a version
+  RefSeq has replaced, gives TP53. `"ENST00000269305.9"` now resolves too; it
+  was `no_data`.
+* `mygene_gene()` and `mygene_genes()` no longer pick a gene for an alias that
+  several genes share with the same score. `"PD1"` returned SPATA2, the first
+  of three tied hits. The single call is now `no_data` and `detail` names
+  PDCD1, SNCA and SPATA2. The batch row is `NA` with `status` `"no_data"`, and
+  the new column `candidate_symbols` holds `"PDCD1; SNCA; SPATA2"`.
+  `mygene_pick_hit()` returns `NULL` for such a tie.
+* `mygene_genes()` accepts a taxonomy id given as a number, such as `species =
+  9606`. MyGene answered it with HTTP 400.
+* `mygene_gene()` returns an error when MyGene answers a symbol lookup with a
+  body that is not a list of hits.
+* `mygene_gene()` and `mygene_genes()` gain the column `n_uniprot`, the number
+  of Swiss-Prot accessions MyGene lists for the gene. `uniprot` is still the
+  first of them, and the order carries no meaning. GNAS has four.
+
+## MyVariant
+
+* `myvariant_id()` writes a delins or a change of several bases as
+  `g.<start>_<end>delins<alt>`, the id MyVariant files the ClinVar record
+  under. BRAF V600K is `chr7:g.140753336_140753337delinsTT`. It was written
+  `chr7:g.140753336AC>TT`, which MyVariant does not have. A change with no
+  anchor base, such as `TTT` to `A`, was written as a deletion and is now a
+  delins.
+* `myvariant_variants()` reads the ClinVar data of a duplication. MyVariant
+  files it under `g.<pos>_<pos+1>dup`, so each insertion id goes out with that
+  id, and the dup record is used when its alleles spell the same insertion.
+  BRCA1 c.5266dup (`chr17:g.43057062_43057063insG`) had `clinvar_sig` `NA`.
+* `clinvar_sig` lists the distinct classifications of all the variant's RCV
+  records, most frequent first, joined with `"; "`. It was the first RCV, so
+  CFTR F508del read "risk factor" where 14 of 18 RCVs say "Pathogenic". A
+  variant with one RCV reads as before. A variant with several now holds a
+  joined list, so a test for equality with one value needs `grepl()` or a
+  split. `clinvar_classification()` gives ClinVar's own aggregate.
+* `myvariant_id()` returns `NA` for an allele that is not a run of bases, such
+  as the VCF alleles `*` and `<DEL>`.
+* `gene` is the gene name on the most transcripts. It was the first listed,
+  which can be a readthrough gene such as PMF1-BGLAP for PMF1.
+* The help of `myvariant_parse_record()` says that `revel`, `cadd`, `clinpred`
+  and `alphamissense` are dbNSFP rank scores.
+
+## ClinGen Allele Registry
+
+* `clingen_alleles()` reports `chrom`, `pos`, `ref` and `alt` as gnomAD writes
+  them, left-aligned and with the base before an insertion or a deletion. It
+  reported ClinGen's own coordinates, which put an indel at the right end of a
+  repeat: `NM_000492.4:c.1521_1523del` was `7`, `117559591`, `CTT`, `""` and
+  is now `7`, `117559590`, `ATCT`, `A`. An allele with no gnomAD record keeps
+  ClinGen's coordinates.
+* `clingen_alleles()` builds `myvariant_hg38` from the gnomAD locus of the
+  allele with `myvariant_id()`, which is the id MyVariant keeps its gnomAD and
+  ClinVar data under. It returned the first id ClinGen lists, which for an
+  indel in a repeat has no ClinVar data: `NM_000314.8:c.800del` gave
+  `chr10:g.87958018del` and now gives `chr10:g.87958013del`. An allele with no
+  gnomAD record gets the listed id with the lowest start position. A new
+  `myvariant_hg38_all` column holds every id ClinGen lists, joined with `;`,
+  and the built id after them when ClinGen does not list it.
+
+## VariantValidator
+
+* `variantvalidator_normalize()` returns `chrom`, `pos`, `ref` and `alt` on
+  the build asked for, and a new `assembly` column names that build. With
+  `build = "GRCh37"` it returned the GRCh38 position.
+* `variantvalidator_normalize()` takes a genomic description such as
+  `NC_000017.11:g.7676154G>C`. It asks VariantValidator for the MANE Select
+  transcript and returns one row per gene at the position. It returned
+  `no_data`, because VariantValidator answers HTTP 404 when all transcripts
+  are asked for a genomic description. A variant that only a MANE Plus
+  Clinical transcript covers comes back with its gene, no protein change and a
+  warning.
+* `variantvalidator_parse()` returns one row per record. It returned the first
+  record only.
+
+## ProtVar
+
+* `protvar_position()` reads the residue from the protein change and ignores
+  an accession in front of it. `"ENSP00000269305.4:p.Arg175His"` gave 269305
+  and now gives 175. A description that is not a protein change, such as
+  `"NM_000546.6:c.524G>A"`, returns `NA`. It returned 546.
+* `protvar_function()` and `protvar_population()` return `no_data` for an
+  isoform accession such as `"P04637-2"`, and `detail` names the canonical
+  accession. ProtVar has no data for an isoform, and `protvar_population()`
+  reported it as a residue with no known variant.
+* `protvar_function()` returns `no_data` for a position past the end of the
+  protein, and `detail` gives the length. It returned the function text for
+  any position. A position below 1 is `no_data` in both ProtVar functions.
 
 ## VEP
 
@@ -10,6 +142,304 @@
   `vep_variants()` and `vep_variants_all()` then reported the wrong gene and a
   milder consequence. The order is the one in the Ensembl consequence table,
   and a tie keeps the first transcript listed.
+* `vep_variants()` and `vep_variants_all()` report a MANE Plus Clinical
+  transcript when the variant lies outside the coding sequence of the MANE
+  Select transcript and the MANE Plus Clinical consequence is more severe, and
+  the row has a new `mane_plus_clinical` column. 9-21994300-A-T, in exon 1
+  beta of CDKN2A, was `upstream_gene_variant` of CDKN2B-AS1 and is now CDKN2A
+  `missense_variant`; a KRAS exon 4A variant was `intron_variant` and is now
+  `stop_gained`; SCN5A 3-38579495-G-A was `splice_region_variant` and is now
+  `stop_gained`. A variant that is coding on MANE Select stays there.
+* `vep_region()` sends the mitochondrion as `MT` when it is written `M` or
+  `chrM`. VEP answered `intergenic_variant` for `chrM` before. The `key`
+  column keeps the caller's form.
+* `vep_variants()` and `vep_variants_all()` take `assembly`: `"GRCh38"` (the
+  default) or `"GRCh37"`, also as `"hg38"` and `"hg19"`, in any case. A GRCh37
+  position was always read as GRCh38 before. On GRCh37 the row reports the
+  canonical transcript among those with the most severe consequence, and a
+  variant written `chrM` or `M` is not sent, because the `chrM` of UCSC hg19
+  is another mitochondrial sequence than Ensembl's `MT`.
+* `vep_variants()` and `vep_variants_all()` say in `detail` how many variants
+  VEP gave no result for, including an allele of `*`, and `vep_variants_all()`
+  gives those rows the status `"no_data"` and also counts the rows of a failed
+  chunk in `detail`. They were rows of `NA` with status `"ok"` and no `detail`
+  before.
+* `vep_parse_element()` fills `revel` from another transcript of the same gene
+  with the same amino acid change when the reported transcript has no score
+  (BRAF V600E was `NA`), and turns the `"?"` consequence of an unreadable
+  allele into `NA`.
+
+## Ensembl
+
+* `ensembl_vep_id()` returns `allele_string`, and its `consequences` table has
+  a `variant_allele` column, so each row says which allele of the rsID it is
+  for. When an rsID sits at several locations, the record on a reference
+  chromosome is used and not the first one. A `most_severe` of `"?"` is now
+  `NA`.
+* `ensembl_gene_model()` drops the version from a gene id
+  (`ENSG00000157764.14` was an error) and answers a transcript id with
+  `no_data` and the reason, without a request.
+
+## gnomAD
+
+* `gnomad_frequencies()` and `gnomad_frequency_by_id()` return `no_data` with
+  a reason for a mitochondrial id, which gnomAD keeps in a separate table. It
+  was a row of `NA` with status `"ok"` before.
+* `gnomad_parse_populations()` keeps the `oth` group that the `gnomad_r2`
+  datasets, `gnomad_r3` and `exac` send, labelled "Other". It was dropped
+  before.
+* `gnomad_frequency_by_id()` trims spaces from its id, and
+  `gnomad_constraints()` sends a repeated symbol once.
+
+## PanelApp
+
+* `panelapp_panel()` and `panelapp_parse_panel()` return the STR and region
+  entries of a panel after its genes, with the new columns `entity_type` and
+  `entity_name`. Only gene entries were read before, so on panel 263 C9orf72
+  and AR looked red and NOP56 was missing, while their STR entries are green.
+  A filter on `level` alone now also keeps STR and region rows, and a gene can
+  appear once as a gene and once as an STR: add `entity_type == "gene"` to
+  keep gene rows only.
+* `panelapp_panel()` gains `panel_id` and `panel_name`, which name the child
+  panel of each row of a super panel such as 486. They are `NA` on other
+  panels.
+* `panelapp_panel()` gives `level` `"grey"` for a confidence of 0, which
+  PanelApp shows as "No list". It was `NA`.
+
+## JensenLab DISEASES
+
+* `diseases_channel()` and `diseases_gene_associations()` set `detail` when
+  DISEASES has more rows than `limit`. The list was cut at 300 rows with no
+  sign before.
+* `diseases_channel()` returns one row per gene. The Knowledge channel sends a
+  row per source, so a gene could appear several times. The highest score is
+  kept, and the new column `sources` names the sources.
+* `diseases_channel()` and `diseases_gene_associations()` trim the id and
+  write its prefix in upper case, so `"doid:162"` works. It was `no_data`.
+  More than one id is now a clear argument error.
+
+## IMPC
+
+* `impc_mouse_ortholog()` returns every mouse ortholog of a human gene, one
+  row each. It returned the first one only, so a gene such as CES1, with eight
+  orthologs, showed one.
+* `impc_gene_phenotypes()` returns the significant phenotypes of all the mouse
+  orthologs of a gene from one query, and the `phenotypes` table has new `mgi`
+  and `marker_symbol` columns, at the end, that name the mouse gene of each
+  row. It asked for the first ortholog only, so CES1 was `no_data` while four
+  of its orthologs have phenotypes. For a gene with several orthologs, `mgi`,
+  `marker_symbol` and `source_url` in `data` have one value per ortholog.
+* `impc_parse_phenotypes()` lists every zygosity and allele a term was seen
+  with in `zygosity`, `allele` and `allele_symbol`, joined with `"; "`. It
+  kept the values of the first document only.
+
+## Monarch
+
+* `monarch_parse_associations()` has a new last column, `negated`, `TRUE` for
+  an association that says a thing is absent, such as a phenotype excluded in
+  a disease. The field was dropped, so an excluded phenotype read as one the
+  disease has. `monarch_associations()` and `monarch_gene_phenotypes()` return
+  the column.
+* `monarch_associations()` says in `detail` how many associations were read
+  and how many Monarch holds when it holds more than `limit`, and a new
+  `max_pages` argument reads further pages. The default, `max_pages = 1`,
+  returns the first `limit` rows as before. A result that stopped at 200 rows
+  gave no sign that more existed. A `limit` outside 1 to 500, Monarch's page
+  maximum, is now an error.
+
+## Open Targets
+
+* `opentargets_gene_diseases()`, `opentargets_drugs()` and `opentargets_pgx()`
+  accept a lower-case Ensembl gene id. It was `no_data`.
+* `opentargets_gene_diseases()`, `opentargets_disease_targets()`,
+  `opentargets_drugs()` and `opentargets_pgx()` say in `detail` that an id is
+  not known to Open Targets when it answers with no target or disease. An
+  unknown or obsolete id read the same as a known one with no rows.
+* `opentargets_gene_diseases()` and `opentargets_disease_targets()` give the
+  rows read and the number Open Targets holds in `detail` when it holds more
+  than `size`, and refuse a `size` outside 1 to 3000, the most Open Targets
+  sends in one answer. The count was dropped, and a larger `size` came back as
+  a query error.
+
+## HPO
+
+* `hpo_search()` gives the terms read and the number matched in `detail` when
+  more matched, and sends a `limit` above 100 as 100, the most HPO sends for
+  one search. The total was dropped, and a larger `limit` returned 100 terms
+  with no sign that more matched. A `limit` below 1 is now an error.
+
+## Reactome
+
+* `reactome_pathways()` returns pathways for a gene symbol again. Reactome
+  removed its HGNC cross-references, so every gene came back as `no_data`. The
+  symbol is now looked up through Reactome's GeneCards cross-reference, which
+  holds the approved symbol.
+* `reactome_pathways()` sends the symbol as written and no longer upper-cases
+  it, so `"C2orf49"` is found. A symbol that finds nothing is asked once more
+  in its approved form, so `"nf1"`, `"C2ORF49"` and `"c2orf49"` are found too.
+* `reactome_pathways()` also accepts a UniProt accession, an Ensembl gene id
+  or an Entrez gene id in `symbol`. A version or an isoform suffix is dropped.
+  An answer found through Reactome's UniProt mapping says so in `detail`,
+  because that mapping also matches older gene names, and a name such as
+  `"B3GNT1"` can return the pathways of more than one gene.
+
+## AlphaFold
+
+* `alphafold_model()` returns the model built for the accession asked for. For
+  a protein with models for some isoforms and none for the canonical sequence,
+  such as NF1 (`"P21359"`), it returned the first isoform's model under the
+  canonical accession. That is now `no_data`, and `detail` names the isoforms
+  that have a model. An isoform accession such as `"P21359-5"` returns that
+  isoform's model.
+* `alphafold_model()` and `alphafold_parse_model()` gain two columns:
+  `uniprot_accession`, the accession of the model, and `sequence_length`, its
+  number of residues.
+
+## GTEx and HPA
+
+* `gtex_median_expression()` no longer takes the first gene id when GTEx lists
+  several for one symbol. It asks them one at a time, protein-coding genes
+  first, and uses the first id with a median above zero. `"ELFN2"` returned
+  the overlapping non-coding gene and `"MATR3"` was `no_data`. At most 5 ids
+  are asked, an `_PAR_Y` id is not asked when its base id is listed, and
+  `detail` names the id used and the ids not used.
+* `gtex_gene_reference()` says in `detail` how many gene ids GTEx lists when a
+  name has more than one page holds, as for `"Y_RNA"` with 756. The first page
+  is returned.
+* `gtex_gene_reference()` and `gtex_median_expression()` accept a versioned
+  Ensembl gene id such as `"ENSG00000141510.17"`. It was `no_data` before.
+* `gtex_gene_reference()` says in `detail` that GTEx v8 uses the 2017 gene
+  names of GENCODE v26 when a symbol is not found, as for `"SEPTIN9"`.
+* `hpa_gene()` accepts a versioned Ensembl gene id such as
+  `"ENSG00000141510.17"`. It was `no_data` before.
+
+## QuickGO
+
+* `quickgo_annotations()` and `quickgo_parse_annotations()` have two new
+  columns, `qualifier` and `negated`. A term QuickGO annotates only with a NOT
+  qualifier, which says the gene product does not have the function, has
+  `negated = TRUE`. It was listed like a positive annotation (O00182 has six
+  such terms).
+* `quickgo_annotations()` lists every distinct evidence code and reference of
+  a term in `evidence` and `reference`, joined with `"; "`, experimental codes
+  first. It kept the first line QuickGO sent, so a term with an experimental
+  line could show `IBA` or `IEA`. A term with several lines now holds a joined
+  list such as `"IDA; IBA"`, so code that tests `evidence` for equality with
+  one code needs `grepl()`.
+
+## Pharos
+
+* `pharos_targets()` and `pharos_target()` report the highest development
+  level over all targets of a symbol, and the new `n_targets` column gives the
+  count. They took the first target Pharos listed, so HLA-A, which names 21
+  targets, read `Tdark` where one target is `Tclin`.
+
+## STRING
+
+* `string_partners()` and `string_parse_partners()` have a new last column,
+  `matched`, with STRING's own name for the protein the partners belong to.
+  STRING answers a name it does not hold with its closest match, which is
+  often an older or newer symbol of the same gene (`GBA1` gives GBA) and can
+  be another gene (`TERC` gives the partners of GAR1). When `matched` differs
+  from the input, `detail` now says which protein the rows belong to. A STRING
+  id, an Ensembl id or a UniProt accession is resolved as before, with no
+  note. A gene name shaped like a UniProt accession, such as `B3GNT1`, is read
+  as one, and a name of the form `C6orf8` is always read as a name.
+* `string_partners()` and `string_network()` have a new argument, `strict`.
+  With `strict = TRUE`, `string_partners()` returns `no_data` for a name
+  STRING matched to a protein with another name, and `string_network()` leaves
+  such an input out of `queried` and drops the edges of its protein unless
+  that protein was itself queried. `detail` names the input and the protein.
+  The default, `FALSE`, keeps the results of 0.2.0. `strict` is for gene
+  symbols: a RefSeq id, an Entrez id or a locus name of another species is
+  treated as a name STRING does not hold.
+* `string_network()` names in `detail` every input STRING matched to a protein
+  with another name, as in `TERC (GAR1)`, and every input it has no match for.
+  With `reconcile = TRUE` the identifier map is now read also when there are
+  no edges, since that is where an unknown symbol reads as a gene with no
+  partners. A STRING name that is itself one of the inputs is never renamed to
+  another input: for `GAR1`, `TERC` and `DKC1` the edges of GAR1 stay GAR1,
+  where they were labelled TERC. The identifier map is asked at most three
+  times, and an input it gave no answer for, or whose request failed, is named
+  in `detail` as not checked.
+
+## DGIdb
+
+* `dgidb_genes()` and `dgidb_gene()` find genes DGIdb names with a lower-case
+  letter, such as C9orf72. They were rows of `NA`, as if DGIdb did not have
+  the gene. Symbols the list query misses are looked up by name, 500 to a
+  request, and one more request reads the interactions of the genes found.
+
+## UniProt
+
+* `uniprot_features()` returns `no_data` for an isoform accession the Proteins
+  API has no features for, and `detail` names the canonical accession. It
+  returned `ok` with zero rows.
+* `uniprot_diseases()` returns `no_data` with a reason for an isoform
+  accession (it names the entry to ask for) and for an inactive entry (it
+  gives UniProt's reason and the accessions that replaced it). Both said
+  "UniProt curates no disease involvement".
+* `uniprot_diseases()` and `uniprot_parse_diseases()` read `causal` from the
+  first sentence of the disease note. A "caused by" later in the note set it
+  to `TRUE` on 7 of 7,336 human disease rows, such as asthma for Q6P3S1.
+
+## GWAS Catalog
+
+* `gwas_associations()` no longer fails when associations with equal p-values
+  sit at a page edge. A read of every association now asks for the pages in
+  the Catalog's own order and sorts the rows by `neg_log10_p`, so it holds
+  each association once. In such a read, rows with equal p-values come in the
+  Catalog's own order, newest association first, and a read of N pages, when N
+  is more than 1, makes N + 1 requests. A read that `max_pages` stops keeps
+  one copy of a repeated association and says in `detail` how many tied
+  associations may be missing. Before, `gwas_associations(rsid = "rs7412")`
+  returned an error on every call, with advice to reset the cache that did not
+  help.
+* The help of `gwas_parse_associations()` says that `location` and
+  `mapped_genes` are not in the order of `rsid` on a row with several SNPs.
+
+## PubTator3
+
+* `pubtator_gene_literature()` looks a symbol up in PubTator's entity list and
+  searches the id of the gene with that name, so `HLA-B` and `NKX2-1` return
+  their counts. Before, they returned 0 with status `ok`. A symbol PubTator
+  has no gene for, such as an alias or `MT-CO1`, is now `no_data` with a
+  `detail` that points to the Entrez id.
+* `pubtator_entity()` and `pubtator_gene_literature()` write a numeric Entrez
+  id in full, so `100000` is `@GENE_100000`. Before, it fell back to the
+  symbol. A value that is no id, such as `0`, `-1` or `7157.5`, is ignored and
+  the symbol is used. The help says that a symbol count covers every species
+  and an Entrez count covers one gene, and that a symbol call sends two
+  requests, so a long loop should pass `throttle` or use Entrez ids.
+
+## Europe PMC
+
+* `europepmc_search()` gains `sort = c("relevance", "date")`. The default
+  keeps Europe PMC's relevance order, as before. `"date"` orders by print
+  publication date, newest first, and that date can be ahead of today. The
+  help said rows came newest first, which was not so, and now states the
+  order.
+* `europepmc_search()` checks `limit`, which has to be a whole number from 1
+  to 1000, given as a number or as text that reads as one. Before, a `limit`
+  of 0 or above 1000 returned `ok` with two rows of `NA`.
+* `europepmc_search()` and `europepmc_count()` return an error when Europe PMC
+  sends an error message in the body.
+* `europepmc_parse_results()` returns `title` as plain text. HTML entities are
+  decoded (numeric ones, the quotes and dashes, `&nbsp;`, `&hellip;`, `&deg;`,
+  `&plusmn;`, `&times;`, `&micro;` and the Greek letters), inline tags such as
+  `<i>` and `<sub>` are removed, and a power of ten is written with a caret,
+  so `10<sup>7</sup>` reads `10^7`. A named body with no result list returns
+  `NULL`. Before, such a body gave one row of `NA` for each field.
+
+## OmniPath
+
+* `omnipath_interactions()` gains `complexes = FALSE`. With `TRUE` it also
+  returns the directed edges of the complexes that hold a gene, with the
+  licence filter applied, and `within = TRUE` keeps a complex when every
+  member is in the set. OmniPath finds complexes by UniProt accession, so a
+  subunit that only acts inside a complex has to be given as its accession.
+  `detail` names any symbol whose complexes were left out. The help states
+  that these edges are left out by default.
 
 # bioclients 0.2.0
 

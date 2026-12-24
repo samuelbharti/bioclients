@@ -12,7 +12,8 @@ mygene_pick_hit(hits, token)
 \item{token}{The identifier that was queried.}
 }
 \value{
-One hit record, or \code{NULL} when \code{hits} is empty.
+One hit record. \code{NULL} when \code{hits} is empty, or when several hits
+tie for the best score and none has \code{token} as its symbol.
 }
 \description{
 MyGene's \verb{_score} can rank a fuzzy alias or retired match to a different
@@ -24,6 +25,12 @@ top-scored hit therefore returns the wrong gene, silently.
 So a hit whose official symbol equals the token wins, case-insensitively.
 Only when none does, as for an alias such as \code{"p53"}, does MyGene's own
 best-scored hit get used.
+
+An alias can belong to several genes. \code{"PD1"} is an alias of PDCD1, SNCA and
+SPATA2, and MyGene gives the three the same \verb{_score}, in an order that
+changes between requests. When no hit has the token as its symbol and two or
+more hits share the best score, no hit is picked and the result is \code{NULL}.
+Hits with no \verb{_score} cannot be compared, and the first one is used.
 
 It is exported so a caller assembling its own hits can apply the same rule.
 }

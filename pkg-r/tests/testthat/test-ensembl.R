@@ -20,6 +20,91 @@ test_that("the SIFT and PolyPhen calls come through", {
   expect_identical(out$polyphen[1], "possibly_damaging")
 })
 
+# --- Trap: an rsID covers several alleles ------------------------------------
+
+test_that("each consequence row says which allele it is for", {
+  # rs113488022 is A/C/G/T, and Ensembl lists every transcript once per
+  # alternate allele. The reply is trimmed to two transcripts.
+  body <- read_fixture("ensembl_vep_rs113488022_alleles.json")
+  out <- ensembl_parse_vep(body[[1]])
+
+  expect_identical(out$allele_string, "A/C/G/T")
+  expect_identical(nrow(out$consequences), 6L)
+  expect_identical(
+    out$consequences$variant_allele,
+    rep(c("C", "G", "T"), 2)
+  )
+  # One allele of one transcript is one row.
+  braf_t <- out$consequences[
+    out$consequences$transcript == "ENST00000646891" &
+      out$consequences$variant_allele == "T",
+  ]
+  expect_identical(nrow(braf_t), 1L)
+  expect_identical(braf_t$consequence, "missense_variant")
+})
+
+test_that("a record with no allele fields gives NA for them", {
+  out <- ensembl_parse_vep(list(
+    most_severe_consequence = "missense_variant",
+    transcript_consequences = list(list(transcript_id = "ENST1"))
+  ))
+
+  expect_true(is.na(out$allele_string))
+  expect_true(is.na(out$consequences$variant_allele))
+})
+
+test_that("a most severe consequence of ? is NA", {
+  # The reply for the COSMIC id COSV56056643: no alleles Ensembl can read, a
+  # consequence of "?" and no transcripts.
+  body <- read_fixture("ensembl_vep_cosv56056643.json")
+  expect_identical(body[[1]]$most_severe_consequence, "?")
+
+  out <- ensembl_parse_vep(body[[1]])
+  expect_true(is.na(out$most_severe))
+  expect_identical(out$allele_string, "COSMIC_MUTATION")
+  expect_null(out$consequences)
+})
+
+# --- Trap: an rsID sits at several locations ---------------------------------
+
+test_that("the record on a reference chromosome is used, wherever it is listed", {
+  # rs9264942 is on chromosome 6 and on alternate MHC haplotypes. The reply is
+  # trimmed to chromosome 6 and two of the haplotypes. The DBB haplotype has
+  # the alleles the other way round and another consequence.
+  body <- read_fixture("ensembl_vep_rs9264942.json")
+  regions <- vapply(body, function(record) record$seq_region_name, character(1))
+  expect_identical(
+    regions,
+    c("6", "HSCHR6_MHC_COX_CTG1", "HSCHR6_MHC_DBB_CTG1")
+  )
+
+  expect_identical(ensembl_first_record(body)$seq_region_name, "6")
+  # The order of the records is not promised.
+  expect_identical(ensembl_first_record(rev(body))$seq_region_name, "6")
+  # With no record on a reference chromosome, the first one is used.
+  expect_identical(
+    ensembl_first_record(body[2:3])$seq_region_name,
+    "HSCHR6_MHC_COX_CTG1"
+  )
+})
+
+test_that("ensembl_vep_id reports the reference location of an MHC rsID", {
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  body <- rev(read_fixture("ensembl_vep_rs9264942.json"))
+  expect_identical(body[[1]]$seq_region_name, "HSCHR6_MHC_DBB_CTG1")
+  httr2::local_mocked_responses(function(req) {
+    mock_json(jsonlite::toJSON(body, auto_unbox = TRUE))
+  })
+
+  out <- biohttp::body_or_null(ensembl_vep_id("rs9264942"))
+
+  expect_identical(out$allele_string, "T/C")
+  expect_identical(out$most_severe, "intron_variant")
+  expect_identical(nrow(out$consequences), 3L)
+  expect_identical(unique(out$consequences$variant_allele), "C")
+})
+
 # --- Every biotype is returned -----------------------------------------------
 
 test_that("non-coding transcripts are kept, with their biotype", {
@@ -201,6 +286,66 @@ test_that("the variant id goes into the VEP path", {
   ensembl_vep_id("rs113488022")
 
   expect_match(url, "vep/human/id/rs113488022", fixed = TRUE)
+})
+
+test_that("the version of a gene id is dropped before the lookup", {
+  # Ensembl answers lookup/id/ENSG00000157764.14 with HTTP 400.
+  reset_transport()
+  urls <- character()
+  httr2::local_mocked_responses(function(req) {
+    urls <<- c(urls, req$url)
+    mock_json('{"Transcript":[]}')
+  })
+
+  ensembl_gene_model("ENSG00000157764.14")
+  ensembl_gene_model(" ENSMUSG00000059552.14 ")
+
+  expect_match(urls[[1]], "lookup/id/ENSG00000157764?", fixed = TRUE)
+  expect_match(urls[[2]], "lookup/id/ENSMUSG00000059552?", fixed = TRUE)
+})
+
+test_that("a transcript id is no_data with the reason and is never sent", {
+  # Ensembl answers a transcript id with a transcript record, which has no
+  # Transcript array, so the model came out empty with no reason given.
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json('{"Transcript":[]}')
+  })
+
+  for (id in c("ENST00000646891", "ENST00000646891.2")) {
+    res <- ensembl_gene_model(id)
+    expect_identical(res$status, "no_data")
+    expect_match(res$detail, "has to be an Ensembl gene id", fixed = TRUE)
+    expect_match(res$detail, paste(id, "is a transcript id"), fixed = TRUE)
+  }
+  expect_false(called)
+})
+
+test_that("a gene tree id is not called a transcript id", {
+  # ENSGT00390000000000 is a gene tree id. Only ENST and digits is read as a
+  # transcript id. Every id here is no_data and is never sent.
+  reset_transport()
+  called <- FALSE
+  httr2::local_mocked_responses(function(req) {
+    called <<- TRUE
+    mock_json('{"Transcript":[]}')
+  })
+
+  for (id in c(
+    "ENSGT00390000000000",
+    "ENSMUST00000002487",
+    "ENSP00000419060"
+  )) {
+    res <- ensembl_gene_model(id)
+    expect_identical(res$status, "no_data")
+    expect_identical(
+      res$detail,
+      "an Ensembl gene id is required for the gene model"
+    )
+  }
+  expect_false(called)
 })
 
 test_that("a malformed id never reaches the network", {

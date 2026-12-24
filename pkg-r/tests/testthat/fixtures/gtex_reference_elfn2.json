@@ -1,0 +1,24 @@
+{
+  "data": [
+    {
+      "geneSymbol": "ELFN2",
+      "gencodeId": "ENSG00000243902.6",
+      "entrezGeneId": 114794,
+      "chromosome": "chr22",
+      "geneType": "sense overlapping"
+    },
+    {
+      "geneSymbol": "ELFN2",
+      "gencodeId": "ENSG00000166897.14",
+      "entrezGeneId": 114794,
+      "chromosome": "chr22",
+      "geneType": "protein coding"
+    }
+  ],
+  "paging_info": {
+    "numberOfPages": 1,
+    "page": 0,
+    "maxItemsPerPage": 250,
+    "totalNumberOfItems": 2
+  }
+}

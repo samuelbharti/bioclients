@@ -8,6 +8,7 @@ omnipath_interactions(
   genes,
   within = FALSE,
   license = c("commercial", "academic"),
+  complexes = FALSE,
   ...
 )
 }
@@ -20,11 +21,16 @@ are two genes each.}
 \item{within}{\code{FALSE}, the default, returns every edge with at least one
 end among \code{genes}. \code{TRUE} keeps only the edges whose source and target
 are both among \code{genes}, matched by accession or by symbol. A complex end
-is never among \code{genes}.}
+is never among \code{genes}, unless \code{complexes = TRUE}: then a complex is
+among them when every one of its members is.}
 
 \item{license}{\code{"commercial"}, the default, keeps the resources whose
 licence allows commercial use. \code{"academic"} also keeps those that allow
 academic or non-profit use only. See the Licence section.}
+
+\item{complexes}{\code{FALSE}, the default, leaves out the edges where a gene
+takes part as a member of a complex. \code{TRUE} reads them too. See the
+Complexes section.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle} or
 \code{timeout}.}
@@ -35,7 +41,9 @@ A biohttp envelope whose \code{data} is the tibble described in
 given, when OmniPath has no edge for them, or when no edge it has gets
 its direction from a resource the licence level allows. An error when
 the licence table cannot be read or the edges come without their
-evidence, since the filter could not run.
+evidence, since the filter could not run. With \code{complexes = TRUE}, an
+error when the complex list or the edges of the complexes cannot be
+read, and \code{detail} names any symbol whose complexes were left out.
 }
 \description{
 Who acts on whom, and whether the effect is stimulation or inhibition, for
@@ -47,6 +55,34 @@ direction or sign; this gives the direction and the sign.
 The edges come from OmniPath's default \code{omnipath} dataset, human only.
 Only directed edges are returned.
 }
+\section{Complexes}{
+
+An end of an edge can be a protein complex. OmniPath matches a gene to an
+end only when the end is that one protein, so by default the result has
+no edge where the gene acts, or is acted on, as a member of a complex.
+ITGB1 has 295 such edges, all of them left out. An edge between the gene
+itself and a complex it is not part of is returned either way.
+
+\code{complexes = TRUE} adds them. The client asks OmniPath's \verb{/complexes} for
+the complexes that hold each gene, then asks for the directed edges of
+those complexes, and puts them through the same licence filter. For one
+gene this is two more requests: one for its complexes and one for their
+edges. It is one more when the gene is in no complex, and none when no
+accession is known for it. A long list or a gene in many complexes takes
+more, since the genes go to \verb{/complexes} 200 at a time and a request for
+edges holds about 6000 characters of complex ids.
+
+Three limits apply. \verb{/complexes} takes UniProt accessions only. For a
+symbol, the client uses the accession OmniPath shows on the symbol's
+single-protein edges. A symbol with no such edge has its complexes left
+out, and \code{detail} names it: give the accession for that gene. A subunit
+that only acts inside a complex is such a gene. A complex
+that has an edge and is missing from \verb{/complexes} is not found, which
+was the case for 4 of 1029 complexes in December 2026. And on a complex
+end, the accessions and the symbols are each in alphabetical order, so
+the nth symbol does not belong to the nth accession.
+}
+
 \section{Licence}{
 
 OmniPath does not put its own licence on the data it serves: each record
@@ -115,6 +151,7 @@ biohttp::body_or_null(omnipath_interactions(c("TP53", "MDM2")))
 biohttp::body_or_null(
   omnipath_interactions(c("TP53", "MDM2", "CDKN2A"), within = TRUE)
 )
+biohttp::body_or_null(omnipath_interactions("GFRA1", complexes = TRUE))
 }
 
 }

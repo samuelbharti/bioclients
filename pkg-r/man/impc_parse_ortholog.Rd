@@ -10,9 +10,10 @@ impc_parse_ortholog(body)
 \item{body}{A parsed IMPC \code{gene/select} response.}
 }
 \value{
-A one-row tibble of \code{mgi} and \code{marker_symbol}. \code{NULL} when the gene
-has no IMPC mouse ortholog, which includes a document carrying no usable
-accession.
+A tibble of \code{mgi} and \code{marker_symbol}, one row per mouse ortholog,
+in the order IMPC sent them. Most human genes have one. \code{NULL} when the
+gene has no IMPC mouse ortholog. A document with no usable accession is
+left out.
 }
 \description{
 Needs no network.

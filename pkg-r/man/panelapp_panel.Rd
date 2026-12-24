@@ -2,7 +2,7 @@
 % Please edit documentation in R/panelapp.R
 \name{panelapp_panel}
 \alias{panelapp_panel}
-\title{The genes on one PanelApp panel}
+\title{The genes, STRs and regions on one PanelApp panel}
 \usage{
 panelapp_panel(panel_id, ...)
 }
@@ -16,7 +16,10 @@ A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=panelapp_parse_panel]{panelapp_parse_panel()}}.
 }
 \description{
-The genes on one PanelApp panel
+The result has a row for each gene, each short tandem repeat (STR) and each
+region the panel rates. The rating of a gene can sit on its STR entry and
+not on its gene entry, so filter on \code{entity_type} only when the gene entries
+are all that is wanted. See \code{\link[=panelapp_parse_panel]{panelapp_parse_panel()}}.
 }
 \examples{
 \donttest{

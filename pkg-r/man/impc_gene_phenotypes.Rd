@@ -14,15 +14,27 @@ impc_gene_phenotypes(symbol, ...)
 \value{
 A biohttp envelope whose \code{data} is a list of \code{mgi}, \code{marker_symbol},
 \code{phenotypes} (the tibble from \code{\link[=impc_parse_phenotypes]{impc_parse_phenotypes()}}), and \code{source_url}.
+\code{mgi}, \code{marker_symbol} and \code{source_url} have one value per mouse ortholog,
+which is one value for most genes. They list every ortholog, with or
+without a phenotype.
 }
 \description{
-Resolves the mouse ortholog first, then queries the phenotype core by its MGI
-accession, because the phenotype core has no human symbol field.
+Resolves the mouse orthologs first, then queries the phenotype core by
+their MGI accessions, because the phenotype core has no human symbol field.
 }
 \details{
+A human gene with several mouse orthologs gets the phenotypes of all of
+them from one query. \code{"CES1"} has eight orthologs, and the knockouts of
+four of them have significant phenotypes. The \code{mgi} and \code{marker_symbol}
+columns of \code{phenotypes} say which mouse gene a row is for.
+
 A gene IMPC never phenotyped and a gene phenotyped with no significant
 abnormality both come back with zero associations, and the response does not
 distinguish them. Both are \code{no_data}, never a count of 0.
+
+IMPC is asked for up to 500 documents per mouse ortholog. If it holds more,
+the result stays \code{ok} and \code{detail} gives the number of documents read and
+the number IMPC holds.
 }
 \examples{
 \donttest{

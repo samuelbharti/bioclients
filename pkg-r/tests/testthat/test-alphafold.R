@@ -98,3 +98,99 @@ test_that("a blank accession is no_data and never reaches the network", {
   expect_identical(alphafold_model("")$status, "no_data")
   expect_identical(alphafold_model("///")$status, "no_data")
 })
+
+# --- One record per isoform ---------------------------------------------------
+# The API answers a canonical accession with one record per isoform that has a
+# model. The canonical record is one of them only when it has a model itself.
+
+test_that("the record of the accession asked for is the one returned", {
+  body <- read_fixture("alphafold_p04637.json")
+
+  canonical <- alphafold_parse_model(body, "P04637")
+  isoform <- alphafold_parse_model(body, "P04637-2")
+
+  expect_match(canonical$pdb_url, "AF-P04637-F1", fixed = TRUE)
+  expect_identical(canonical$uniprot_accession, "P04637")
+  expect_equal(canonical$sequence_length, 393)
+  expect_match(isoform$pdb_url, "AF-P04637-2-F1", fixed = TRUE)
+  expect_identical(isoform$uniprot_accession, "P04637-2")
+  expect_equal(isoform$sequence_length, 341)
+  expect_equal(isoform$mean_plddt, 76.94)
+})
+
+test_that("an isoform model is not returned for the canonical accession", {
+  # P21359 is 2839 residues and has no model. Its isoforms 3, 4 and 5 do.
+  body <- read_fixture("alphafold_p21359.json")
+
+  expect_null(alphafold_parse_model(body, "P21359"))
+  expect_equal(alphafold_parse_model(body, "P21359-4")$sequence_length, 1598)
+})
+
+test_that("the recorded model carries its accession and its length", {
+  out <- alphafold_parse_model(read_fixture("alphafold_p15056.json"), "P15056")
+
+  expect_identical(out$uniprot_accession, "P15056")
+  expect_equal(out$sequence_length, 766)
+})
+
+test_that("a record with no accession or sequence gives NA in the new columns", {
+  body <- list(pdbUrl = "https://example.org/x.pdb", latestVersion = 4)
+  out <- alphafold_parse_model(body, "P00000")
+
+  expect_identical(out$uniprot_accession, NA_character_)
+  expect_identical(out$sequence_length, NA_real_)
+})
+
+test_that("the length is read from the residue range when no sequence is sent", {
+  body <- list(list(
+    pdbUrl = "https://example.org/x.pdb",
+    uniprotAccession = "P00000",
+    sequenceStart = 1,
+    sequenceEnd = 120
+  ))
+
+  expect_equal(alphafold_parse_model(body, "P00000")$sequence_length, 120)
+})
+
+test_that("a canonical accession with isoform models only is no_data", {
+  reset_transport()
+  fixture <- paste(
+    readLines(
+      testthat::test_path("fixtures", "alphafold_p21359.json"),
+      warn = FALSE
+    ),
+    collapse = ""
+  )
+  httr2::local_mocked_responses(function(req) mock_json(fixture))
+
+  res <- alphafold_model("P21359")
+
+  expect_identical(res$status, "no_data")
+  expect_match(res$detail, "no AlphaFold model for P21359", fixed = TRUE)
+  # The isoforms that do have a model are named, so the caller can ask for one.
+  expect_match(
+    res$detail,
+    "Isoforms with a model: P21359-5, P21359-4, P21359-3",
+    fixed = TRUE
+  )
+})
+
+test_that("an isoform accession returns the model of that isoform", {
+  reset_transport()
+  fixture <- paste(
+    readLines(
+      testthat::test_path("fixtures", "alphafold_p21359.json"),
+      warn = FALSE
+    ),
+    collapse = ""
+  )
+  httr2::local_mocked_responses(function(req) mock_json(fixture))
+
+  res <- alphafold_model("P21359-3")
+
+  expect_true(res$ok)
+  expect_identical(res$data$accession, "P21359-3")
+  expect_identical(res$data$uniprot_accession, "P21359-3")
+  expect_match(res$data$pdb_url, "AF-P21359-3-F1", fixed = TRUE)
+  expect_equal(res$data$sequence_length, 551)
+})

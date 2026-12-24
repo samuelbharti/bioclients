@@ -7,19 +7,31 @@
 dgidb_genes(symbols, ...)
 }
 \arguments{
-\item{symbols}{Gene symbols.}
+\item{symbols}{Gene symbols, in any case.}
 
 \item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}}, for example \code{throttle}.}
 }
 \value{
 A biohttp envelope whose \code{data} is a tibble with one row per entry in
 \code{symbols}, in the same order. See \code{\link[=dgidb_parse_genes]{dgidb_parse_genes()}} for the columns and
-for why an unknown gene is \code{NA} instead of \code{0}.
+for why an unknown gene is \code{NA} instead of \code{0}. \code{symbol} is the input in
+upper case, also for a gene DGIdb names with a lower-case letter.
 }
 \description{
 One request for the whole list, because DGIdb's \code{genes} query already takes an
 array.
 }
+\section{Gene names with a lower-case letter}{
+
+DGIdb's list query does not find a gene whose name it stores with a
+lower-case letter, such as C9orf72, in either case. So every symbol the
+list did not find is looked up again by its single name, 500 symbols to a
+request, and one more request reads the interactions of the genes found
+that way. A list DGIdb finds in full costs one request. When one of the
+extra requests fails, the whole call fails with that request's envelope,
+because the rows would otherwise read as genes DGIdb does not have.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(dgidb_genes(c("NF1", "BRAF")))

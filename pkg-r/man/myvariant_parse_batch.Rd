@@ -26,6 +26,17 @@ failing. Such rows come back as \code{NA} instead of being dropped, so a caller
 zipping by position stays aligned.
 }
 
+\section{Duplications}{
+
+MyVariant files the ClinVar record of a duplication under
+\verb{g.<pos>_<pos+1>dup}, and \code{\link[=myvariant_id]{myvariant_id()}} writes the same variant as an
+insertion. When \code{body} holds the dup record of an insertion in \code{ids}, and
+the record's ClinVar alleles (\code{clinvar.ref} and \code{clinvar.alt}) spell that
+insertion, its ClinVar data is used for the insertion's row.
+\code{\link[=myvariant_variants]{myvariant_variants()}} requests the dup record and those two fields for
+every insertion.
+}
+
 \examples{
 body <- list(list(query = "chr17:g.7676154G>C", dbnsfp = list(
   genename = list("TP53"), cadd = list(raw_rankscore = 0.17)

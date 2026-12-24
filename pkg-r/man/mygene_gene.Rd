@@ -7,21 +7,64 @@
 mygene_gene(symbol, species = "human", ...)
 }
 \arguments{
-\item{symbol}{One gene symbol, Ensembl gene id, or Entrez id. A versioned
-Ensembl id such as \code{"ENSG00000141510.17"} is looked up without its
-version. More than one value is an error: use \code{\link[=mygene_genes]{mygene_genes()}} for many.}
+\item{symbol}{One identifier of a gene: a symbol or an alias, or one of the
+ids listed under Identifiers. More than one value is an error: use
+\code{\link[=mygene_genes]{mygene_genes()}} for many.}
 
-\item{species}{Passed through to MyGene.}
+\item{species}{A species name or a taxonomy id, passed through to MyGene:
+\code{"human"} and \code{9606} mean the same.}
 
-\item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
+\item{...}{Passed to \code{\link[biohttp:post_json]{biohttp::post_json()}} for a symbol and to
+\code{\link[biohttp:get_json]{biohttp::get_json()}} for an id. Both take the same arguments, for
+example \code{throttle}.}
 }
 \value{
 A biohttp envelope whose \code{data} is a one-row tibble. See
-\code{\link[=mygene_parse_hits]{mygene_parse_hits()}} for the columns.
+\code{\link[=mygene_parse_hits]{mygene_parse_hits()}} for the columns. The status is \code{error} when MyGene
+answers a symbol lookup with a body that is not a list of hits.
 }
 \description{
-Look up one gene
+A symbol is matched the way \code{\link[=mygene_genes]{mygene_genes()}} matches it: against the
+official symbol, the aliases and the previous symbols of each gene, and
+against no other text. \code{"GBA"} gives GBA1 and \code{"p53"} gives TP53. A word that
+is no symbol, alias or identifier, such as \code{"insulin"}, is \code{no_data}.
 }
+\section{Identifiers}{
+
+The function takes these, and each is looked up on its own field:
+\itemize{
+\item A gene symbol, an alias or a previous symbol, such as \code{"TP53"} or \code{"p53"}.
+\item An Ensembl gene id, such as \code{"ENSG00000141510"}.
+\item An Entrez gene id, such as \code{"7157"}.
+\item A UniProt accession, such as \code{"P04637"}.
+\item A RefSeq transcript or protein id, such as \code{"NM_000546"} or
+\code{"NP_000537"}.
+\item An Ensembl transcript or protein id, such as \code{"ENST00000269305"} or
+\code{"ENSP00000269305"}.
+}
+
+An Ensembl or RefSeq id can have a version, as in \code{"ENSG00000141510.17"}
+or \code{"NM_000546.5"}, and it is looked up without it. MyGene knows a RefSeq id
+with its current version only, so \code{"NM_000546.5"}, a version RefSeq has
+replaced, would find nothing as written. The gene is the same for every
+version of an id.
+
+An accession or a transcript id is tried as a symbol first, because a symbol
+can look like one: P2RY12 has the shape of a UniProt accession. The lookup
+on its own field follows only when no gene has it as a symbol or an alias,
+so such an identifier takes two requests. When it belongs to several genes,
+as the histone H4 accession \code{"P62805"} does, the first gene MyGene lists is
+returned.
+}
+
+\section{Shared aliases}{
+
+An alias can belong to several genes. \code{"PD1"} is an alias of PDCD1, SNCA and
+SPATA2, and MyGene scores the three the same. No gene is picked then: the
+result is \code{no_data}, and \code{detail} names the candidates. See
+\code{\link[=mygene_pick_hit]{mygene_pick_hit()}}.
+}
+
 \examples{
 \donttest{
 res <- mygene_gene("TP53")

@@ -25,6 +25,9 @@ than one target (CDKN2A names two). So the request asks for twice as many
 targets as symbols. When Pharos reports more targets than that, a second
 request asks for all of them, so no symbol is left \code{NA} because the list was
 cut short.
+
+A symbol that names several targets gets the highest level among them, and
+\code{n_targets} gives the count.
 }
 \examples{
 \donttest{

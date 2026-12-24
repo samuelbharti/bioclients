@@ -2,7 +2,7 @@
 % Please edit documentation in R/impc.R
 \name{impc_mouse_ortholog}
 \alias{impc_mouse_ortholog}
-\title{The mouse ortholog IMPC holds for a human gene}
+\title{The mouse orthologs IMPC holds for a human gene}
 \usage{
 impc_mouse_ortholog(symbol, ...)
 }
@@ -13,11 +13,14 @@ matches the case, so \code{"C9orf72"} is found and \code{"C9ORF72"} is not.}
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
 \value{
-A biohttp envelope whose \code{data} is the one-row tibble described in
-\code{\link[=impc_parse_ortholog]{impc_parse_ortholog()}}.
+A biohttp envelope whose \code{data} is the tibble described in
+\code{\link[=impc_parse_ortholog]{impc_parse_ortholog()}}, one row per mouse ortholog.
 }
 \description{
-The mouse ortholog IMPC holds for a human gene
+Most human genes have one mouse ortholog. Some have several: \code{"CES1"} has
+eight, Ces1a to Ces1h. All of them are returned, up to 100. If IMPC holds
+more, the result stays \code{ok} and \code{detail} gives the number read and the
+number IMPC holds.
 }
 \examples{
 \donttest{

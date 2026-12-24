@@ -14,7 +14,8 @@ quoting right. One value: more than one is an error.}
 }
 \value{
 A biohttp envelope whose \code{data} is a list of \code{count}, \code{query}, and
-\code{source_url}.
+\code{source_url}. An \code{error} when Europe PMC answers with an error message in
+the body, which it can send with HTTP 200.
 }
 \description{
 Asks for one row with \code{resultType = "idlist"}, because only the count is

@@ -219,6 +219,48 @@ test_that("a 1-bp deletion is written the way MyVariant indexes it", {
   )
 })
 
+test_that("a delins or a multi-base change is written as a range", {
+  # Each id is the one MyVariant files the ClinVar record under. BRAF V600K
+  # is the first, and MyVariant answers notfound for g.140753336AC>TT.
+  expect_identical(
+    myvariant_id("7", 140753336, "AC", "TT"),
+    "chr7:g.140753336_140753337delinsTT"
+  )
+  expect_identical(
+    myvariant_id("7", 92226563, "ATT", "TG"),
+    "chr7:g.92226563_92226565delinsTG"
+  )
+  # One base replaced by several keeps the range form, with the same start
+  # and end.
+  expect_identical(
+    myvariant_id("7", 128830784, "C", "TCT"),
+    "chr7:g.128830784_128830784delinsTCT"
+  )
+})
+
+test_that("a change with no anchor base is a delins, not a deletion", {
+  # TTT to A removes three bases and adds one. A is not the first base of
+  # TTT, so no base is an anchor, and g.117611799_117611800del is another
+  # variant.
+  expect_identical(
+    myvariant_id("7", 117611798, "TTT", "A"),
+    "chr7:g.117611798_117611800delinsA"
+  )
+  expect_identical(myvariant_id("1", 100, "A", "TG"), "chr1:g.100_100delinsTG")
+})
+
+test_that("an allele that is not a run of bases gets an NA id", {
+  # VCF writes a spanning deletion as * and a structural variant as a name
+  # in angle brackets. Neither can be written as an HGVS id.
+  expect_identical(myvariant_id("1", 100, "A", "*"), NA_character_)
+  expect_identical(myvariant_id("1", 100, "A", "<DEL>"), NA_character_)
+  expect_identical(myvariant_id("1", 100, "AT", "."), NA_character_)
+  expect_identical(
+    myvariant_id("1", c(100, 200), c("A", "A"), c("<INS>", "t")),
+    c(NA, "chr1:g.200A>T")
+  )
+})
+
 test_that("myvariant_id builds one id per row for a batch", {
   expect_identical(
     myvariant_id(c("1", "2"), c(100, 200), c("A", "C"), c("T", "G")),
@@ -227,6 +269,10 @@ test_that("myvariant_id builds one id per row for a batch", {
   expect_identical(
     myvariant_id("1", c(100, 200, 300), c("A", "AT", "A"), c("T", "A", "AT")),
     c("chr1:g.100A>T", "chr1:g.201del", "chr1:g.300_301insT")
+  )
+  expect_identical(
+    myvariant_id("1", c(100, 200), c("AC", "A"), c("TT", "T")),
+    c("chr1:g.100_101delinsTT", "chr1:g.200A>T")
   )
 })
 
@@ -251,6 +297,96 @@ test_that("a per-transcript genename array reduces to one symbol", {
   expect_identical(myvariant_parse_record(record)$gene, "TP53")
 })
 
+# The stored batch answer for CFTR F508del, BRAF V600E, a PMF1 variant, BRAF
+# V600K and F5 Leiden, by id.
+myvariant_sig_gene_records <- function() {
+  body <- read_fixture("myvariant_sig_gene.json")
+  names(body) <- vapply(body, function(record) record$query, character(1))
+  body
+}
+
+test_that("gene is the name most transcripts carry", {
+  # dbNSFP lists the readthrough gene PMF1-BGLAP on 4 transcripts before PMF1
+  # on 20.
+  records <- myvariant_sig_gene_records()
+  expect_identical(
+    myvariant_parse_record(records[["chr1:g.156213055G>C"]])$gene,
+    "PMF1"
+  )
+  tie <- list(dbnsfp = list(genename = list("B", "A", "A", "B")))
+  expect_identical(myvariant_parse_record(tie)$gene, "B")
+})
+
+test_that("clinvar_sig lists every classification, most frequent first", {
+  # CFTR F508del has 18 RCVs. The first says risk factor and 14 say
+  # Pathogenic. Risk factor is listed before Likely pathogenic, so it comes
+  # first of the two values that appear once.
+  records <- myvariant_sig_gene_records()
+  expect_identical(
+    myvariant_parse_record(
+      records[["chr7:g.117559591_117559593del"]]
+    )$clinvar_sig,
+    "Pathogenic; drug response; risk factor; Likely pathogenic"
+  )
+})
+
+test_that("clinvar_sig lists the somatic classifications with the others", {
+  # BRAF V600E has 13 RCVs that say Pathogenic and 13 that say Tier I -
+  # Strong, a clinical impact tier. Pathogenic is listed first.
+  records <- myvariant_sig_gene_records()
+  expect_identical(
+    myvariant_parse_record(records[["chr7:g.140753336A>T"]])$clinvar_sig,
+    paste(
+      "Pathogenic",
+      "Tier I - Strong",
+      "Tier II - Potential",
+      "Likely pathogenic",
+      "Oncogenic",
+      "not provided",
+      "Uncertain significance",
+      sep = "; "
+    )
+  )
+  expect_identical(
+    myvariant_parse_record(
+      records[["chr7:g.140753336_140753337delinsTT"]]
+    )$clinvar_sig,
+    "Tier I - Strong; Uncertain significance"
+  )
+})
+
+test_that("a variant with one RCV reads as that RCV", {
+  one_rcv <- function(value) {
+    list(clinvar = list(rcv = list(clinical_significance = value)))
+  }
+  for (value in c(
+    "Oncogenic",
+    "Tier I - Strong",
+    "Likely oncogenic",
+    "Pathogenic",
+    "Pathogenic; risk factor",
+    "Pathogenic/Pathogenic, low penetrance"
+  )) {
+    expect_identical(myvariant_parse_record(one_rcv(value))$clinvar_sig, value)
+  }
+})
+
+test_that("an RCV with two classifications counts toward each", {
+  # One RCV of F5 Leiden says "Pathogenic; risk factor".
+  records <- myvariant_sig_gene_records()
+  expect_identical(
+    myvariant_parse_record(records[["chr1:g.169549811C>T"]])$clinvar_sig,
+    paste(
+      "Pathogenic",
+      "risk factor",
+      "Pathogenic/Pathogenic, low penetrance",
+      "Uncertain significance",
+      "drug response",
+      sep = "; "
+    )
+  )
+})
+
 test_that("clinvar significance reads both the list and the scalar shape", {
   many <- list(
     clinvar = list(
@@ -262,8 +398,142 @@ test_that("clinvar significance reads both the list and the scalar shape", {
   )
   one <- list(clinvar = list(rcv = list(clinical_significance = "Pathogenic")))
 
-  expect_identical(myvariant_parse_record(many)$clinvar_sig, "Benign")
+  expect_identical(
+    myvariant_parse_record(many)$clinvar_sig,
+    "Benign; Pathogenic"
+  )
   expect_identical(myvariant_parse_record(one)$clinvar_sig, "Pathogenic")
+})
+
+# --- Duplications ------------------------------------------------------------
+
+# The three insertions the stored answer is for. BRCA1 c.5266dup is the
+# first: MyVariant has its ClinVar record under the dup id. The second is an
+# insertion with its own ClinVar record. The dup id of the third holds
+# another duplication, of CCC.
+MYVARIANT_INSERTIONS <- c(
+  "chr17:g.43057062_43057063insG",
+  "chr13:g.32340728_32340729insT",
+  "chr17:g.47209521_47209522insC"
+)
+
+test_that("an insertion reads ClinVar from the dup record of the same change", {
+  body <- read_fixture("myvariant_dup.json")
+  out <- myvariant_parse_batch(body, MYVARIANT_INSERTIONS)
+
+  expect_identical(out$id, MYVARIANT_INSERTIONS)
+  expect_identical(
+    out$clinvar_sig,
+    c(
+      "Pathogenic; risk factor; no classifications from unflagged records",
+      "Pathogenic",
+      NA
+    )
+  )
+})
+
+test_that("a dup record stands in for an insertion MyVariant does not have", {
+  body <- list(
+    list(query = "chr1:g.100_101insCA", notfound = TRUE),
+    list(
+      query = "chr1:g.100_101dup",
+      clinvar = list(
+        ref = "T",
+        alt = "TCA",
+        rcv = list(clinical_significance = "Pathogenic")
+      )
+    )
+  )
+  out <- myvariant_parse_batch(
+    body,
+    c("chr1:g.100_101insCA", "chr1:g.100_101insC")
+  )
+
+  # The second insertion adds other bases, so the dup record is not its own.
+  expect_identical(out$clinvar_sig, c("Pathogenic", NA))
+})
+
+test_that("the dup id is built for an insertion only", {
+  expect_identical(
+    myvariant_dup_twin(c(
+      "chr17:g.43057062_43057063insG",
+      "chr17:g.7676154G>C",
+      "chr13:g.32340301del",
+      "chr7:g.140753336_140753337delinsTT",
+      NA
+    )),
+    c("chr17:g.43057062_43057063dup", NA, NA, NA, NA)
+  )
+})
+
+test_that("an insertion goes out with its dup id and the ClinVar alleles", {
+  reset_transport()
+  stored <- read_fixture_text("myvariant_dup.json")
+  seen <- new.env()
+  httr2::local_mocked_responses(function(req) {
+    seen$ids <- strsplit(req$body$data$ids, ",", fixed = TRUE)[[1]]
+    seen$url <- req$url
+    mock_json(stored)
+  })
+
+  res <- myvariant_variants(MYVARIANT_INSERTIONS)
+  out <- biohttp::body_or_null(res)
+
+  expect_identical(
+    seen$ids,
+    c(MYVARIANT_INSERTIONS, sub("ins[ACGT]+$", "dup", MYVARIANT_INSERTIONS))
+  )
+  expect_match(
+    utils::URLdecode(seen$url),
+    "clinvar.ref,clinvar.alt",
+    fixed = TRUE
+  )
+  expect_identical(out$id, MYVARIANT_INSERTIONS)
+  expect_identical(
+    out$clinvar_sig[1:2],
+    c(
+      "Pathogenic; risk factor; no classifications from unflagged records",
+      "Pathogenic"
+    )
+  )
+  expect_true(is.na(out$clinvar_sig[[3]]))
+  expect_identical(out$status, c("ok", "ok", "ok"))
+})
+
+test_that("an insertion and its dup id stay in one request", {
+  # The pair counts as two ids, so the two substitutions go in a second
+  # request.
+  skip_if_not_installed("jsonlite")
+  reset_transport()
+  seen <- new.env()
+  seen$calls <- list()
+  httr2::local_mocked_responses(myvariant_chunk_mock(seen))
+  ids <- c("chr1:g.100_101insT", "chr1:g.200A>T", "chr1:g.300A>T")
+
+  out <- biohttp::body_or_null(myvariant_variants(ids, chunk_size = 2))
+
+  expect_identical(
+    seen$calls,
+    list(
+      c("chr1:g.100_101insT", "chr1:g.100_101dup"),
+      c("chr1:g.200A>T", "chr1:g.300A>T")
+    )
+  )
+  expect_identical(out$id, ids)
+  expect_identical(out$status, c("ok", "ok", "ok"))
+})
+
+test_that("a request with no insertion asks for the default fields only", {
+  reset_transport()
+  url <- NULL
+  httr2::local_mocked_responses(function(req) {
+    url <<- req$url
+    mock_json("[]")
+  })
+
+  myvariant_variants("chr17:g.7676154G>C")
+
+  expect_false(grepl("clinvar.alt", utils::URLdecode(url), fixed = TRUE))
 })
 
 # --- The client half ---------------------------------------------------------

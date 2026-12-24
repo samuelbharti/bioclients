@@ -1,0 +1,112 @@
+[
+  {
+    "strand": 1,
+    "id": ".",
+    "start": 140753336,
+    "seq_region_name": "7",
+    "most_severe_consequence": "missense_variant",
+    "end": 140753336,
+    "transcript_consequences": [
+      {
+        "codons": "gTg/gAg",
+        "gene_symbol_source": "HGNC",
+        "gene_id": "ENSG00000157764",
+        "transcript_id": "ENST00000646891",
+        "hgnc_id": "HGNC:1097",
+        "cdna_end": 2025,
+        "biotype": "protein_coding",
+        "exon": "15/18",
+        "gene_symbol": "BRAF",
+        "mane_select": "NM_004333.6",
+        "polyphen_prediction": "probably_damaging",
+        "sift_score": 0,
+        "amino_acids": "V/E",
+        "impact": "MODERATE",
+        "mane": [
+          "MANE_Select"
+        ],
+        "variant_allele": "T",
+        "alphamissense": {
+          "am_class": "likely_pathogenic",
+          "am_pathogenicity": 0.9927
+        },
+        "cds_end": 1799,
+        "strand": -1,
+        "protein_start": 600,
+        "polyphen_score": 0.935,
+        "cds_start": 1799,
+        "consequence_terms": [
+          "missense_variant"
+        ],
+        "sift_prediction": "deleterious_low_confidence",
+        "protein_end": 600,
+        "cdna_start": 2025
+      }
+    ],
+    "assembly_name": "GRCh38",
+    "vcf_string": "7-140753336-A-T",
+    "allele_string": "A/T",
+    "input": "7 140753336 . A T . . ."
+  },
+  {
+    "most_severe_consequence": "?",
+    "end": 140753336,
+    "start": 140753336,
+    "id": ".",
+    "seq_region_name": "7",
+    "strand": 1,
+    "input": "7 140753336 . A * . . .",
+    "allele_string": "A/*",
+    "vcf_string": "7-140753336-A-<*>",
+    "assembly_name": "GRCh38"
+  },
+  {
+    "start": 7676154,
+    "seq_region_name": "17",
+    "id": ".",
+    "strand": 1,
+    "most_severe_consequence": "missense_variant",
+    "end": 7676154,
+    "vcf_string": "17-7676154-G-C",
+    "assembly_name": "GRCh38",
+    "transcript_consequences": [
+      {
+        "gene_symbol": "TP53",
+        "polyphen_prediction": "benign",
+        "mane_select": "NM_000546.6",
+        "impact": "MODERATE",
+        "sift_score": 0.14,
+        "amino_acids": "P/R",
+        "mane": [
+          "MANE_Select"
+        ],
+        "variant_allele": "C",
+        "codons": "cCc/cGc",
+        "gene_symbol_source": "HGNC",
+        "gene_id": "ENSG00000141510",
+        "transcript_id": "ENST00000269305",
+        "biotype": "protein_coding",
+        "hgnc_id": "HGNC:11998",
+        "cdna_end": 357,
+        "exon": "4/11",
+        "protein_start": 72,
+        "polyphen_score": 0.047,
+        "cds_start": 215,
+        "consequence_terms": [
+          "missense_variant"
+        ],
+        "sift_prediction": "tolerated",
+        "protein_end": 72,
+        "cdna_start": 357,
+        "alphamissense": {
+          "am_pathogenicity": 0.0724,
+          "am_class": "likely_benign"
+        },
+        "cds_end": 215,
+        "strand": -1
+      }
+    ],
+    "input": "17 7676154 . G C . . .",
+    "allele_string": "G/C"
+  }
+]

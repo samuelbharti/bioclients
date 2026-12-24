@@ -1,0 +1,93 @@
+{
+  "data": {
+    "targets": {
+      "count": 21,
+      "targets": [
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tbio"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tbio"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tbio"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tbio"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tbio"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tbio"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tbio"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tclin"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        },
+        {
+          "sym": "HLA-A",
+          "tdl": "Tdark"
+        }
+      ]
+    }
+  }
+}
