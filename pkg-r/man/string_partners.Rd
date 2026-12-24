@@ -4,14 +4,27 @@
 \alias{string_partners}
 \title{Interaction partners for one gene}
 \usage{
-string_partners(symbol, species = STRING_HUMAN, limit = 25, ...)
+string_partners(
+  symbol,
+  species = STRING_HUMAN,
+  limit = 25,
+  strict = FALSE,
+  ...
+)
 }
 \arguments{
-\item{symbol}{A gene symbol.}
+\item{symbol}{A gene symbol, or an identifier STRING resolves, such as a
+UniProt accession.}
 
 \item{species}{An NCBI taxon id. Defaults to human.}
 
-\item{limit}{How many partners to return.}
+\item{limit}{How many partners to return. STRING sends the top \code{limit}
+partners by score and gives no total, so a table of \code{limit} rows can be
+a part of what STRING holds.}
+
+\item{strict}{Whether to refuse a name STRING matched to a protein with
+another name. \code{FALSE} returns that protein's partners and says so in
+\code{detail}.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -22,6 +35,21 @@ A biohttp envelope whose \code{data} is the tibble described in
 \description{
 Interaction partners for one gene
 }
+\section{A name STRING does not hold}{
+
+STRING answers a name it does not hold with its closest match. That is
+often an older or newer symbol of the same gene (\code{GBA1} gives GBA), and it
+can be another gene: \code{TERC}, an RNA gene, gives the partners of the protein
+GAR1. STRING's reply does not say which case it is. The \code{matched} column
+holds STRING's name for the protein the partners belong to, and \code{detail}
+says so when that name differs from \code{symbol} without case. With
+\code{strict = TRUE} such a name gives \code{no_data}, and \code{detail} names the protein
+STRING offered.
+
+An identifier is resolved to its protein and is never noted or refused: a
+STRING id, an Ensembl id, or a UniProt accession such as \code{"P04637"}.
+}
+
 \section{On STRING's content type}{
 
 STRING serves JSON as \code{text/json}, not \code{application/json}. A client that

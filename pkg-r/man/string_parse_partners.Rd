@@ -10,16 +10,19 @@ string_parse_partners(body)
 \item{body}{A parsed STRING \code{interaction_partners} response, a JSON array.}
 }
 \value{
-A tibble of \code{partner}, \code{score}, and the four evidence channels
-\code{experimental}, \code{database}, \code{coexpression}, and \code{textmining}. \code{NULL} when
-there are no partners.
+A tibble of \code{partner}, \code{score}, the four evidence channels
+\code{experimental}, \code{database}, \code{coexpression}, and \code{textmining}, and
+\code{matched}. \code{matched} is STRING's own name for the protein the partners
+belong to, the same on every row. It differs from the queried name when
+STRING resolved an identifier, an older or newer symbol, or a name it
+does not hold. \code{NULL} when there are no partners.
 }
 \description{
 Needs no network. Sorted by combined score, strongest first.
 }
 \examples{
 body <- list(list(
-  preferredName_B = "SFN", score = 0.999,
+  preferredName_A = "TP53", preferredName_B = "SFN", score = 0.999,
   escore = 0.981, dscore = 0.75, ascore = 0, tscore = 0.859
 ))
 string_parse_partners(body)

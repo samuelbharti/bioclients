@@ -9,6 +9,7 @@ string_network(
   species = STRING_HUMAN,
   required_score = STRING_MIN_SCORE,
   reconcile = TRUE,
+  strict = FALSE,
   ...
 )
 }
@@ -19,9 +20,14 @@ string_network(
 
 \item{required_score}{STRING's 0-1000 combined-score threshold.}
 
-\item{reconcile}{Whether to fetch the identifier map and translate edge
-endpoints back into your symbols. Costs one extra request and is skipped
-automatically when there are no edges to translate.}
+\item{reconcile}{Whether to fetch the identifier map, translate edge
+endpoints back into your symbols, and name in \code{detail} the inputs STRING
+matched to another name or not at all. Costs one extra request, and one
+more for each round of inputs the map left out.}
+
+\item{strict}{Whether to leave out an input STRING matched to a protein
+with another name. Reads the identifier map also when \code{reconcile} is
+\code{FALSE}.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -40,6 +46,29 @@ The result carries \code{queried}, the symbol set sent to STRING after the
 500-identifier cap, plus \code{truncated} and \code{n_dropped}. With them a caller can
 tell a gene measured to have no partners from a gene that was never sent.
 Reporting the second as the first would invent a negative result.
+}
+
+\section{Names STRING does not hold}{
+
+STRING builds the network from its closest match for each input. For a
+name it does not hold, that is often an older or newer symbol of the same
+gene (\code{GBA1} gives GBA), and it can be another gene: \code{TERC}, an RNA gene,
+is matched to the protein GAR1. The identifier map does not say which case
+it is.
+
+With \code{reconcile = TRUE} the edges of such a protein are renamed to the
+queried name, and \code{detail} names the input with STRING's name in brackets,
+as in \code{TERC (GAR1)}. A STRING name that is itself one of the inputs is
+never renamed: for \code{GAR1}, \code{TERC} and \code{DKC1} the edges of GAR1 stay GAR1.
+\code{detail} also names every input STRING has no match for. An identifier,
+such as a UniProt accession or an Ensembl id, is renamed to the input and
+is not noted.
+
+With \code{strict = TRUE} an input STRING matched to a protein with another
+name is left out. It is not in \code{queried}, the edges of its protein are
+dropped unless that protein was itself queried, and \code{detail} names it.
+Identifiers are kept. If the identifier map cannot be read, the call fails
+with that request's envelope.
 }
 
 \examples{

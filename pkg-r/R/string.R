@@ -25,15 +25,18 @@ STRING_MAX_NODES <- 500L
 #'
 #' @param body A parsed STRING `interaction_partners` response, a JSON array.
 #'
-#' @return A tibble of `partner`, `score`, and the four evidence channels
-#'   `experimental`, `database`, `coexpression`, and `textmining`. `NULL` when
-#'   there are no partners.
+#' @return A tibble of `partner`, `score`, the four evidence channels
+#'   `experimental`, `database`, `coexpression`, and `textmining`, and
+#'   `matched`. `matched` is STRING's own name for the protein the partners
+#'   belong to, the same on every row. It differs from the queried name when
+#'   STRING resolved an identifier, an older or newer symbol, or a name it
+#'   does not hold. `NULL` when there are no partners.
 #'
 #' @inherit string_partners references
 #'
 #' @examples
 #' body <- list(list(
-#'   preferredName_B = "SFN", score = 0.999,
+#'   preferredName_A = "TP53", preferredName_B = "SFN", score = 0.999,
 #'   escore = 0.981, dscore = 0.75, ascore = 0, tscore = 0.859
 #' ))
 #' string_parse_partners(body)
@@ -49,7 +52,8 @@ string_parse_partners <- function(body) {
     experimental = col_num(body, "escore"),
     database = col_num(body, "dscore"),
     coexpression = col_num(body, "ascore"),
-    textmining = col_num(body, "tscore")
+    textmining = col_num(body, "tscore"),
+    matched = col_chr(body, "preferredName_A")
   )
   out[order(-out$score), , drop = FALSE]
 }
@@ -145,8 +149,12 @@ string_parse_ids <- function(body) {
 #'
 #' Passing the map from [string_map_ids()] through here translates the endpoints
 #' back. An endpoint with no mapping is left alone, and an empty map leaves the
-#' edges untouched, so reconciliation can never turn a good answer into a worse
-#' one.
+#' edges untouched.
+#'
+#' Every row of the map is used as given. STRING also maps a name it does not
+#' hold to another gene (`TERC` maps to GAR1), and such a row labels the edges
+#' of GAR1 as TERC. Drop a row from the map to keep STRING's name on those
+#' edges.
 #'
 #' @param edges An edge tibble from [string_parse_network()].
 #' @param id_map An identifier map from [string_parse_ids()], or `NULL`.
@@ -185,16 +193,151 @@ string_symbols <- function(symbols) {
   ])
 }
 
+# TRUE when the name STRING gives a protein is the queried name, without case.
+string_same_name <- function(query, preferred) {
+  !is.na(preferred) & toupper(query) == toupper(preferred)
+}
+
+# The forms of an input that is an identifier and not a gene name: a STRING id
+# (9606.ENSP00000269305), an Ensembl gene, transcript or protein id, and a
+# UniProt accession. STRING resolves an identifier to its protein, whose name
+# is another string by nature, so a different name there is no sign of a
+# wrong match.
+#
+# A few gene symbols have the form of a UniProt accession (B3GAT1, P2RY12)
+# and count as identifiers.
+STRING_ID_FORMS <- c(
+  "^[0-9]+\\.[A-Z0-9_.-]+$",
+  "^ENS[A-Z]*[GTP][0-9]{11}(\\.[0-9]+)?$",
+  "^([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})(-[0-9]+)?$"
+)
+
+string_is_identifier <- function(x) {
+  x <- toupper(x)
+  Reduce(`|`, lapply(STRING_ID_FORMS, grepl, x = x), logical(length(x)))
+}
+
+# The identifier map for `syms`, with every name asked for until it has a row.
+#
+# get_string_ids sends one row per protein. When two queried names match the
+# same protein it keeps the last of them, and the other name has no row. A
+# name with no row is asked for again without the name that hid it, until a
+# round adds nothing. A name STRING does not know is left with no row. A list
+# where every name has a row costs one request.
+#
+# Returns `map`, the rows read, and `failed`, the envelope of a request that
+# failed, or NULL. A 404 is STRING's answer for a list with no known name, so
+# it is not a failure.
+string_map_all <- function(syms, species, ...) {
+  map <- string_parse_ids(NULL)
+  left <- syms
+  failed <- NULL
+  while (length(left) > 0) {
+    res <- string_map_ids(left, species, ...)
+    if (!isTRUE(res$ok)) {
+      if (!identical(res$status, "no_data")) {
+        failed <- res
+      }
+      break
+    }
+    added <- res$data[res$data$query %in% left, , drop = FALSE]
+    if (nrow(added) == 0) {
+      break
+    }
+    map <- rbind(map, added)
+    left <- setdiff(left, c(map$query, map$preferred))
+  }
+  list(map = map, failed = failed)
+}
+
+# What STRING did with each input, read from the identifier map.
+#
+# `other` holds the map rows whose protein has another name than the input.
+# `switched` holds the rows of `other` whose input is a name and not an
+# identifier: STRING has no protein with that name and used its closest
+# match, which can be an older or newer symbol of the same gene (GBA1 gives
+# GBA) or another gene (TERC, an RNA gene, gives the protein GAR1). The map
+# does not say which. `unknown` holds the inputs with no match.
+string_sort_inputs <- function(syms, map) {
+  other <- map[!string_same_name(map$query, map$preferred), , drop = FALSE]
+  list(
+    other = other,
+    switched = other[!string_is_identifier(other$query), , drop = FALSE],
+    unknown = setdiff(syms, c(map$query, map$preferred))
+  )
+}
+
+# The sentence for `detail` that names the inputs STRING matched to a protein
+# with another name and the inputs it has no match for. NULL when there are
+# none.
+string_network_detail <- function(sorted, strict) {
+  parts <- character()
+  if (nrow(sorted$switched) > 0) {
+    pairs <- paste0(
+      sorted$switched$query,
+      " (",
+      sorted$switched$preferred,
+      ")",
+      collapse = ", "
+    )
+    parts <- if (isTRUE(strict)) {
+      paste0(
+        "Left out, because STRING has no protein with these names and ",
+        "matched each to the protein in brackets: ",
+        pairs,
+        "."
+      )
+    } else {
+      paste0(
+        "STRING has no protein with these names and matched each to the ",
+        "protein in brackets: ",
+        pairs,
+        ". The table holds the edges of those proteins."
+      )
+    }
+  }
+  if (length(sorted$unknown) > 0) {
+    parts <- c(
+      parts,
+      paste0(
+        "No match in STRING: ",
+        paste(sorted$unknown, collapse = ", "),
+        "."
+      )
+    )
+  }
+  if (length(parts) == 0) NULL else paste(parts, collapse = " ")
+}
+
 #' Interaction partners for one gene
+#'
+#' @section A name STRING does not hold:
+#' STRING answers a name it does not hold with its closest match. That is
+#' often an older or newer symbol of the same gene (`GBA1` gives GBA), and it
+#' can be another gene: `TERC`, an RNA gene, gives the partners of the protein
+#' GAR1. STRING's reply does not say which case it is. The `matched` column
+#' holds STRING's name for the protein the partners belong to, and `detail`
+#' says so when that name differs from `symbol` without case. With
+#' `strict = TRUE` such a name gives `no_data`, and `detail` names the protein
+#' STRING offered.
+#'
+#' An identifier is resolved to its protein and is never noted or refused: a
+#' STRING id, an Ensembl id, or a UniProt accession such as `"P04637"`.
 #'
 #' @section On STRING's content type:
 #' STRING serves JSON as `text/json`, not `application/json`. A client that
 #' trusts the content-type header rejects a valid body. `biohttp` parses with
 #' `check_type = FALSE`, so STRING's responses are read.
 #'
-#' @param symbol A gene symbol.
+#' @param symbol A gene symbol, or an identifier STRING resolves, such as a
+#'   UniProt accession.
 #' @param species An NCBI taxon id. Defaults to human.
-#' @param limit How many partners to return.
+#' @param limit How many partners to return. STRING sends the top `limit`
+#'   partners by score and gives no total, so a table of `limit` rows can be
+#'   a part of what STRING holds.
+#' @param strict Whether to refuse a name STRING matched to a protein with
+#'   another name. `FALSE` returns that protein's partners and says so in
+#'   `detail`.
 #' @param ... Passed to [biohttp::get_json()], for example `throttle`.
 #'
 #' @return A biohttp envelope whose `data` is the tibble described in
@@ -218,6 +361,7 @@ string_partners <- function(
   symbol,
   species = STRING_HUMAN,
   limit = 25,
+  strict = FALSE,
   ...
 ) {
   cleaned <- clean_symbol(symbol)
@@ -245,13 +389,60 @@ string_partners <- function(
       detail = paste0("STRING found no partners for ", cleaned)
     ))
   }
-  biohttp::status_ok(data = parsed, source = "STRING", http = res$http)
+  matched <- parsed$matched[1]
+  switched <- !is.na(matched) &&
+    !string_same_name(cleaned, matched) &&
+    !string_is_identifier(cleaned)
+  detail <- NULL
+  if (switched && isTRUE(strict)) {
+    return(biohttp::status_no_data(
+      source = "STRING",
+      http = res$http,
+      detail = paste0(
+        "STRING has no protein named ",
+        cleaned,
+        ". It matched the name to ",
+        matched,
+        ", which can be another gene, so the partners of ",
+        matched,
+        " are not returned. Call string_partners(\"",
+        matched,
+        "\") if that is the gene meant."
+      )
+    ))
+  }
+  if (switched) {
+    detail <- paste0(
+      "STRING has no protein named ",
+      cleaned,
+      ". It matched the input to ",
+      matched,
+      ", and the rows are the partners of ",
+      matched,
+      "."
+    )
+  }
+  biohttp::envelope(
+    "ok",
+    data = parsed,
+    source = "STRING",
+    http = res$http,
+    detail = detail
+  )
 }
 
 #' The STRING identifier map for a set of symbols
 #'
 #' Maps each queried symbol to STRING's own `preferredName`. Needed to interpret
 #' network edges; see [string_reconcile_edges()].
+#'
+#' STRING maps a name it does not hold to its closest match, which can be
+#' another gene: `TERC`, an RNA gene, maps to the protein GAR1. A row whose
+#' `preferred` differs from `query` is a match of that kind, an older or
+#' newer symbol of the same gene, or an identifier, and the map does not say
+#' which. The map has one row per protein, so when two symbols match the same
+#' protein only the last of them has a row. A symbol STRING does not know has
+#' no row.
 #'
 #' @param symbols Gene symbols.
 #' @inheritParams string_partners
@@ -307,11 +498,36 @@ string_map_ids <- function(symbols, species = STRING_HUMAN, ...) {
 #' tell a gene measured to have no partners from a gene that was never sent.
 #' Reporting the second as the first would invent a negative result.
 #'
+#' @section Names STRING does not hold:
+#' STRING builds the network from its closest match for each input. For a
+#' name it does not hold, that is often an older or newer symbol of the same
+#' gene (`GBA1` gives GBA), and it can be another gene: `TERC`, an RNA gene,
+#' is matched to the protein GAR1. The identifier map does not say which case
+#' it is.
+#'
+#' With `reconcile = TRUE` the edges of such a protein are renamed to the
+#' queried name, and `detail` names the input with STRING's name in brackets,
+#' as in `TERC (GAR1)`. A STRING name that is itself one of the inputs is
+#' never renamed: for `GAR1`, `TERC` and `DKC1` the edges of GAR1 stay GAR1.
+#' `detail` also names every input STRING has no match for. An identifier,
+#' such as a UniProt accession or an Ensembl id, is renamed to the input and
+#' is not noted.
+#'
+#' With `strict = TRUE` an input STRING matched to a protein with another
+#' name is left out. It is not in `queried`, the edges of its protein are
+#' dropped unless that protein was itself queried, and `detail` names it.
+#' Identifiers are kept. If the identifier map cannot be read, the call fails
+#' with that request's envelope.
+#'
 #' @param symbols Gene symbols. At least two, since one gene has no network.
 #' @param required_score STRING's 0-1000 combined-score threshold.
-#' @param reconcile Whether to fetch the identifier map and translate edge
-#'   endpoints back into your symbols. Costs one extra request and is skipped
-#'   automatically when there are no edges to translate.
+#' @param reconcile Whether to fetch the identifier map, translate edge
+#'   endpoints back into your symbols, and name in `detail` the inputs STRING
+#'   matched to another name or not at all. Costs one extra request, and one
+#'   more for each round of inputs the map left out.
+#' @param strict Whether to leave out an input STRING matched to a protein
+#'   with another name. Reads the identifier map also when `reconcile` is
+#'   `FALSE`.
 #' @inheritParams string_partners
 #'
 #' @return A biohttp envelope whose `data` is a list of `edges` (see
@@ -332,6 +548,7 @@ string_network <- function(
   species = STRING_HUMAN,
   required_score = STRING_MIN_SCORE,
   reconcile = TRUE,
+  strict = FALSE,
   ...
 ) {
   syms <- string_symbols(symbols)
@@ -361,22 +578,62 @@ string_network <- function(
     return(res)
   }
   edges <- string_parse_network(res$data)
-  # The map is fetched only when there are edges to translate.
-  if (isTRUE(reconcile) && nrow(edges) > 0) {
-    mapped <- string_map_ids(syms, species, ...)
-    if (isTRUE(mapped$ok)) {
-      edges <- string_reconcile_edges(edges, mapped$data)
+  queried <- syms
+  detail <- NULL
+  # The map is read even when there are no edges. An input STRING has no
+  # match for would otherwise read as a gene with no partners in the set.
+  if (isTRUE(reconcile) || isTRUE(strict)) {
+    checked <- string_map_all(syms, species, ...)
+    if (!is.null(checked$failed)) {
+      # A strict result cannot be given without the map.
+      if (isTRUE(strict)) {
+        return(checked$failed)
+      }
+      detail <- paste0(
+        "The STRING identifier map could not be read (",
+        checked$failed$status,
+        "), so the edges carry STRING's names, and inputs STRING matched to ",
+        "another name are not named."
+      )
+    } else {
+      sorted <- string_sort_inputs(syms, checked$map)
+      rename <- sorted$other
+      if (isTRUE(strict)) {
+        # The proteins that only a switched input brought in.
+        kept <- !(checked$map$query %in% sorted$switched$query)
+        gone <- setdiff(
+          sorted$switched$preferred,
+          c(checked$map$preferred[kept], syms)
+        )
+        edges <- edges[
+          !(edges$gene_a %in% gone | edges$gene_b %in% gone),
+          ,
+          drop = FALSE
+        ]
+        queried <- setdiff(syms, sorted$switched$query)
+        rename <- rename[!(rename$query %in% sorted$switched$query), ]
+      }
+      if (isTRUE(reconcile)) {
+        # A STRING name that is itself an input keeps its edges.
+        edges <- string_reconcile_edges(
+          edges,
+          rename[!(rename$preferred %in% syms), , drop = FALSE]
+        )
+      }
+      detail <- string_network_detail(sorted, strict)
     }
   }
-  biohttp::status_ok(
+  biohttp::envelope(
+    "ok",
     data = list(
       edges = edges,
-      queried = syms,
-      n_query = length(syms),
+      queried = queried,
+      n_query = length(queried),
       truncated = truncated,
       n_dropped = if (truncated) n_all - STRING_MAX_NODES else 0L
     ),
     source = "STRING",
-    http = res$http
+    http = res$http,
+    detail = detail
   )
 }
