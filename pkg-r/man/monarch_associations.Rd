@@ -4,7 +4,13 @@
 \alias{monarch_associations}
 \title{Associations with an entity on one end}
 \usage{
-monarch_associations(entity, end = c("subject", "object"), limit = 200, ...)
+monarch_associations(
+  entity,
+  end = c("subject", "object"),
+  limit = 200,
+  max_pages = 1,
+  ...
+)
 }
 \arguments{
 \item{entity}{One entity CURIE, for example \code{"MONDO:0007947"}. More than
@@ -12,9 +18,17 @@ one value is an error.}
 
 \item{end}{\code{"subject"} or \code{"object"}.}
 
-\item{limit}{Maximum associations to return.}
+\item{limit}{Associations per page, from 1 to 500, Monarch's maximum.
+With \code{max_pages = 1}, the default, it is the most associations returned.
+With more pages it is the page size, and up to \code{limit} times \code{max_pages}
+associations are returned.}
 
-\item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
+\item{max_pages}{The most pages to read, which caps the number of requests.
+The default is 1, so one request is made.}
+
+\item{...}{Passed to both \code{\link[biohttp:get_json]{biohttp::get_json()}} and
+\code{\link[biohttp:get_json_many]{biohttp::get_json_many()}}, so only an argument both take is accepted,
+such as \code{throttle}, \code{timeout} or \code{headers}.}
 }
 \value{
 A biohttp envelope whose \code{data} is the tibble described in
@@ -29,6 +43,21 @@ Associations with an entity on one end
 are two calls, and concatenating them returns any association that has the
 entity on both ends twice. Collapsing those, and deciding what to do with
 the publications on each copy, is left to the caller.
+}
+
+\section{Paging}{
+
+Monarch sends the associations in pages of \code{limit} rows and gives the total
+with each page. The default reads one page, which is the first \code{limit}
+associations, 200 of them. When Monarch holds more, the result stays \code{ok}
+and \code{detail} gives the number of associations read and the number Monarch
+holds.
+
+Raise \code{max_pages} to read the rest. Pages are then read until the total is
+reached or \code{max_pages} stops the read, and \code{detail} is set in the same way
+when pages are left unread. A page after the first that fails makes the
+whole call fail, and so does a read that ends with fewer associations than
+the total promises.
 }
 
 \examples{

@@ -1,0 +1,65 @@
+{
+  "limit": 200,
+  "offset": 0,
+  "total": 66,
+  "items": [
+    {
+      "id": "uuid:9b94b3d7-d8a7-11f1-ae73-e4fade41113c",
+      "subject": "MONDO:0013222",
+      "subject_label": "Miyoshi muscular dystrophy 3",
+      "subject_category": "biolink:Disease",
+      "predicate": "biolink:has_mode_of_inheritance",
+      "negated": null,
+      "object": "HP:0000007",
+      "object_label": "Autosomal recessive inheritance",
+      "object_category": "biolink:PhenotypicFeature",
+      "primary_knowledge_source": "infores:hpo-annotations",
+      "publications": [
+        "PMID:20096397"
+      ],
+      "knowledge_level": "knowledge_assertion"
+    },
+    {
+      "id": "uuid:924076b3-d8a7-11f1-ae73-e4fade41113c",
+      "subject": "MONDO:0009685",
+      "subject_label": "Miyoshi myopathy",
+      "subject_category": "biolink:Disease",
+      "predicate": "biolink:has_phenotype",
+      "negated": false,
+      "object": "HP:0031108",
+      "object_label": "Triceps weakness",
+      "object_category": "biolink:PhenotypicFeature",
+      "primary_knowledge_source": "infores:orphanet",
+      "publications": null,
+      "knowledge_level": "knowledge_assertion"
+    },
+    {
+      "id": "uuid:924076b5-d8a7-11f1-ae73-e4fade41113c",
+      "subject": "MONDO:0009685",
+      "subject_label": "Miyoshi myopathy",
+      "subject_category": "biolink:Disease",
+      "predicate": "biolink:has_phenotype",
+      "negated": true,
+      "object": "HP:0001626",
+      "object_label": "Abnormality of the cardiovascular system",
+      "object_category": "biolink:PhenotypicFeature",
+      "primary_knowledge_source": "infores:orphanet",
+      "publications": null,
+      "knowledge_level": "knowledge_assertion"
+    },
+    {
+      "id": "uuid:924076b6-d8a7-11f1-ae73-e4fade41113c",
+      "subject": "MONDO:0009685",
+      "subject_label": "Miyoshi myopathy",
+      "subject_category": "biolink:Disease",
+      "predicate": "biolink:has_phenotype",
+      "negated": true,
+      "object": "HP:0002747",
+      "object_label": "Respiratory insufficiency due to muscle weakness",
+      "object_category": "biolink:PhenotypicFeature",
+      "primary_knowledge_source": "infores:orphanet",
+      "publications": null,
+      "knowledge_level": "knowledge_assertion"
+    }
+  ]
+}

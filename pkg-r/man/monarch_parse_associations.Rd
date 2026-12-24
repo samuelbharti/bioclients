@@ -14,7 +14,8 @@ them, a list of items does not.}
 \value{
 A tibble of \code{subject}, \code{subject_label}, \code{subject_category},
 \code{predicate}, \code{object}, \code{object_label}, \code{object_category},
-\code{primary_knowledge_source}, \code{knowledge_level}, and \code{publications}. \code{NULL}
+\code{primary_knowledge_source}, \code{knowledge_level}, \code{publications}, and
+\code{negated}. \code{NULL}
 when there are no associations, including a response whose \code{items} is
 \code{null} or absent.
 }
@@ -26,6 +27,17 @@ One row per association, as Monarch sent it, with nothing dropped or
 merged. \code{publications} is a list column because an association
 carries any number of them, and \code{null} and an array both occur.
 }
+\section{Negated associations}{
+
+Monarch also holds associations that say a thing is absent, such as a
+phenotype that is excluded in a disease. Such a record has the same
+\code{predicate} as a positive one, \code{biolink:has_phenotype}, and differs in its
+\code{negated} field alone. \code{negated} is \code{TRUE} for these rows and \code{FALSE} for
+all others, which includes a record where Monarch sends \code{null} or leaves
+the field out. Drop the \code{TRUE} rows before reading the table as a list of
+the phenotypes a disease has.
+}
+
 \examples{
 body <- list(items = list(list(
   subject = "MONDO:0017309",

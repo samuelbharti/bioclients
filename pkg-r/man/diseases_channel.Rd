@@ -12,22 +12,36 @@ diseases_channel(
 )
 }
 \arguments{
-\item{doid}{A Disease Ontology id, for example \code{"DOID:0060293"}.}
+\item{doid}{One Disease Ontology id, for example \code{"DOID:0060293"}. Spaces
+around it are dropped and the prefix is written in upper case, so
+\code{"doid:0060293"} works. More than one id is an error.}
 
 \item{channel}{\code{"Knowledge"} for curated associations or \code{"Textmining"} for
 mined ones.}
 
-\item{limit}{Maximum genes to ask for.}
+\item{limit}{Maximum rows to ask for. The \code{Knowledge} channel has a row for
+each source behind a gene, so the genes returned can be fewer than the
+rows.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
 \value{
 A biohttp envelope whose \code{data} is the tibble described in
-\code{\link[=diseases_parse_channel]{diseases_parse_channel()}}.
+\code{\link[=diseases_parse_channel]{diseases_parse_channel()}}. \code{detail} is set when the list was cut at
+\code{limit}.
 }
 \description{
 Genes DISEASES associates with a disease, from one channel
 }
+\section{A list cut at the limit}{
+
+DISEASES sends at most \code{limit} rows and says whether it has more. When it
+has, the result is still \code{ok}, and \code{detail} says that the list was cut and
+that a higher \code{limit} reads the rest. The rows come highest score first, so
+the ones left out score no higher than the ones returned. With the default
+of 300, the \code{Knowledge} list for cancer, \code{"DOID:162"}, is cut.
+}
+
 \examples{
 \donttest{
 biohttp::body_or_null(diseases_channel("DOID:0060293", "Knowledge"))

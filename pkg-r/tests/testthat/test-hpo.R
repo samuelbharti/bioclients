@@ -146,6 +146,116 @@ test_that("the search sends the text and the limit", {
   expect_match(url, "limit=5", fixed = TRUE)
 })
 
+test_that("a limit below 1 or not one number is refused before any request", {
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"terms":[],"totalCount":0}')
+  })
+
+  expect_error(hpo_search("seizure", limit = 0), "limit")
+  expect_error(hpo_search("seizure", limit = -1), "limit")
+  expect_error(hpo_search("seizure", limit = c(5, 10)), "limit")
+  expect_error(hpo_search("seizure", limit = NA), "limit")
+  expect_error(hpo_search("seizure", limit = "ten"), "limit")
+  expect_identical(calls, 0L)
+})
+
+test_that("a limit above 100 is sent as 100 and detail says more can match", {
+  # HPO sends 100 terms for limit=500, and its totalCount stops at 100.
+  reset_transport()
+  terms <- paste0(
+    '{"id":"HP:',
+    sprintf("%07d", 1:100),
+    '","name":"term"}',
+    collapse = ","
+  )
+  url <- NULL
+  httr2::local_mocked_responses(function(req) {
+    url <<- req$url
+    mock_json(paste0('{"terms":[', terms, '],"totalCount":100}'))
+  })
+
+  res <- hpo_search("seizure", limit = 500)
+
+  expect_match(url, "limit=100", fixed = TRUE)
+  expect_identical(res$status, "ok")
+  expect_identical(nrow(biohttp::body_or_null(res)), 100L)
+  expect_match(res$detail, "no more than 100 terms", fixed = TRUE)
+})
+
+test_that("more matches than terms read is ok with the numbers in detail", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste0(
+      '{"terms":[',
+      '{"id":"HP:0007207","name":"Photosensitive tonic-clonic seizure"},',
+      '{"id":"HP:0032855",',
+      '"name":"Photosensitive myoclonic-tonic-clonic seizure"},',
+      '{"id":"HP:0001327","name":"Photosensitive myoclonic seizure"}],',
+      '"totalCount":5}'
+    ))
+  })
+
+  res <- hpo_search("photosensitive", limit = 3)
+
+  expect_identical(res$status, "ok")
+  expect_identical(nrow(biohttp::body_or_null(res)), 3L)
+  expect_match(res$detail, "read 3 of 5 matching terms", fixed = TRUE)
+})
+
+test_that("a total of 100 is reported as at least 100", {
+  # HPO stops counting at 100, so a totalCount of 100 is a floor. The fixture
+  # has 3 terms and a totalCount of 100.
+  reset_transport()
+  fixture <- read_fixture_text("hpo_search_seizure.json")
+  httr2::local_mocked_responses(function(req) mock_json(fixture))
+
+  res <- hpo_search("seizure", limit = 3)
+
+  expect_identical(res$status, "ok")
+  expect_match(
+    res$detail,
+    "read 3 of at least 100 matching terms",
+    fixed = TRUE
+  )
+})
+
+test_that("a search that reads 100 terms says that more can match", {
+  reset_transport()
+  terms <- paste0(
+    '{"id":"HP:',
+    sprintf("%07d", 1:100),
+    '","name":"term"}',
+    collapse = ","
+  )
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste0('{"terms":[', terms, '],"totalCount":100}'))
+  })
+
+  res <- hpo_search("seizure", limit = 100)
+
+  expect_identical(nrow(biohttp::body_or_null(res)), 100L)
+  expect_match(res$detail, "read 100 of at least 100", fixed = TRUE)
+  expect_match(res$detail, "more terms can match", fixed = TRUE)
+})
+
+test_that("a search that reads all its matches has no detail", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste0(
+      '{"terms":[{"id":"HP:0001519","name":"Disproportionate tall stature"}],',
+      '"totalCount":1}'
+    ))
+  })
+
+  res <- hpo_search("marfanoid")
+
+  expect_identical(res$status, "ok")
+  expect_null(res$detail)
+})
+
 # --- Term lookup -------------------------------------------------------------
 
 test_that("the recorded HPO term fixture parses as expected", {

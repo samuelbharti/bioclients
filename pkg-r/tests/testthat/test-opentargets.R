@@ -414,3 +414,205 @@ test_that("more than one term or id is refused before any request", {
   )
   expect_identical(calls, 0L)
 })
+
+# --- Lower-case Ensembl gene ids ---------------------------------------------
+
+test_that("a lower-case Ensembl id is sent upper-case", {
+  # Open Targets matches the id by case, so ensg00000141510 finds no target.
+  reset_transport()
+  fixture <- read_fixture_text("opentargets_tp53.json")
+  seen <- list()
+  httr2::local_mocked_responses(function(req) {
+    seen[[length(seen) + 1]] <<- req$body$data$variables$id
+    mock_json(fixture)
+  })
+
+  res <- opentargets_gene_diseases("ensg00000141510")
+  opentargets_drugs("ensg00000141510.17")
+  opentargets_pgx(" Ensg00000141510 ")
+
+  expect_identical(res$status, "ok")
+  expect_identical(unlist(seen), rep("ENSG00000141510", 3))
+  expect_match(
+    biohttp::body_or_null(res)$source_url[1],
+    "/evidence/ENSG00000141510/",
+    fixed = TRUE
+  )
+})
+
+# --- An id Open Targets does not know ----------------------------------------
+
+test_that("a gene id Open Targets does not know says so in detail", {
+  # Open Targets answers an id it does not know with a null target. A known
+  # gene with no associations comes back as a target with empty rows.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json('{"data":{"target":null}}')
+  })
+
+  for (res in list(
+    opentargets_gene_diseases("ENSG00000999999"),
+    opentargets_drugs("ENSG00000999999"),
+    opentargets_pgx("ENSG00000999999")
+  )) {
+    expect_identical(res$status, "no_data")
+    expect_match(
+      res$detail,
+      "ENSG00000999999 is not a gene id Open Targets knows",
+      fixed = TRUE
+    )
+  }
+})
+
+test_that("a disease id Open Targets does not know says so in detail", {
+  # Open Targets answers Orphanet_636 with a null disease.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json('{"data":{"disease":null}}')
+  })
+
+  res <- opentargets_disease_targets("Orphanet_636")
+
+  expect_identical(res$status, "no_data")
+  expect_match(
+    res$detail,
+    "Orphanet_636 is not a disease id Open Targets knows",
+    fixed = TRUE
+  )
+})
+
+test_that("a known id with no rows keeps the plain no_data text", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    query <- req$body$data$query
+    if (grepl("disease(efoId", query, fixed = TRUE)) {
+      return(mock_json(paste0(
+        '{"data":{"disease":{"name":"X",',
+        '"associatedTargets":{"count":0,"rows":[]}}}}'
+      )))
+    }
+    mock_json(paste0(
+      '{"data":{"target":{"approvedSymbol":"X",',
+      '"associatedDiseases":{"count":0,"rows":[]},',
+      '"drugAndClinicalCandidates":{"count":0,"rows":[]},',
+      '"pharmacogenomics":[]}}}'
+    ))
+  })
+
+  expect_identical(
+    opentargets_gene_diseases("ENSG00000141510")$detail,
+    "no Open Targets associations for ENSG00000141510"
+  )
+  expect_identical(
+    opentargets_drugs("ENSG00000141510")$detail,
+    "no Open Targets known drugs for ENSG00000141510"
+  )
+  expect_identical(
+    opentargets_pgx("ENSG00000141510")$detail,
+    "no Open Targets pharmacogenomics for ENSG00000141510"
+  )
+  expect_identical(
+    opentargets_disease_targets("MONDO_0018975")$detail,
+    "no Open Targets targets for MONDO_0018975"
+  )
+})
+
+# --- The association count ---------------------------------------------------
+
+test_that("more diseases than rows read is ok with the numbers in detail", {
+  # The fixture has 3 rows and a count of 5638.
+  reset_transport()
+  fixture <- read_fixture_text("opentargets_tp53.json")
+  httr2::local_mocked_responses(function(req) mock_json(fixture))
+
+  res <- opentargets_gene_diseases("ENSG00000141510", size = 3)
+
+  expect_identical(res$status, "ok")
+  expect_identical(nrow(biohttp::body_or_null(res)), 3L)
+  expect_match(res$detail, "read 3 of 5638 associations", fixed = TRUE)
+  expect_match(res$detail, "size", fixed = TRUE)
+})
+
+test_that("more targets than rows read is ok with the numbers in detail", {
+  # The first two rows Open Targets sent for MONDO_0018975 with size = 2.
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste0(
+      '{"data":{"disease":{"name":"neurofibromatosis type 1",',
+      '"associatedTargets":{"count":1472,"rows":[',
+      '{"score":0.892417129672564,',
+      '"target":{"id":"ENSG00000196712","approvedSymbol":"NF1"}},',
+      '{"score":0.575685475209613,',
+      '"target":{"id":"ENSG00000169032","approvedSymbol":"MAP2K1"}}]}}}}'
+    ))
+  })
+
+  res <- opentargets_disease_targets("MONDO_0018975", size = 2)
+
+  expect_identical(res$status, "ok")
+  expect_identical(biohttp::body_or_null(res)$symbol, c("NF1", "MAP2K1"))
+  expect_match(res$detail, "read 2 of 1472 associations", fixed = TRUE)
+})
+
+test_that("a count equal to the rows read leaves detail empty", {
+  reset_transport()
+  httr2::local_mocked_responses(function(req) {
+    mock_json(paste0(
+      '{"data":{"target":{"approvedSymbol":"X","associatedDiseases":',
+      '{"count":1,"rows":[{"score":0.5,',
+      '"disease":{"id":"MONDO_0018875","name":"Li-Fraumeni syndrome"}}]}}}}'
+    ))
+  })
+
+  res <- opentargets_gene_diseases("ENSG00000141510")
+
+  expect_identical(res$status, "ok")
+  expect_null(res$detail)
+})
+
+# --- The size argument -------------------------------------------------------
+
+test_that("a size outside 1 to 3000 is refused before any request", {
+  # Open Targets answers a page size of 3001 with a GraphQL error.
+  reset_transport()
+  calls <- 0L
+  httr2::local_mocked_responses(function(req) {
+    calls <<- calls + 1L
+    mock_json('{"data":{"target":null}}')
+  })
+
+  expect_error(
+    opentargets_gene_diseases("ENSG00000141510", size = 3001),
+    "size has to be between 1 and 3000"
+  )
+  expect_error(opentargets_gene_diseases("ENSG00000141510", size = 0), "size")
+  expect_error(
+    opentargets_gene_diseases("ENSG00000141510", size = c(5, 10)),
+    "size"
+  )
+  expect_error(
+    opentargets_disease_targets("MONDO_0018975", size = 3001),
+    "size has to be between 1 and 3000"
+  )
+  expect_error(opentargets_disease_targets("MONDO_0018975", size = NA), "size")
+  expect_error(
+    opentargets_disease_targets("MONDO_0018975", size = "20"),
+    "size"
+  )
+  expect_identical(calls, 0L)
+})
+
+test_that("a size of 3000 is sent as it is", {
+  reset_transport()
+  fixture <- read_fixture_text("opentargets_tp53.json")
+  seen <- NULL
+  httr2::local_mocked_responses(function(req) {
+    seen <<- req$body$data$variables$size
+    mock_json(fixture)
+  })
+
+  res <- opentargets_gene_diseases("ENSG00000141510", size = 3000)
+
+  expect_identical(res$status, "ok")
+  expect_identical(seen, 3000L)
+})

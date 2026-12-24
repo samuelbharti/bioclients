@@ -10,7 +10,9 @@ hpo_search(query, limit = 10, ...)
 \item{query}{Free text, for example \code{"seizure"}. One value: more than one
 is an error.}
 
-\item{limit}{Maximum terms to return.}
+\item{limit}{Maximum terms to return, 1 or more. HPO sends no more than
+100 terms for one search, so a larger \code{limit} returns up to 100. A value
+below 1, or one that is not a single number, is an error.}
 
 \item{...}{Passed to \code{\link[biohttp:get_json]{biohttp::get_json()}}, for example \code{throttle}.}
 }
@@ -19,7 +21,12 @@ A biohttp envelope whose \code{data} is the tibble described in
 \code{\link[=hpo_parse_search]{hpo_parse_search()}}.
 }
 \description{
-Search HPO terms by free text
+HPO gives the number of terms a search matched along with the terms. When
+that number is above the terms returned, the result stays \code{ok} and \code{detail}
+gives both numbers. HPO stops counting at 100 and sends no more than 100
+terms for one search, so a broad search such as \code{"seizure"} reads as "at
+least 100" and its later matches cannot be read. A narrower search text
+reaches them.
 }
 \examples{
 \donttest{

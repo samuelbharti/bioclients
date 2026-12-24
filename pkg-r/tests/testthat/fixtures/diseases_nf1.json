@@ -1,25 +1,9 @@
 [
   {
-    "ENSP00000351015": {
-      "name": "NF1",
-      "score": 5.0,
-      "url": "https://diseases.jensenlab.org/Entity?type1=9606&id1=ENSP00000351015"
-    },
-    "ENSP00000322610": {
-      "name": "SUZ12",
-      "score": 4.2,
-      "url": "https://diseases.jensenlab.org/Entity?type1=9606&id1=ENSP00000322610"
-    },
-    "ENSP00000418960": {
-      "name": "CDKN2A",
-      "score": 3.5,
-      "url": "https://diseases.jensenlab.org/Entity?type1=9606&id1=ENSP00000418960"
-    },
-    "ENSP00000269305": {
-      "name": "TP53",
-      "score": 2.7,
-      "url": "https://diseases.jensenlab.org/Entity?type1=9606&id1=ENSP00000269305"
-    }
+    "ENSP00000351015": {"name":"NF1","evidence":"9.213540","score":4.000000,"visible":true,"url":"http://api.jensenlab.org/Entity?documents=10&type1=-26&type2=9606&id1=DOID:8712&id2=ENSP00000351015"},
+    "ENSP00000344666": {"name":"NF2","evidence":"7.348013","score":3.674006,"visible":true,"url":"http://api.jensenlab.org/Entity?documents=10&type1=-26&type2=9606&id1=DOID:8712&id2=ENSP00000344666"},
+    "ENSP00000274376": {"name":"RASA1","evidence":"6.411713","score":3.205857,"visible":true,"url":"http://api.jensenlab.org/Entity?documents=10&type1=-26&type2=9606&id1=DOID:8712&id2=ENSP00000274376"},
+    "ENSP00000258439": {"name":"TMEM127","evidence":"5.941654","score":2.970827,"visible":true,"url":"http://api.jensenlab.org/Entity?documents=10&type1=-26&type2=9606&id1=DOID:8712&id2=ENSP00000258439"}
   },
-  {}
+  true
 ]
